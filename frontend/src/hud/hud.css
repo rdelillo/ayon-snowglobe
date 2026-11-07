@@ -1,3 +1,25 @@
+/* Names floating over the map: cream letters with a dark outline, readable over any scenery. */
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff6dc;
+  text-shadow: 0 0 3px #33263a, 0 0 3px #33263a, 0 0 3px #33263a;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.label.person {
+  font-size: 11px;
+}
+
+.label[hidden] {
+  display: none;
+}
+
 /* A wooden plaque hanging at the top of the screen. */
 #hud {
   position: absolute;
@@ -14,6 +36,11 @@
   box-shadow: 0 4px 0 #3d2a1a;
   white-space: nowrap;
   user-select: none;
+  /* On a narrow screen the plaque folds onto several lines instead of running off the sides. */
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 #hud h1 {

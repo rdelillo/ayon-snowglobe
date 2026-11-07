@@ -2,19 +2,20 @@
 
 An AYON addon that adds a **Village** tab to the dashboard.
 
-The studio is a valley. Each project is a trappers' village by a river. Its church stands on
-the main street, and each department (task type) has a building at the end of a lane, flying a
-flag of its AYON colour. Every published version is a crate, and you watch it travel the roads, live.
+The studio is a valley, in 3D. Each project is a trappers' village by a river. Its church stands
+in the middle of a small plaza, and each department (task type) has a building along the main
+street, flying a flag of its AYON colour. Every published version is a crate: you watch it leave
+its building and travel the road to the church, live.
 
 | In AYON | In the village |
 | --- | --- |
-| A version is published | A crate travels the road from its department to the church |
+| A version is published | A crate leaves its department and travels the road to the church |
 | ...from an ingest task | The crate comes down under a parachute |
-| ...from the render farm | A golden crate comes in from the mill, by the wheat field |
-| A version is delivered | A crate goes to the bridge and the canoe paddles away |
+| ...from the render farm | A golden crate comes in from the mill, by the wheat fields |
+| A version is delivered | A crate goes down the lane to the bridge and the canoe paddles away |
 | A version is sent back | A red crate travels the road back to its department |
 | Someone comments or changes a status in a review session | The review tent lights up |
-| An artist published in the last four hours | Their trapper stands by the door of that department |
+| An artist published in the last four hours | Their trapper stands in front of that department |
 | A department published in the last hour | Its chimney smokes |
 
 Entering a village replays the day so far in fifteen seconds, then goes live. Night falls with
@@ -30,7 +31,9 @@ you may not do.
 Nothing runs on the server: no service, no background task, no database. The page reads AYON
 with the connected user's own session, so everyone sees only the projects they may access.
 
-- Opening the valley: 1 request.
+- Opening the page: 1 request for the projects, and the 3D models in one file of 5 MB.
+  Over HTTPS (or on localhost) the page keeps that file in the browser and asks for it again
+  only when the addon is updated; over plain HTTP the browser fetches it again on most visits.
 - Entering a village: 3 requests.
 - Live: one small request per batch of publishes, at most every two seconds per open tab.
 - When AYON does not answer: one request every five seconds per open tab, until it does.
@@ -74,18 +77,18 @@ server/                         declares the dashboard tab and the settings
 frontend/src/
   ayon/     reads AYON: session, queries, live events, keeping a village up to date
   model/    the rules, with no drawing and no network: fully unit-tested
-  scene/    the display, with Phaser: valley, village, crates, villagers, wind and night
-  art/      every picture: the images of a free pack, and what it lacks, drawn by code
+  scene/    the display, with three.js: valley, village, crates, villagers, sky
+  art/      the 3D models of a free pack: loading them, placing them, choosing them
   hud/      the plaque and the ledger
   sound.ts  the sounds, synthesised by the browser
 tools/simulate.py               a fake studio to develop against
+tools/pack_kit.py               packs the 3D models into one file
 ```
 
-The ground, roads, river, houses, mill and trees are the
-[Isometric Medieval Pack](https://artyom-zagorskiy.itch.io/isometric-medieval-pack) by Artyom
-Zagorskiy (CC0). They are part of the page's script: showing them costs the server no request.
-To change the look, replace the images in `frontend/src/art/pack/`; the header of
-`frontend/src/art/textures.ts` states the rules they must follow.
+The 3D models are the [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon)
+by Kay Lousberg (CC0). `tools/pack_kit.py` packs the ones the game uses into a single file,
+`frontend/src/art/kit.glb`. To change the look, pack other models under the same names; the
+header of `frontend/src/art/kit.ts` states the rules they must follow.
 
 ## Develop
 

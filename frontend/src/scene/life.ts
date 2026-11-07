@@ -1,121 +1,165 @@
-import Phaser from 'phaser'
-import { HALF_H, HALF_W, toScreen, type Point } from '../art/iso'
-import { route, type Spot, type VillageLayout } from '../model/layout'
+import * as THREE from 'three'
+import { copyOf, kitMaterial, toWorld } from '../art/kit'
+import { route, type Hex, type VillageLayout } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import { play } from '../sound'
-import { addLabel, LABEL_STYLE, LAYER, place } from './scenery'
-
-type Image = Phaser.GameObjects.Image
+import { windAt } from './sky'
+import type { World } from './world'
 
 /** What crates travel between. */
-export interface Stage {
-  scene: Phaser.Scene
+export interface Setting {
+  world: World
   layout: VillageLayout
-  /** The steeple of the church: it bounces when a crate comes in. */
-  steeple: Image
+  /** The church: it bounces when a crate comes in. */
+  church: THREE.Object3D
   harbour: Harbour
 }
 
-/** Pixels a crate travels in a second along a road. */
-const CRATE_SPEED = 150
-const FALL_MS = 2600
-const WALK_MS = 1500
-const SAIL_MS = 5000
-/** Pixels above its landing point from which a parachuted crate comes down. */
-const SKY = 450
-/** The bed of a road lies this many pixels under the grass. */
-const ROAD_BED = 6
-const HARVEST_GOLD = 0xffe08a
-const SENT_BACK_RED = 0xff8a70
+/** How far a crate travels in a second along a road: a hexagon is 2 wide. */
+const CRATE_SPEED = 4
+const CRATE_SIZE = 1.6
+/** A parachuted crate comes down from this height, in this many seconds. */
+const [SKY, FALL_S] = [9, 2.6]
+const WALK_S = 1.5
+const SAIL_S = 5
+/** The water of the river lies this far under the grass. */
+const WATER_LEVEL = -0.12
+const HARVEST_GOLD = 0xffd75e
+const SENT_BACK_RED = 0xff6a55
 /** The review tent is dimmed to this grey when no review is going on. */
-const TENT_ASLEEP = 0x9a9a9a
+const TENT_ASLEEP = 0x8a8a8a
 
-/** Where a crate is when on a road tile. */
-function onRoad(spot: Spot): Point {
-  const { x, y } = toScreen(spot)
-  return { x, y: y + ROAD_BED }
+// The few shapes the pack lacks. Each is made once: a copy shares its form and its colour.
+const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
+const SHAPES = {
+  canopy: new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide })),
+  hull: new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.7, 4, 10), solid(0xa8683a)),
+  flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
+  coat: new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.12, 4, 10), solid(0xc8402f)),
+  face: new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), solid(0xf1c9a5)),
+  hat: new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), solid(0x6b4a2f)),
+  pole: new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9), solid(0x6b4a2f)),
+  cloth: new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.02)),
+  puff: new THREE.SphereGeometry(0.1, 8, 6),
+}
+/** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
+const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xf2f2f2, transparent: true }))
+
+/** The pack's material in another colour, made once per colour. */
+const tinted = new Map<number, THREE.Material>()
+function tint(color: number): THREE.Material {
+  if (!tinted.has(color)) tinted.set(color, Object.assign(kitMaterial(), { color: new THREE.Color(color) }))
+  return tinted.get(color)!
 }
 
-/** Carry a crate along the roads from one gate to another, then let it go. */
-function carry(stage: Stage, from: Spot, to: Spot, tint = 0xffffff, onArrival?: () => void) {
-  const [start, ...rest] = route(stage.layout, from, to).map(onRoad)
-  const path = new Phaser.Curves.Path(start.x, start.y)
-  for (const point of rest) path.lineTo(point.x, point.y)
-  const crate = stage.scene.add.follower(path, start.x, start.y, 'crate').setOrigin(0.5, 1).setTint(tint).setDepth(LAYER.travellers)
-  crate.startFollow({
-    // Never instant, even between two neighbouring gates.
-    duration: Math.max(400, ((path.getLength() || 0) / CRATE_SPEED) * 1000),
-    onComplete: () => {
-      crate.destroy()
+/** Move an object through points in a straight line at a steady speed, hopping a little, then call `onArrival`. */
+function moveAlong(world: World, object: THREE.Object3D, points: THREE.Vector3[], speed: number, onArrival?: () => void) {
+  let [leg, done] = [0, 0]
+  object.position.copy(points[0])
+  const stop = world.onFrame((seconds, delta) => {
+    done += speed * delta
+    while (leg < points.length - 1 && done >= points[leg].distanceTo(points[leg + 1])) {
+      done -= points[leg].distanceTo(points[leg + 1])
+      leg++
+    }
+    if (leg === points.length - 1) {
+      stop()
       onArrival?.()
-    },
+      return
+    }
+    const length = points[leg].distanceTo(points[leg + 1])
+    object.position.lerpVectors(points[leg], points[leg + 1], done / length)
+    object.position.y += Math.abs(Math.sin(seconds * 9)) * 0.04
   })
 }
 
-/** Drop a picture straight down from the sky, then let it go. */
-function drop(scene: Phaser.Scene, texture: string, to: Point, onArrival?: () => void) {
-  const faller = scene.add.image(to.x, to.y - SKY, texture).setOrigin(0.5, 1).setDepth(LAYER.travellers)
-  scene.tweens.add({
-    targets: faller,
-    y: to.y,
-    duration: FALL_MS,
-    ease: 'Sine.easeOut',
-    onComplete: () => {
-      faller.destroy()
-      onArrival?.()
-    },
+/** Carry a crate out of a building, along the roads, into another, then let it go. */
+function carry(setting: Setting, from: { spot: Hex; gate: Hex }, to: { spot: Hex; gate: Hex }, color?: number, onArrival?: () => void) {
+  const { world, layout } = setting
+  const crate = world.add(copyOf('crate_A_big'))
+  crate.scale.setScalar(CRATE_SIZE)
+  if (color) (crate as THREE.Mesh).material = tint(color)
+  const way = [from.spot, ...route(layout, from.gate, to.gate), to.spot].map((hex) => toWorld(hex))
+  moveAlong(world, crate, way, CRATE_SPEED, () => {
+    world.remove(crate)
+    onArrival?.()
   })
 }
 
 /**
- * A new version reaches the church: along the road from its department, under a parachute
+ * A new version reaches the church: out of its department and along the road, under a parachute
  * for an ingest, or in gold from the mill for a render from the farm.
  */
-export function showArrival(stage: Stage, arrival: Arrival, taskType: string | null) {
-  const { scene, layout, steeple } = stage
-  // The church takes the crate in with a knock and a little bounce, always starting from its true size.
+export function showArrival(setting: Setting, arrival: Arrival, taskType: string | null) {
+  const { world, layout, church } = setting
+  const door = { spot: layout.church, gate: layout.church }
+  // The church takes the crate in with a knock and a little bounce.
   const bounce = () => {
     play('arrival')
-    scene.tweens.add({ targets: steeple, scaleY: { from: 1, to: 1.06 }, duration: 90, yoyo: true })
+    let age = 0
+    const stop = world.onFrame((_seconds, delta) => {
+      age += delta
+      church.scale.y = 1 + 0.08 * Math.sin(Math.min(1, age / 0.2) * Math.PI)
+      if (age >= 0.2) stop()
+    })
   }
   const department = layout.departments.get(taskType ?? '')
 
   if (arrival === 'harvest') {
-    carry(stage, layout.mill.gate, layout.church.gate, HARVEST_GOLD, bounce)
+    carry(setting, layout.mill, door, HARVEST_GOLD, bounce)
   } else if (arrival === 'parachute' || !department) {
-    // A version without a department of its own also comes from the sky.
-    const door = onRoad(layout.church.gate)
-    drop(scene, 'crate', door, bounce)
-    drop(scene, 'parachute', { x: door.x, y: door.y - 20 })
+    // A version without a department of its own also comes from the sky, onto the plaza.
+    parachute(world, toWorld(layout.dock.gate).lerp(toWorld(layout.church), 0.5), bounce)
   } else {
-    carry(stage, department.gate, layout.church.gate, undefined, bounce)
+    carry(setting, department, door, undefined, bounce)
   }
 }
 
+/** A crate comes down under its parachute, then both go. */
+function parachute(world: World, to: THREE.Vector3, onArrival: () => void) {
+  const drop = world.add(new THREE.Group())
+  const crate = copyOf('crate_A_big')
+  crate.scale.setScalar(CRATE_SIZE)
+  const canopy = SHAPES.canopy.clone()
+  canopy.position.y = 0.55
+  drop.add(crate, canopy)
+  moveAlong(world, drop, [to.clone().setY(SKY), to], SKY / FALL_S, () => {
+    world.remove(drop)
+    onArrival()
+  })
+}
+
 /** A change of status: a delivered version leaves by canoe, a version sent back returns to its department in red. */
-export function showFate(stage: Stage, fate: Fate, taskType: string | null) {
-  const { layout, harbour } = stage
+export function showFate(setting: Setting, fate: Fate, taskType: string | null) {
+  const { layout, harbour } = setting
+  const church = { spot: layout.church, gate: layout.church }
   const department = layout.departments.get(taskType ?? '')
   if (fate === 'delivered') {
-    carry(stage, layout.church.gate, layout.dock.gate, undefined, () => harbour.sail())
+    // Down the lane to the last road before the bridge, where the canoe waits.
+    carry(setting, church, { spot: layout.dock.gate, gate: layout.dock.gate }, undefined, () => harbour.sail())
   } else if (fate === 'sentBack' && department) {
     play('sentBack')
-    carry(stage, layout.church.gate, department.gate, SENT_BACK_RED)
+    carry(setting, church, department, SENT_BACK_RED)
   }
 }
 
 /** The canoe moored by the bridge: deliveries leave the village by the river. */
 export class Harbour {
-  private readonly canoe: Image
-  private readonly mooring: Point
+  private readonly canoe: THREE.Mesh
+  private readonly mooring: THREE.Vector3
   private isAway = false
 
   constructor(
-    private readonly scene: Phaser.Scene,
-    dock: Spot,
+    private readonly world: World,
+    dock: Hex,
   ) {
-    this.canoe = place(scene, dock, 'canoe')
-    this.mooring = { x: this.canoe.x, y: this.canoe.y }
+    // A long, low hull: the pack has no boat.
+    this.canoe = world.add(SHAPES.hull.clone())
+    this.canoe.rotation.z = Math.PI / 2
+    this.canoe.scale.z = 0.55
+    this.canoe.castShadow = true
+    this.mooring = toWorld(dock, WATER_LEVEL)
+    this.canoe.position.copy(this.mooring)
   }
 
   /** Downriver and out of sight, then back to the bridge. A crate that comes while the canoe is away leaves no second canoe. */
@@ -123,29 +167,38 @@ export class Harbour {
     if (this.isAway) return
     this.isAway = true
     play('delivery')
-    const { x, y } = this.mooring
-    // The river runs along the tiles' y axis; the canoe goes eight tiles down it.
-    const [far, fall] = [8 * HALF_W, 8 * HALF_H]
-    this.scene.tweens.chain({
-      targets: this.canoe,
-      tweens: [
-        { x: x - far, y: y + fall, alpha: 0, duration: SAIL_MS, ease: 'Sine.easeIn' },
-        { x, y, alpha: 1, duration: SAIL_MS, ease: 'Sine.easeOut' },
-      ],
-      onComplete: () => (this.isAway = false),
+    let age = 0
+    const stop = this.world.onFrame((_seconds, delta) => {
+      age += delta
+      // Half the time going west and shrinking out of sight, half the time coming back.
+      const away = Math.sin(Math.min(1, age / (2 * SAIL_S)) * Math.PI)
+      this.canoe.position.x = this.mooring.x - 14 * away
+      this.canoe.scale.setScalar(1 - 0.9 * away).setZ(0.55 * (1 - 0.9 * away))
+      if (age < 2 * SAIL_S) return
+      stop()
+      this.isAway = false
     })
   }
 }
 
+/** The cloth of the review tent, made once: there is one tent at a time. */
+let tentCanvas: THREE.MeshStandardMaterial | undefined
+
 /** The review tent: it brightens and shows its sign while a review session is going on. */
 export class ReviewTent {
-  private readonly tent: Image
-  private readonly sign: Phaser.GameObjects.Text
+  private readonly canvas = (tentCanvas ??= kitMaterial())
+  private readonly sign: HTMLElement
   private litUntil = 0
 
-  constructor(scene: Phaser.Scene, spot: Spot) {
-    this.tent = place(scene, spot, 'tent')
-    this.sign = addLabel(scene, this.tent, 'Review in progress')
+  constructor(world: World, spot: Hex) {
+    const at = toWorld(spot)
+    const tent = world.add(copyOf('tent')) as THREE.Mesh
+    tent.material = this.canvas
+    tent.scale.setScalar(1.7)
+    tent.position.copy(at).add(new THREE.Vector3(-0.15, 0, -0.1))
+    // The stage beside it is where the reviews are shown.
+    world.add(copyOf('building_stage_A')).position.copy(at).add(new THREE.Vector3(0.5, 0, 0.4))
+    this.sign = world.label('Review in progress', at.clone().setY(1.2))
     this.refresh()
   }
 
@@ -158,54 +211,61 @@ export class ReviewTent {
   /** The light goes out by itself when the review has been quiet for long enough. */
   refresh() {
     const isLit = Date.now() < this.litUntil
-    this.tent.setTint(isLit ? 0xffffff : TENT_ASLEEP)
-    this.sign.setVisible(isLit)
+    this.canvas.color.set(isLit ? 0xffffff : TENT_ASLEEP)
+    this.sign.hidden = !isLit
   }
 }
 
-/** A campfire that never goes out. */
-export function lightFire(scene: Phaser.Scene, spot: Spot) {
-  const fire = place(scene, spot, 'fire')
-  scene.tweens.add({ targets: fire, scaleY: { from: 0.9, to: 1.1 }, duration: 260, yoyo: true, repeat: -1 })
+/** A campfire that never goes out, and lights the plaza at night. */
+export function lightFire(world: World, spot: Hex) {
+  const at = toWorld(spot).add(new THREE.Vector3(-0.3, 0, 0.45))
+  const flame = world.add(SHAPES.flame.clone())
+  flame.position.copy(at).setY(0.15)
+  world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(at).setY(0.5)
+  world.onFrame((seconds) => (flame.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13)))
 }
 
-/** Smoke rises from the chimney of a busy department and leans with the wind: the busier, the thicker. */
+/** Smoke rises from a busy building and leans with the wind: the busier, the thicker. */
 export class Chimneys {
-  private readonly smoke = new Map<Image, Phaser.GameObjects.Particles.ParticleEmitter>()
+  private readonly smoke = new Map<THREE.Object3D, { thickness: number }>()
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly world: World) {}
 
-  /** `thickness` goes from 0 (no smoke) to 1 (a puff every 400 ms). */
-  set(forge: Image, thickness: number) {
-    const emitter = this.smoke.get(forge) ?? this.build(forge)
-    emitter.frequency = 1800 - 1400 * thickness
-    emitter.emitting = thickness > 0
+  /** `thickness` goes from 0 (no smoke) to 1 (four puffs at a time). */
+  set(building: THREE.Object3D, thickness: number) {
+    // A building that never smoked gets no chimney.
+    if (!thickness && !this.smoke.has(building)) return
+    const smoke = this.smoke.get(building) ?? this.build(building)
+    smoke.thickness = thickness
   }
 
-  private build(forge: Image) {
-    // The chimney is the stone stack on the right of the 'forge' pictures.
-    const { x, y } = forge.getTopCenter()
-    const emitter = this.scene.add
-      .particles(x + 12, y + 6, 'smoke', {
-        lifespan: 2600,
-        speedY: { min: -30, max: -18 },
-        speedX: { min: 4, max: 22 },
-        scale: { start: 0.4, end: 1.1 },
-        alpha: { start: 0.9, end: 0 },
+  private build(building: THREE.Object3D) {
+    const smoke = { thickness: 0 }
+    const top = new THREE.Box3().setFromObject(building).max.y
+    const puffs = PUFFS.map((material) => this.world.add(new THREE.Mesh(SHAPES.puff, material)))
+    this.world.onFrame((seconds) => {
+      const wind = windAt(seconds)
+      puffs.forEach((puff, index) => {
+        // Each puff rises for four seconds, one after the other; a thin smoke shows only the first ones.
+        const age = (seconds / 4 + index / puffs.length) % 1
+        puff.visible = index < Math.ceil(smoke.thickness * puffs.length)
+        puff.position.set(building.position.x + age * (0.3 + wind), top + age * 1.3, building.position.z)
+        puff.scale.setScalar(0.6 + age * 1.6)
+        puff.material.opacity = 0.75 * (1 - age)
       })
-      .setDepth(forge.depth + 0.5)
-    this.smoke.set(forge, emitter)
-    return emitter
+    })
+    this.smoke.set(building, smoke)
+    return smoke
   }
 }
 
-/** The artists who published lately, each standing beside their department. */
+/** The artists who published lately, each standing in front of their department. */
 export class Villagers {
-  private readonly people = new Map<string, Phaser.GameObjects.Container>()
+  private readonly people = new Map<string, { body: THREE.Group; tag: HTMLElement }>()
 
   constructor(
-    private readonly scene: Phaser.Scene,
-    private readonly spotOf: (taskType: string) => Spot | undefined,
+    private readonly world: World,
+    private readonly placeOf: (taskType: string) => { spot: Hex; gate: Hex } | undefined,
   ) {}
 
   /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. */
@@ -215,36 +275,70 @@ export class Villagers {
     // In name order, so that people keep their place in the queue from one update to the next.
     for (const name of [...places.keys()].sort()) {
       const taskType = places.get(name)!
-      const department = this.spotOf(taskType)
+      const department = this.placeOf(taskType)
       if (!department) continue
       const rank = queues.get(taskType) ?? 0
       queues.set(taskType, rank + 1)
-      // People queue on the grass west of the building, past its flag, in rows of four.
-      this.moveTo(name, { x: department.x - 0.9 - (rank % 4) * 0.4, y: department.y + Math.floor(rank / 4) * 0.4 })
+      // People queue between the building and the street, in rows of four.
+      const towardsStreet = toWorld(department.gate).sub(toWorld(department.spot)).normalize()
+      const sideways = new THREE.Vector3(-towardsStreet.z, 0, towardsStreet.x)
+      const spot = toWorld(department.spot)
+        .addScaledVector(towardsStreet, 0.75 + Math.floor(rank / 4) * 0.25)
+        .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
+      this.moveTo(name, spot)
       present.add(name)
     }
-    for (const [name, person] of this.people) {
+    for (const [name, { body, tag }] of this.people) {
       if (present.has(name)) continue
-      this.scene.tweens.killTweensOf(person)
-      person.destroy()
+      this.world.remove(body)
+      tag.remove()
       this.people.delete(name)
     }
   }
 
-  private moveTo(name: string, spot: Spot) {
-    const { x, y } = toScreen(spot)
+  private moveTo(name: string, spot: THREE.Vector3) {
     const person = this.people.get(name)
     if (!person) {
-      this.people.set(name, this.build(name).setPosition(x, y).setDepth(spot.x + spot.y))
-    } else if (person.x !== x || person.y !== y) {
-      this.scene.tweens.killTweensOf(person)
-      this.scene.tweens.add({ targets: person, x, y, duration: WALK_MS, onComplete: () => person.setDepth(spot.x + spot.y) })
+      const body = this.world.add(trapper())
+      body.position.copy(spot)
+      // The name tag follows the body: it is given the body's own position.
+      this.people.set(name, { body, tag: this.world.label(name, body.position, 'person') })
+    } else if (person.body.position.distanceTo(spot) > 0.01) {
+      const from = person.body.position.clone()
+      let age = 0
+      const stop = this.world.onFrame((_seconds, delta) => {
+        age += delta
+        person.body.position.lerpVectors(from, spot, Math.min(1, age / WALK_S))
+        if (age >= WALK_S) stop()
+      })
     }
   }
+}
 
-  private build(name: string) {
-    const body = this.scene.add.image(0, 0, 'trapper').setOrigin(0.5, 1)
-    const tag = this.scene.add.text(0, -body.height, name, { ...LABEL_STYLE, fontSize: '13px' }).setOrigin(0.5, 1)
-    return this.scene.add.container(0, 0, [body, tag])
-  }
+/** A trapper in a red coat and a fur hat: the pack has no people. */
+function trapper(): THREE.Group {
+  const person = new THREE.Group()
+  const [coat, face, hat] = [SHAPES.coat.clone(), SHAPES.face.clone(), SHAPES.hat.clone()]
+  coat.position.y = 0.13
+  face.position.y = 0.3
+  hat.position.y = 0.31
+  person.add(coat, face, hat)
+  person.traverse((part) => (part.castShadow = true))
+  return person
+}
+
+/** The cloth of the flags, made once per colour. */
+const cloths = new Map<string, THREE.Material>()
+
+/** A flag on its pole, in the exact colour of a department. */
+export function flag(color: string): THREE.Group {
+  if (!cloths.has(color)) cloths.set(color, new THREE.MeshStandardMaterial({ color }))
+  const group = new THREE.Group()
+  const [pole, cloth] = [SHAPES.pole.clone(), SHAPES.cloth.clone()]
+  cloth.material = cloths.get(color)!
+  pole.position.y = 0.45
+  cloth.position.set(0.18, 0.78, 0)
+  group.add(pole, cloth)
+  group.traverse((part) => (part.castShadow = true))
+  return group
 }

@@ -1,6 +1,5 @@
-import Phaser from 'phaser'
-import { toScreen } from '../art/iso'
-import { createTextures, loadTextures, roofFor } from '../art/textures'
+import type * as THREE from 'three'
+import { buildingFor, copyOf, SIXTH, toWorld } from '../art/kit'
 import { fetchDepartments, fetchRules, postComment, versionPage } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
@@ -19,13 +18,15 @@ import {
   type Publish,
   type Village,
 } from '../model/village'
-import { addNight, addWind } from './atmosphere'
-import { arriveFrom, enablePanZoom, onClick } from './camera'
-import { Chimneys, Harbour, lightFire, ReviewTent, showArrival, showFate, Villagers, type Stage } from './life'
-import { addLabel, growWilderness, layGround, place } from './scenery'
+import { boundsOf, layLand } from './ground'
+import { Chimneys, flag, Harbour, lightFire, ReviewTent, showArrival, showFate, Villagers, type Setting } from './life'
+import { addSky } from './sky'
+import type { World } from './world'
 
-/** Share of the map's width in view when the village opens: the street, without the far corners of the forest. */
-const IN_VIEW = 0.7
+/** Share of the map's width in view when the village opens: the street, without the far ends of the forest. */
+const IN_VIEW = 0.75
+/** The village is first seen from this many times further, as the end of the dive from the valley. */
+const ARRIVAL = 2.5
 /** The day so far is replayed in this many milliseconds when entering a village. */
 const REPLAY_MS = 15_000
 /** An artist who has not published for this long has left the village. */
@@ -40,13 +41,13 @@ const REFRESH_MS = 60_000
 /** The folder choice lists folders down to this depth: /sequence/shot. */
 const FOLDER_DEPTH = 2
 
-/** One project: the church on the main street, a building per department at the end of a lane, the river. */
-export class VillageScene extends Phaser.Scene {
-  private village!: Village
+/** One project: the church on its plaza, a building per department along the street, the river. */
+export class VillageView {
+  private readonly village: Village
   private rules!: Rules
-  private stage!: Stage
+  private setting!: Setting
   /** The building of each department. */
-  private readonly buildings = new Map<string, Phaser.GameObjects.Image>()
+  private readonly buildings = new Map<string, THREE.Object3D>()
   private chimneys!: Chimneys
   private villagers!: Villagers
   private tent!: ReviewTent
@@ -56,49 +57,47 @@ export class VillageScene extends Phaser.Scene {
   private replaying = 0
   /** The open ledger, if any: the building it belongs to and the crates that building holds. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
+  /** What to undo when the player leaves. */
+  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger]
+  private hasLeft = false
 
-  constructor() {
-    super('village')
-  }
-
-  preload() {
-    loadTextures(this)
-  }
-
-  create({ project }: { project: string }) {
-    createTextures(this)
-    this.buildings.clear()
+  /** `onLeave` takes the player back to the valley. */
+  constructor(
+    private readonly world: World,
+    private readonly session: Session,
+    project: string,
+    private readonly onLeave: () => void,
+  ) {
     this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
-    this.folder = ''
-    this.replaying = 0
-    this.ledger = undefined
-    this.events.once('shutdown', () => {
-      offerFolders([])
-      closeLedger()
-    })
     this.updateHud()
-    void this.open(this.registry.get('session'))
+    void this.open()
   }
 
   /** Ask AYON what the village is made of, build it, then follow it live until the player leaves. */
-  private async open(session: Session) {
-    const { project } = this.village
-    let left = false
-    this.events.once('shutdown', () => (left = true))
+  private async open() {
+    const { session, village } = this
     try {
-      const [departments, rules] = await Promise.all([fetchDepartments(session, project), fetchRules(session, project)])
-      if (left) return
+      const [departments, rules] = await Promise.all([fetchDepartments(session, village.project), fetchRules(session, village.project)])
+      if (this.hasLeft) return
       this.rules = rules
       this.build(departments)
-      this.events.once('shutdown', followVillage(session, this.village, (changes) => this.onChange(changes)))
-      this.time.addEvent({ delay: REFRESH_MS, loop: true, callback: () => this.showLife() })
+      this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
+      const refresh = setInterval(() => this.showLife(), REFRESH_MS)
+      this.undo.push(() => clearInterval(refresh))
     } catch (error) {
-      if (!left) showPlaque(`${project} could not load: ${(error as Error).message}`, this.wayBack())
+      if (!this.hasLeft) showPlaque(`${village.project} could not load: ${(error as Error).message}`, this.wayBack())
     }
   }
 
   private wayBack() {
-    return { label: 'Valley', onClick: () => this.scene.start('valley', { from: this.village.project }) }
+    return {
+      label: 'Valley',
+      onClick: () => {
+        this.hasLeft = true
+        for (const undo of this.undo) undo()
+        this.onLeave()
+      },
+    }
   }
 
   /** The plaque and the open ledger say what the village holds today. */
@@ -118,14 +117,13 @@ export class VillageScene extends Phaser.Scene {
   }
 
   /** Clicking a building opens its ledger: the crates it sent today, latest first. */
-  private opensLedger(picture: Phaser.GameObjects.Image, building: string, holds: (publish: Publish) => boolean) {
-    const session: Session = this.registry.get('session')
-    const { project } = this.village
-    onClick(picture, () => {
+  private opensLedger(model: THREE.Object3D, building: string, holds: (publish: Publish) => boolean) {
+    const { session, village } = this
+    this.world.onClick(model, () => {
       this.ledger = { building, holds }
       openLedger({
-        pageOf: (publish) => versionPage(project, publish.id),
-        comment: (publish, text) => postComment(session, project, publish.id, text),
+        pageOf: (publish) => versionPage(village.project, publish.id),
+        comment: (publish, text) => postComment(session, village.project, publish.id, text),
         onClose: () => (this.ledger = undefined),
       })
       this.updateHud()
@@ -133,44 +131,45 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private build(departments: Department[]) {
+    const { world } = this
     const layout = layoutVillage(departments.map((department) => department.taskType))
-    layGround(this, layout)
-    const trees = growWilderness(this, layout)
+    layLand(world, layout)
 
-    // The church: a steeple behind its nave. Every crate ends up there, whatever building it came from.
-    const church = layout.church.spot
-    const steeple = place(this, { x: church.x - 0.25, y: church.y - 0.25 }, 'tower-red')
-    const nave = place(this, { x: church.x + 0.2, y: church.y + 0.2 }, 'house-red')
-    for (const picture of [steeple, nave]) this.opensLedger(picture, 'Church', () => true)
+    // Every crate ends up in the church, whatever building it came from.
+    const church = world.add(copyOf('building_church_blue'))
+    church.position.copy(toWorld(layout.church))
+    this.opensLedger(church, 'Church', () => true)
 
-    for (const { taskType, color } of departments) {
-      const { spot } = layout.departments.get(taskType)!
-      // The roof is the closest the pack has to the colour AYON gives the task type; the flag wears it exactly.
-      const building = place(this, spot, `forge-${roofFor(color)}`)
-      place(this, { x: spot.x - 0.45, y: spot.y + 0.1 }, 'pennant').setTint(Phaser.Display.Color.HexStringToColor(color).color)
-      addLabel(this, building, taskType)
+    departments.forEach(({ taskType, color }, index) => {
+      const { spot, gate } = layout.departments.get(taskType)!
+      const [at, towardsStreet] = [toWorld(spot), toWorld(gate).sub(toWorld(spot))]
+      // The building is the closest the pack has to the colour AYON gives the task type; the flag wears it exactly.
+      const building = world.add(copyOf(buildingFor(index, color)))
+      building.position.copy(at)
+      // Models face south: those south of the street turn round to face it.
+      building.rotation.y = towardsStreet.z < 0 ? 3 * SIXTH : 0
+      world.add(flag(color)).position.set(at.x + 0.75, 0, at.z + towardsStreet.z * 0.4)
+      world.label(taskType, toWorld(spot, 1.9))
       this.opensLedger(building, taskType, (publish) => publish.taskType === taskType)
       this.buildings.set(taskType, building)
-    }
+    })
 
-    const mill = place(this, layout.mill.spot, 'tower-wood')
-    // The hub of the blades is on the front of the tower, under its roof.
-    const blades = this.add.image(mill.x + 8, mill.getTopCenter().y + 40, 'blades-1').setDepth(mill.depth + 0.1)
+    const mill = world.add(copyOf('building_windmill_yellow'))
+    mill.position.copy(toWorld(layout.mill.spot))
+    const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
+    world.onFrame((_seconds, delta) => (fan.rotation.z += delta * 1.2))
 
-    lightFire(this, layout.fire)
-    this.stage = { scene: this, layout, steeple, harbour: new Harbour(this, layout.dock.spot) }
-    this.tent = new ReviewTent(this, layout.tent)
-    this.chimneys = new Chimneys(this)
-    this.villagers = new Villagers(this, (taskType) => layout.departments.get(taskType)?.spot)
+    lightFire(world, layout.fire)
+    this.setting = { world, layout, church, harbour: new Harbour(world, layout.dock.spot) }
+    this.tent = new ReviewTent(world, layout.tent)
+    this.chimneys = new Chimneys(world)
+    this.villagers = new Villagers(world, (taskType) => layout.departments.get(taskType))
+    const lamps = [layout.church, ...[...layout.departments.values()].map((place) => place.spot)]
+    addSky(world, layout, lamps.map((hex) => toWorld(hex, 0.6)))
 
-    addWind(this, layout, trees, blades)
-    const lamps = [steeple, ...this.buildings.values()].map((picture) => picture.getCenter())
-    addNight(this, layout, [...lamps, toScreen(layout.fire)])
-
-    const street = toScreen({ x: (layout.mill.gate.x + layout.dock.gate.x) / 2, y: 0 })
-    const width = toScreen({ x: layout.to.x, y: layout.from.y }).x - toScreen({ x: layout.from.x, y: layout.to.y }).x
-    enablePanZoom(this, street, width * IN_VIEW)
-    arriveFrom(this, toScreen(church), 'far')
+    const { min, max } = boundsOf(layout)
+    world.frame(toWorld(layout.church), (max.x - min.x) * IN_VIEW)
+    world.arriveFrom(toWorld(layout.church), ARRIVAL)
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -194,7 +193,7 @@ export class VillageScene extends Phaser.Scene {
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (!isMoment || document.hidden || !inFolder(publish, this.folder) || fresh.includes(publish)) continue
       if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
-      if (kind === 'statusChanged') showFate(this.stage, fateOf(publish.status, this.rules), publish.taskType)
+      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType)
     }
     this.updateHud()
     this.showLife()
@@ -206,12 +205,12 @@ export class VillageScene extends Phaser.Scene {
     fresh.forEach((publish, index) => {
       const isReplayed = delays[index] > 0
       if (isReplayed) this.replaying++
-      this.time.delayedCall(delays[index], () => {
+      this.world.after(delays[index], () => {
         // The plaque stops saying that the day is being replayed after its last crate.
         if (isReplayed && --this.replaying === 0) this.updateHud()
-        // A hidden tab only keeps count: crates would pile up and all fly at once on return.
+        // A hidden tab only keeps count: crates would pile up and all leave at once on return.
         if (!document.hidden && inFolder(publish, this.folder)) {
-          showArrival(this.stage, arrivalOf(publish, this.rules), publish.taskType)
+          showArrival(this.setting, arrivalOf(publish, this.rules), publish.taskType)
         }
       })
     })

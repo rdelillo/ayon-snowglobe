@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { groundAt, HAMLET, isWild, layoutValley, layoutVillage, roadShape, route, type Land, type Spot } from './layout'
-
-const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
-
-/** The smallest distance between any two of the spots. */
-function closest(spots: Spot[]): number {
-  const gaps = spots.flatMap((spot, index) => spots.slice(index + 1).map((other) => distance(spot, other)))
-  return Math.min(...gaps)
-}
+import { DIRECTIONS, HAMLET, isWild, keyOf, layoutValley, layoutVillage, roadExits, route, type Hex, type Land } from './layout'
 
 function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
 }
 
-const isInside = (land: Land, { x, y }: Spot) => x >= land.from.x && x <= land.to.x && y >= land.from.y && y <= land.to.y
+const groundAt = (land: Land, hex: Hex) => land.tiles.get(keyOf(hex))
+const areNeighbours = (a: Hex, b: Hex) => DIRECTIONS.some((step) => a.q + step.q === b.q && a.r + step.r === b.r)
+const [EAST, , , WEST, SOUTH_WEST] = [0, 1, 2, 3, 4]
 
 describe('layoutVillage', () => {
   it('still makes a village when the project has no task yet', () => {
@@ -22,21 +16,24 @@ describe('layoutVillage', () => {
     expect(route(layout, layout.mill.gate, layout.dock.gate).length).toBeGreaterThan(2)
   })
 
-  it.each([1, 2, 8, 16, 30])('gives each of %i departments its own ground, inside the map', (count) => {
-    const layout = layoutVillage(taskTypes(count))
-    const spots = [...layout.departments.values()].map((place) => place.spot)
-    const all = [...spots, layout.church.spot, layout.fire, layout.tent, layout.mill.spot]
+  it('stands the church in the middle of a plaza', () => {
+    const layout = layoutVillage(taskTypes(4))
+    expect(groundAt(layout, layout.church)).toBe('plaza')
+    for (const step of DIRECTIONS) expect(groundAt(layout, { q: layout.church.q + step.q, r: layout.church.r + step.r })).toBe('plaza')
+    expect(areNeighbours(layout.fire, layout.church)).toBe(true)
+    expect(areNeighbours(layout.tent, layout.church)).toBe(true)
+  })
 
-    expect(spots).toHaveLength(count)
-    expect(closest(all)).toBeGreaterThanOrEqual(1)
-    // Buildings on the same side of the street leave room for their names.
-    for (const side of [-1, 1]) {
-      const row = spots.filter((spot) => Math.sign(spot.y) === side)
-      if (row.length > 1) expect(closest(row)).toBeGreaterThanOrEqual(3)
-    }
-    for (const spot of all) {
+  it.each([1, 2, 8, 16, 30])('gives each of %i departments its own ground, beside its gate', (count) => {
+    const layout = layoutVillage(taskTypes(count))
+    const places = [...layout.departments.values(), layout.mill]
+
+    expect(layout.departments.size).toBe(count)
+    expect(new Set(places.map((place) => keyOf(place.spot))).size).toBe(places.length)
+    for (const { spot, gate } of places) {
       expect(groundAt(layout, spot)).toBe('built')
-      expect(isInside(layout, spot)).toBe(true)
+      expect(areNeighbours(spot, gate)).toBe(true)
+      expect(['road', 'plaza']).toContain(groundAt(layout, gate))
     }
   })
 
@@ -45,54 +42,47 @@ describe('layoutVillage', () => {
     const gates = [...layout.departments.values(), layout.mill, layout.dock].map((place) => place.gate)
 
     for (const gate of gates) {
-      const way = route(layout, gate, layout.church.gate)
+      const way = route(layout, gate, layout.church)
       expect(way[0]).toEqual(gate)
-      expect(way.at(-1)).toEqual(layout.church.gate)
+      expect(way.at(-1)).toEqual(layout.church)
       // Step by step along the road, never across the grass.
-      way.slice(1).forEach((spot, index) => expect(distance(spot, way[index])).toBe(1))
-      for (const spot of way) expect(groundAt(layout, spot)).toBe('road')
-    }
-  })
-
-  it('stands every building beside its gate', () => {
-    const layout = layoutVillage(taskTypes(8))
-    for (const place of [...layout.departments.values(), layout.church, layout.mill]) {
-      expect(distance(place.spot, place.gate)).toBeLessThan(2)
+      way.slice(1).forEach((hex, index) => expect(areNeighbours(hex, way[index])).toBe(true))
+      for (const hex of way) expect(['road', 'plaza']).toContain(groundAt(layout, hex))
     }
   })
 
   it('crosses the river by a bridge and moors the canoe on the water', () => {
     const layout = layoutVillage(taskTypes(4))
-    const bridge = { x: layout.dock.gate.x + 1, y: 0 }
+    const bridge = { q: layout.dock.gate.q - 1, r: layout.dock.gate.r + 1 }
 
     expect(groundAt(layout, bridge)).toBe('bridge')
     expect(groundAt(layout, layout.dock.spot)).toBe('river')
-    // The river runs the whole length of the map.
-    expect(groundAt(layout, { x: bridge.x, y: layout.from.y })).toBe('river')
-    expect(groundAt(layout, { x: bridge.x, y: layout.to.y })).toBe('river')
+    // The river runs the whole width of the map.
+    const row = [...layout.tiles.keys()].filter((key) => key.endsWith(`,${bridge.r}`))
+    for (const key of row) expect(['river', 'bridge']).toContain(layout.tiles.get(key))
   })
 })
 
-describe('roadShape', () => {
-  const layout = layoutVillage(taskTypes(1))
+describe('roadExits', () => {
+  const layout = layoutVillage(taskTypes(2))
 
-  it('names a road tile after the neighbours it leads to: -y, +x, +y, -x', () => {
-    // The first lane leaves the street northwards at x = 2.
-    expect(roadShape(layout, { x: 2, y: 0 })).toBe('1101')
-    expect(roadShape(layout, { x: 1, y: 0 })).toBe('0101')
-    expect(roadShape(layout, { x: 2, y: -1 })).toBe('1010')
-    expect(roadShape(layout, { x: 2, y: -2 })).toBe('0010')
+  it('tells which neighbours a road leads to', () => {
+    expect(roadExits(layout, { q: -3, r: 0 })).toEqual([EAST, WEST])
+    // The end of the street, before the wheat fields.
+    expect(roadExits(layout, layout.mill.gate)).toEqual([EAST])
   })
 
-  it('joins the street to the bridge', () => {
-    expect(roadShape(layout, layout.dock.gate)).toBe('0101')
+  it('finds the lane to the bridge', () => {
+    const [first, second] = route(layout, layout.dock.gate, layout.church)
+    expect(roadExits(layout, first)).toContain(SOUTH_WEST)
+    expect(groundAt(layout, second)).toBe('plaza')
   })
 })
 
 describe('route', () => {
-  it('goes straight when there is no road between two tiles', () => {
+  it('goes straight when there is no road between two hexagons', () => {
     const layout = layoutVillage([])
-    const [from, to] = [{ x: 0, y: 0 }, { x: 0, y: 5 }]
+    const [from, to] = [{ q: 0, r: 0 }, { q: 3, r: -3 }]
     expect(route(layout, from, to)).toEqual([from, to])
   })
 })
@@ -100,42 +90,43 @@ describe('route', () => {
 describe('isWild', () => {
   const layout = layoutVillage(taskTypes(4))
 
-  it('keeps trees off the roads, the buildings and the tiles around them', () => {
-    expect(isWild(layout, { x: 0, y: 0 })).toBe(false)
-    expect(isWild(layout, { x: -1, y: -1 })).toBe(false)
-    expect(isWild(layout, layout.from)).toBe(true)
+  it('keeps the forest off the roads, the buildings and the hexagons around them', () => {
+    expect(isWild(layout, layout.church)).toBe(false)
+    expect(isWild(layout, { q: -3, r: -2 })).toBe(false)
+    expect(isWild(layout, { q: 0, r: -4 })).toBe(true)
   })
 })
 
 describe('layoutValley', () => {
-  it('keeps an empty valley: a river and its road', () => {
+  it('keeps an empty valley: a street and a river', () => {
     const layout = layoutValley(0)
     expect(layout.villages).toEqual([])
-    expect([...layout.ground.values()]).toContain('river')
+    expect([...layout.tiles.values()]).toContain('river')
   })
 
   it.each([1, 5, 40, 100])('gives each of %i villages its own ground, a street and a bridge', (count) => {
     const layout = layoutValley(count)
     expect(layout.villages).toHaveLength(count)
-    if (count > 1) expect(closest(layout.villages)).toBeGreaterThanOrEqual(6)
+    expect(new Set(layout.villages.map(keyOf)).size).toBe(count)
 
     for (const church of layout.villages) {
-      const houses = HAMLET.map((house) => ({ x: church.x + house.x, y: church.y + house.y }))
-      for (const spot of [church, ...houses]) {
-        expect(groundAt(layout, spot)).toBe('built')
-        expect(isInside(layout, spot)).toBe(true)
+      for (const hex of [church, ...HAMLET.map((house) => ({ q: church.q + house.q, r: church.r + house.r }))]) {
+        expect(groundAt(layout, hex)).toBe('built')
       }
-      const street = { x: church.x, y: church.y + 1 }
-      const bridge = { x: church.x + 3, y: church.y + 1 }
+      const street = { q: church.q, r: church.r + 1 }
+      const bridge = { q: church.q - 3, r: church.r + 4 }
+      expect(groundAt(layout, street)).toBe('road')
       expect(groundAt(layout, bridge)).toBe('bridge')
-      // From under the church, over the bridge, to the road on the other bank.
-      expect(route(layout, street, { x: bridge.x + 1, y: bridge.y })).toHaveLength(5)
+      // From under the church, down the lane, to the far bank.
+      expect(route(layout, street, { q: bridge.q - 1, r: bridge.r + 1 })).toHaveLength(5)
     }
   })
 
   it('keeps a hundred villages in a roughly square valley', () => {
-    const { from, to } = layoutValley(100)
-    const [wide, deep] = [to.x - from.x, to.y - from.y]
+    const hexes = [...layoutValley(100).tiles.keys()].map((key) => key.split(',').map(Number))
+    const easts = hexes.map(([q, r]) => q + r / 2)
+    const souths = hexes.map(([, r]) => r * 0.87)
+    const [wide, deep] = [Math.max(...easts) - Math.min(...easts), Math.max(...souths) - Math.min(...souths)]
     expect(Math.max(wide, deep) / Math.min(wide, deep)).toBeLessThan(1.5)
   })
 })

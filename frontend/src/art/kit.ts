@@ -1,0 +1,122 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { Hex } from '../model/layout'
+import kitUrl from './kit.glb?url'
+
+/**
+ * The 3D models of the game: the KayKit Medieval Hexagon Pack by Kay Lousberg (CC0),
+ * packed into kit.glb by tools/pack_kit.py. To change the look, pack other models
+ * under the same names: a hexagon is 2 wide, its top is at height 0, a building faces south.
+ */
+const models = new Map<string, THREE.Object3D>()
+
+/**
+ * Fetch every model, in one request. Call once, before anything is shown.
+ * The file is kept in the browser where it allows it (HTTPS or localhost): its address changes
+ * with its content, so a kept copy is always the right one and the server is not asked again.
+ */
+export async function loadKit() {
+  const kept = 'caches' in window ? await caches.open('village-kit') : undefined
+  let answer = await kept?.match(kitUrl)
+  if (!answer) {
+    answer = await fetch(kitUrl)
+    if (!answer.ok) throw new Error(`the 3D models answered ${answer.status}`)
+    // Only the current file is kept: copies of earlier versions are dropped.
+    for (const old of (await kept?.keys()) ?? []) await kept!.delete(old)
+    await kept?.put(kitUrl, answer.clone())
+  }
+  const { scene } = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), '')
+  for (const model of [...scene.children]) models.set(model.name, model)
+}
+
+/** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */
+export function copyOf(name: string): THREE.Object3D {
+  const copy = models.get(name)!.clone()
+  copy.traverse((part) => (part.castShadow = part.receiveShadow = true))
+  return copy
+}
+
+/** One sixth of a turn: models are turned by sixths, to face a side of their hexagon. */
+export const SIXTH = Math.PI / 3
+
+/** Where a hexagon is in the 3D world: hexagons are 2 wide, rows are 1.73 apart, the ground is at height 0. */
+export function toWorld({ q, r }: Hex, height = 0): THREE.Vector3 {
+  return new THREE.Vector3(2 * (q + r / 2), height, Math.sqrt(3) * r)
+}
+
+/**
+ * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.
+ * `add` them all, then `build` once.
+ */
+export class Crowd {
+  private readonly places = new Map<string, THREE.Matrix4[]>()
+
+  /** A shared `material` replaces that of the models: this is how the trees sway. */
+  constructor(
+    private readonly castsShadows: boolean,
+    private readonly material?: THREE.Material,
+  ) {}
+
+  add(name: string, position: THREE.Vector3, turn = 0, scale = 1) {
+    const place = new THREE.Matrix4().compose(
+      position,
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH),
+      new THREE.Vector3(scale, scale, scale),
+    )
+    if (!this.places.has(name)) this.places.set(name, [])
+    this.places.get(name)!.push(place)
+  }
+
+  build(): THREE.Group {
+    const group = new THREE.Group()
+    for (const [name, places] of this.places) {
+      const model = models.get(name) as THREE.Mesh
+      const copies = new THREE.InstancedMesh(model.geometry, this.material ?? model.material, places.length)
+      places.forEach((place, index) => copies.setMatrixAt(index, place))
+      copies.castShadow = this.castsShadows
+      copies.receiveShadow = true
+      group.add(copies)
+    }
+    return group
+  }
+}
+
+/** The material every model shares; a copy of it can be recoloured or made to sway. */
+export function kitMaterial(): THREE.MeshStandardMaterial {
+  return ((models.get('hex_grass') as THREE.Mesh).material as THREE.MeshStandardMaterial).clone()
+}
+
+// ------------------------------------------------------------ which model
+
+/** The road hexagons the pack offers, by the neighbours they lead to when not turned: see `DIRECTIONS`. */
+const ROADS = { hex_road_A: [0, 3], hex_road_M: [3], hex_road_F: [0, 3, 4] }
+
+/** The road hexagon that leads to the given neighbours, and how many sixths to turn it. */
+export function roadFor(exits: number[]): { name: string; turn: number } {
+  for (const [name, leads] of Object.entries(ROADS)) {
+    for (let turn = 0; turn < 6; turn++) {
+      const turned = leads.map((lead) => (lead + turn) % 6).sort()
+      if (turned.join() === exits.join()) return { name, turn }
+    }
+  }
+  // A shape the pack lacks, or that the layouts never make: a hub open on all sides.
+  return { name: 'hex_road_L', turn: 0 }
+}
+
+/** The buildings a department can get, one after the other. */
+const BUILDINGS = ['blacksmith', 'lumbermill', 'tavern', 'market', 'home_A', 'home_B', 'barracks', 'archeryrange']
+/** The four colours the pack's buildings come in, by hue. */
+const COLORS = { red: 0, yellow: 50, green: 120, blue: 215 }
+
+/** The colour of the pack closest in hue to a colour like '#3498db'. */
+function colorFor(color: string): string {
+  const hue = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).h * 360
+  const gap = (other: number) => Math.min(Math.abs(hue - other), 360 - Math.abs(hue - other))
+  const names = Object.keys(COLORS) as (keyof typeof COLORS)[]
+  return names.reduce((best, name) => (gap(COLORS[name]) < gap(COLORS[best]) ? name : best))
+}
+
+/** The building of the nth department of a village, in the colour closest to the department's. */
+export function buildingFor(nth: number, color: string): string {
+  return `building_${BUILDINGS[nth % BUILDINGS.length]}_${colorFor(color)}`
+}

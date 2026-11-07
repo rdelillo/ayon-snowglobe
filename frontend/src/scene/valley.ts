@@ -1,54 +1,44 @@
-import Phaser from 'phaser'
-import { toScreen } from '../art/iso'
-import { createTextures, loadTextures } from '../art/textures'
+import { copyOf, toWorld } from '../art/kit'
 import type { Project } from '../ayon/api'
 import { showPlaque } from '../hud/hud'
-import { HAMLET, layoutValley, type Spot } from '../model/layout'
-import { addNight, addWind } from './atmosphere'
-import { arriveFrom, enablePanZoom, onClick, zoomInto } from './camera'
-import { addLabel, growWilderness, layGround, place } from './scenery'
+import { HAMLET, layoutValley, type Hex } from '../model/layout'
+import { boundsOf, layLand } from './ground'
+import { addSky } from './sky'
+import type { World } from './world'
 
-/** Share of the map's width in view when the valley opens: the villages, without the far corners of the forest. */
-const IN_VIEW = 0.8
+/** The width of map in view when the valley opens: all of it, or this much of a small one. */
+const SMALLEST_VIEW = 44
+/** The width of map in view at the end of the dive into a village: its church and houses. */
+const CLOSE_UP = 9
 /** The houses of every village seen from afar, in the order of `HAMLET`. */
-const HOUSES = ['house-wood', 'house-blue', 'house-green']
+const HOUSES = ['building_home_A_red', 'building_home_B_yellow']
 
-/** The studio: a valley where every project is a village by a river. */
-export class ValleyScene extends Phaser.Scene {
-  constructor() {
-    super('valley')
-  }
+/**
+ * The studio: a valley where every project is a village by a river.
+ * `cameFrom` is the village the player comes back from, if any: the view pulls away from it.
+ * `onEnter` takes the player into a village.
+ */
+export function showValley(world: World, projects: Project[], cameFrom: string | undefined, onEnter: (project: string) => void) {
+  const layout = layoutValley(projects.length)
+  layLand(world, layout)
+  addSky(world, layout, layout.villages.map((church) => toWorld(church, 0.6)))
 
-  preload() {
-    loadTextures(this)
-  }
+  projects.forEach((project, index) => {
+    const church = layout.villages[index]
+    // A village seen from afar: its church and two houses. Click any of them to dive into it.
+    const spots: [string, Hex][] = [['building_church_blue', church], ...HAMLET.map((house, nth): [string, Hex] => [HOUSES[nth], { q: church.q + house.q, r: church.r + house.r }])]
+    for (const [name, spot] of spots) {
+      const building = world.add(copyOf(name))
+      building.position.copy(toWorld(spot))
+      world.onClick(building, () => world.travelTo(toWorld(church), CLOSE_UP, () => onEnter(project.name)))
+    }
+    world.label(project.name, toWorld(church, 2))
+  })
 
-  /** `from` is the village the player comes back from, if any: the view pulls away from it. */
-  create({ from }: { from?: string }) {
-    createTextures(this)
-    const projects: Project[] = this.registry.get('projects')
-    const layout = layoutValley(projects.length)
-
-    layGround(this, layout)
-    addWind(this, layout, growWilderness(this, layout))
-    addNight(this, layout, layout.villages.map(toScreen))
-    projects.forEach((project, index) => this.addVillage(project, layout.villages[index]))
-
-    const centre = toScreen({ x: (layout.from.x + layout.to.x) / 2, y: (layout.from.y + layout.to.y) / 2 })
-    const width = toScreen({ x: layout.to.x, y: layout.from.y }).x - toScreen({ x: layout.from.x, y: layout.to.y }).x
-    enablePanZoom(this, centre, width * IN_VIEW)
-    const cameFrom = layout.villages[projects.findIndex((project) => project.name === from)]
-    if (cameFrom) arriveFrom(this, toScreen(cameFrom), 'close')
-    showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
-  }
-
-  /** A village seen from afar: its church and a few houses. Click to dive into it. */
-  private addVillage(project: Project, church: Spot) {
-    const steeple = place(this, church, 'tower-red')
-    const houses = HAMLET.map((house, index) => place(this, { x: church.x + house.x, y: church.y + house.y }, HOUSES[index]))
-    addLabel(this, steeple, project.name)
-
-    const enter = () => zoomInto(this, toScreen(church), () => this.scene.start('village', { project: project.name }))
-    for (const picture of [steeple, ...houses]) onClick(picture, enter)
-  }
+  const { min, max } = boundsOf(layout)
+  const width = Math.max(SMALLEST_VIEW, max.x - min.x)
+  world.frame(min.clone().lerp(max, 0.5).setY(0), width)
+  const left = layout.villages[projects.findIndex((project) => project.name === cameFrom)]
+  if (left) world.arriveFrom(toWorld(left), CLOSE_UP / width)
+  showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
 }

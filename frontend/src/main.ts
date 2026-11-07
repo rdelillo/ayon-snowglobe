@@ -1,9 +1,10 @@
-import Phaser from 'phaser'
+import { loadKit } from './art/kit'
 import { fetchActiveProjects } from './ayon/api'
 import { waitForSession } from './ayon/session'
 import { darkness } from './model/time'
-import { ValleyScene } from './scene/valley'
-import { VillageScene } from './scene/village'
+import { showValley } from './scene/valley'
+import { VillageView } from './scene/village'
+import { World } from './scene/world'
 
 /** The village shows one day: start afresh at midnight. Tabs reload a few minutes apart. */
 function reloadTomorrow() {
@@ -11,11 +12,11 @@ function reloadTomorrow() {
   setTimeout(() => window.location.reload(), midnight - Date.now() + Math.random() * 300_000)
 }
 
-/** The light follows the real time of day: scenes read 'darkness' from the registry, 0 by day and 1 at night. */
-function followDaylight(game: Phaser.Game) {
+/** The light follows the real time of day. */
+function followDaylight(world: World) {
   const update = () => {
     const now = new Date()
-    game.registry.set('darkness', darkness(now.getHours() + now.getMinutes() / 60))
+    world.darkness = darkness(now.getHours() + now.getMinutes() / 60)
   }
   update()
   setInterval(update, 60_000)
@@ -23,20 +24,21 @@ function followDaylight(game: Phaser.Game) {
 
 async function start() {
   const session = await waitForSession()
-  const projects = await fetchActiveProjects(session)
+  const [projects] = await Promise.all([fetchActiveProjects(session), loadKit()])
+  const world = new World(document.getElementById('game')!)
 
-  const game = new Phaser.Game({
-    parent: 'game',
-    transparent: true,
-    scale: { mode: Phaser.Scale.RESIZE },
-    input: { activePointers: 2, windowEvents: false }, // two fingers, for pinching
-    loader: { imageLoadType: 'HTMLImageElement' }, // the pictures are inside the script, not fetched
-    scene: [ValleyScene, VillageScene],
-  })
-  game.registry.set('session', session)
-  game.registry.set('projects', projects)
+  // The two views of the game: each takes the place of the other.
+  const openValley = (cameFrom?: string) => {
+    world.clear()
+    showValley(world, projects, cameFrom, openVillage)
+  }
+  const openVillage = (project: string) => {
+    world.clear()
+    new VillageView(world, session, project, () => openValley(project))
+  }
+  openValley()
   reloadTomorrow()
-  followDaylight(game)
+  followDaylight(world)
 }
 
 start().catch((error: Error) => {
