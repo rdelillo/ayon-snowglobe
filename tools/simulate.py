@@ -1,0 +1,156 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["ayon-python-api"]
+# ///
+"""A fake studio to develop the village against. It refuses to run on a server that is not local.
+
+    uv run --env-file .env tools/simulate.py seed    create users and projects
+    uv run --env-file .env tools/simulate.py run     publish and review until Ctrl+C
+    uv run --env-file .env tools/simulate.py clean   delete everything it created
+
+Needs AYON_SERVER_URL and AYON_API_KEY (a service user) in the environment.
+"""
+
+import argparse
+import os
+import random
+import time
+from urllib.parse import urlparse
+
+import ayon_api
+
+# name -> (code, assets, sequences, shots per sequence)
+PROJECTS = {
+    "sim_commercial": ("scom", 4, 1, 6),
+    "sim_series": ("sser", 10, 3, 8),
+    "sim_feature": ("sfea", 20, 5, 12),
+}
+ARTISTS = ["sim_anna", "sim_boris", "sim_chloe", "sim_diego", "sim_emma", "sim_farid"]
+# The browser test user: sees the first two projects only.
+OBSERVER = "village_artist"
+
+ASSET_TASKS = ["Modeling", "Rigging", "Lookdev"]
+SHOT_TASKS = ["Layout", "Animation", "Lighting", "Compositing"]
+PRODUCT_TYPES = {
+    "Modeling": "model",
+    "Rigging": "rig",
+    "Lookdev": "look",
+    "Edit": "plate",
+    "Layout": "layout",
+    "Animation": "animation",
+    "Lighting": "render",
+    "Compositing": "render",
+}
+
+server = urlparse(os.environ.get("AYON_SERVER_URL", "")).hostname
+if server not in ("localhost", "127.0.0.1"):
+    raise SystemExit(f"Refusing to simulate on {server}: not a local server")
+
+api = ayon_api.get_server_api_connection()
+
+
+def existing_users() -> set[str]:
+    return {user["name"] for user in api.get_users()}
+
+
+def seed() -> None:
+    existing = existing_users()
+    for user in [*ARTISTS, OBSERVER]:
+        if user not in existing:
+            api.create_user(user, attrib={"fullName": user.removeprefix("sim_").title()})
+
+    for index, (project, (code, *size)) in enumerate(PROJECTS.items()):
+        if not api.get_project(project):
+            api.create_project(project, code)
+            create_folders(project, *size)
+        for user in ARTISTS + ([OBSERVER] if index < 2 else []):
+            groups = api.get_user(user)["data"].get("accessGroups", {})
+            api.set_user_access_groups(user, {**groups, project: ["artist"]})
+        print(f"{project} ready")
+
+
+def create_folders(project: str, assets: int, sequences: int, shots: int) -> None:
+    def folder(name: str, folder_type: str, parent: str | None, task_types: list[str]) -> str:
+        folder_id = api.create_folder(project, name, folder_type, parent_id=parent)
+        for task_type in task_types:
+            assignees = [random.choice(ARTISTS)]
+            api.create_task(project, task_type.lower(), task_type, folder_id, assignees=assignees)
+        return folder_id
+
+    library = folder("assets", "Library", None, [])
+    for number in range(1, assets + 1):
+        folder(f"asset{number:02}", "Asset", library, ASSET_TASKS)
+
+    for sequence_number in range(1, sequences + 1):
+        sequence = folder(f"sq{sequence_number:02}", "Sequence", None, ["Edit"])
+        for shot_number in range(1, shots + 1):
+            folder(f"sq{sequence_number:02}_sh{shot_number * 10:03}", "Shot", sequence, SHOT_TASKS)
+
+
+def run(interval: float) -> None:
+    tasks = {project: list(api.get_tasks(project)) for project in PROJECTS}
+    while True:
+        project = random.choice(list(PROJECTS))
+        task = random.choice(tasks[project])
+        version_id = publish(project, task)
+        if random.random() < 0.3:
+            review(project, version_id)
+        time.sleep(random.uniform(0.5, 1.5) * interval)
+
+
+def publish(project: str, task: dict) -> str:
+    """Publish the next version of the task's product, as the assigned artist."""
+    artist = task["assignees"][0]
+    product_type = PRODUCT_TYPES[task["taskType"]]
+    name = f"{product_type}{task['name'].title()}"
+
+    with api.as_username(artist):
+        product = api.get_product_by_name(project, name, task["folderId"])
+        product_id = product["id"] if product else api.create_product(
+            project, name, product_type, task["folderId"]
+        )
+        last = api.get_last_version_by_product_id(project, product_id)
+        number = last["version"] + 1 if last else 1
+        version_id = api.create_version(
+            project, number, product_id, task_id=task["id"], author=artist, status="Pending review"
+        )
+        api.update_task(project, task["id"], status="In progress")
+
+    print(f"{artist} published {project}/{name} v{number:03}")
+    return version_id
+
+
+def review(project: str, version_id: str) -> None:
+    reviewer = random.choice(ARTISTS)
+    approved = random.random() < 0.7
+    with api.as_username(reviewer):
+        api.update_version(project, version_id, status="Approved" if approved else "On hold")
+        api.create_activity(
+            project, version_id, "version", "comment",
+            body="Looks good!" if approved else "Needs another pass.",
+        )
+    print(f"{reviewer} {'approved' if approved else 'sent back'} a version in {project}")
+
+
+def clean() -> None:
+    for project in PROJECTS:
+        if api.get_project(project):
+            api.delete_project(project)
+    for artist in existing_users().intersection(ARTISTS):
+        api.delete_user(artist)
+    print("Simulated projects and users deleted")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("command", choices=["seed", "run", "clean"])
+    parser.add_argument("--interval", type=float, default=4, help="average seconds between publishes")
+    args = parser.parse_args()
+
+    if args.command == "run":
+        try:
+            run(args.interval)
+        except KeyboardInterrupt:
+            pass
+    else:
+        {"seed": seed, "clean": clean}[args.command]()
