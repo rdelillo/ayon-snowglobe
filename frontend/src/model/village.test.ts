@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { recordPublish, removePublish, whereabouts, type Publish, type Village } from './village'
+
+const HOUR = 3_600_000
+
+function village(since = 0): Village {
+  return { project: 'demo', since, buildings: [], publishes: [] }
+}
+
+function publish(overrides: Partial<Publish> = {}): Publish {
+  return {
+    id: 'v1',
+    taskType: 'Animation',
+    product: 'animationMain',
+    folderPath: '/sq01/sh010',
+    version: 1,
+    author: 'anna',
+    status: 'Pending review',
+    publishedAt: 0,
+    ...overrides,
+  }
+}
+
+describe('recordPublish', () => {
+  it('adds an unknown publish', () => {
+    const demo = village()
+    expect(recordPublish(demo, publish())).toBe('new')
+    expect(demo.publishes).toHaveLength(1)
+  })
+
+  it('refreshes a known publish instead of duplicating it', () => {
+    const demo = village()
+    recordPublish(demo, publish())
+    expect(recordPublish(demo, publish({ status: 'Approved' }))).toBe('updated')
+    expect(demo.publishes.map((known) => known.status)).toEqual(['Approved'])
+  })
+
+  it('ignores a known publish that has not changed', () => {
+    const demo = village()
+    recordPublish(demo, publish())
+    expect(recordPublish(demo, publish())).toBe('ignored')
+  })
+
+  it('ignores a publish older than the village window, and keeps one made right at its start', () => {
+    const demo = village(HOUR)
+    expect(recordPublish(demo, publish({ id: 'before', publishedAt: HOUR - 1 }))).toBe('ignored')
+    expect(recordPublish(demo, publish({ id: 'at', publishedAt: HOUR }))).toBe('new')
+    expect(demo.publishes.map((known) => known.id)).toEqual(['at'])
+  })
+
+  it('keeps publishes in chronological order, whatever the arrival order', () => {
+    const demo = village()
+    recordPublish(demo, publish({ id: 'late', publishedAt: 2 * HOUR }))
+    recordPublish(demo, publish({ id: 'early', publishedAt: HOUR }))
+    expect(demo.publishes.map((known) => known.id)).toEqual(['early', 'late'])
+  })
+})
+
+describe('removePublish', () => {
+  it('forgets a known publish and returns it', () => {
+    const demo = village()
+    recordPublish(demo, publish())
+    expect(removePublish(demo, 'v1')?.id).toBe('v1')
+    expect(demo.publishes).toHaveLength(0)
+  })
+
+  it('does nothing for an unknown publish', () => {
+    expect(removePublish(village(), 'v1')).toBeUndefined()
+  })
+})
+
+describe('whereabouts', () => {
+  it('places each artist at the building of their latest publish', () => {
+    const demo = village()
+    recordPublish(demo, publish({ id: 'a', taskType: 'Layout', publishedAt: HOUR }))
+    recordPublish(demo, publish({ id: 'b', taskType: 'Animation', publishedAt: 2 * HOUR }))
+    expect(whereabouts(demo, 2 * HOUR, 8 * HOUR)).toEqual(new Map([['anna', 'Animation']]))
+  })
+
+  it('leaves out artists who have been idle for too long', () => {
+    const demo = village()
+    recordPublish(demo, publish({ publishedAt: 0 }))
+    expect(whereabouts(demo, 9 * HOUR, 8 * HOUR).size).toBe(0)
+  })
+
+  it('ignores publishes made outside any task', () => {
+    const demo = village()
+    recordPublish(demo, publish({ taskType: null }))
+    expect(whereabouts(demo, 0, 8 * HOUR).size).toBe(0)
+  })
+})

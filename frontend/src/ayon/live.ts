@@ -1,0 +1,67 @@
+import type { Session } from './session'
+
+const RETRY_MS = 3000
+/** AYON sends a heartbeat every 5 s: a longer silence means the connection is dead. */
+const SILENCE_MS = 15_000
+
+export interface LiveEvent {
+  topic: string
+  summary: { entityId: string }
+}
+
+interface Handlers {
+  /** Called on every (re)connection: the moment to catch up on what was missed. */
+  onOpen: () => void
+  onEvent: (event: LiveEvent) => void
+}
+
+/**
+ * Listen to the live events of one project whose topic is in `topics`.
+ * AYON only sends events of projects the user can access.
+ * Reconnects by itself; call the returned function to stop.
+ */
+export function listen(session: Session, project: string, topics: string[], handlers: Handlers): () => void {
+  let socket: WebSocket
+  let silence: ReturnType<typeof setTimeout>
+  let stopped = false
+
+  const disconnect = () => {
+    clearTimeout(silence)
+    socket.onclose = null
+    socket.close()
+  }
+
+  // The random part keeps every open tab from coming back at the same instant.
+  const reconnect = () => {
+    disconnect()
+    setTimeout(connect, RETRY_MS + Math.random() * RETRY_MS)
+  }
+
+  const expectMessage = () => {
+    clearTimeout(silence)
+    silence = setTimeout(reconnect, SILENCE_MS)
+  }
+
+  const connect = () => {
+    if (stopped) return
+    socket = new WebSocket(`${window.location.origin.replace(/^http/, 'ws')}/ws`)
+    socket.onclose = reconnect
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ topic: 'auth', token: session.accessToken, subscribe: topics, project }))
+      expectMessage()
+      handlers.onOpen()
+    }
+    socket.onmessage = (message) => {
+      expectMessage()
+      const event: LiveEvent = JSON.parse(message.data)
+      // AYON also sends heartbeats and server notices, whatever the subscription.
+      if (topics.includes(event.topic)) handlers.onEvent(event)
+    }
+  }
+
+  connect()
+  return () => {
+    stopped = true
+    disconnect()
+  }
+}
