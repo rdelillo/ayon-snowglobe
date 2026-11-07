@@ -21,6 +21,10 @@ Entering a village replays the day so far in fifteen seconds, then goes live. Th
 the real time of day. A choice in the plaque narrows the view to one folder. Sound is off until
 you turn it on.
 
+Click a building to read its ledger: the crates it sent today, latest first. The church holds
+them all. Pick a crate to open it in AYON or to comment on it, as yourself: AYON refuses what
+you may not do.
+
 ## What it costs the server
 
 Nothing runs on the server: no service, no background task, no database. The page reads AYON
@@ -30,6 +34,7 @@ with the connected user's own session, so everyone sees only the projects they m
 - Entering a village: 3 requests.
 - Live: one small request per batch of publishes, at most every two seconds per open tab.
 - When AYON does not answer: one request every five seconds per open tab, until it does.
+- Reading a ledger: nothing. Sending a comment: 1 request.
 
 A village shows at most the 1000 latest publishes of the day.
 
@@ -71,7 +76,7 @@ frontend/src/
   model/    the rules, with no drawing and no network: fully unit-tested
   scene/    the display, with Phaser: valley, village, crates, villagers
   art/      every picture, drawn by code and registered as a texture
-  hud/      the plaque and the night
+  hud/      the plaque, the ledger and the night
   sound.ts  the sounds, synthesised by the browser
 tools/simulate.py               a fake studio to develop against
 ```

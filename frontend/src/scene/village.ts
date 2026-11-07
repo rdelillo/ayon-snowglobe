@@ -1,10 +1,11 @@
 import Phaser from 'phaser'
 import { toScreen } from '../art/iso'
 import { createTextures } from '../art/textures'
-import { fetchDepartments, fetchRules } from '../ayon/api'
+import { fetchDepartments, fetchRules, postComment, versionPage } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { offerFolders, showPlaque } from '../hud/hud'
+import { closeLedger, fillLedger, openLedger } from '../hud/ledger'
 import { layoutVillage, villageGround, type Spot } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
@@ -18,7 +19,7 @@ import {
   type Publish,
   type Village,
 } from '../model/village'
-import { enablePanZoom } from './camera'
+import { enablePanZoom, onClick } from './camera'
 import { Chimneys, Harbour, lightFire, ReviewTent, showArrival, showFate, stringZiplines, Villagers, type Stage } from './life'
 import { addLabel, layGround, place, plantForest } from './scenery'
 
@@ -52,6 +53,8 @@ export class VillageScene extends Phaser.Scene {
   private folder = ''
   /** Crates of the day that are still waiting for their turn in the replay. */
   private replaying = 0
+  /** The open ledger, if any: the building it belongs to and the crates that building holds. */
+  private ledger?: { building: string; holds: (publish: Publish) => boolean }
 
   constructor() {
     super('village')
@@ -62,8 +65,12 @@ export class VillageScene extends Phaser.Scene {
     this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
     this.folder = ''
     this.replaying = 0
-    this.events.once('shutdown', () => offerFolders([]))
-    this.updatePlaque()
+    this.ledger = undefined
+    this.events.once('shutdown', () => {
+      offerFolders([])
+      closeLedger()
+    })
+    this.updateHud()
     void this.open(this.registry.get('session'))
   }
 
@@ -88,14 +95,34 @@ export class VillageScene extends Phaser.Scene {
     return { label: 'Valley', onClick: () => this.scene.start('valley') }
   }
 
-  private updatePlaque() {
-    const crates = narrowTo(this.village, this.folder).publishes.length
+  /** The plaque and the open ledger say what the village holds today. */
+  private updateHud() {
+    const { project, publishes } = narrowTo(this.village, this.folder)
     const replay = this.replaying ? ' · replaying the day' : ''
-    showPlaque(`${this.village.project} · ${crates} crates today${replay}`, this.wayBack())
+    showPlaque(`${project} · ${publishes.length} crates today${replay}`, this.wayBack())
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
-      this.updatePlaque()
+      this.updateHud()
       this.showLife()
+    })
+    if (this.ledger) {
+      const crates = publishes.filter(this.ledger.holds).reverse()
+      fillLedger(`${this.ledger.building} · ${crates.length} crates today`, crates)
+    }
+  }
+
+  /** Clicking a building opens its ledger: the crates it sent today, latest first. */
+  private opensLedger(picture: Phaser.GameObjects.Image, building: string, holds: (publish: Publish) => boolean) {
+    const session: Session = this.registry.get('session')
+    const { project } = this.village
+    onClick(picture, () => {
+      this.ledger = { building, holds }
+      openLedger({
+        pageOf: (publish) => versionPage(project, publish.id),
+        comment: (publish, text) => postComment(session, project, publish.id, text),
+        onClose: () => (this.ledger = undefined),
+      })
+      this.updateHud()
     })
   }
 
@@ -111,6 +138,8 @@ export class VillageScene extends Phaser.Scene {
     enablePanZoom(this, toScreen(CHURCH), (toScreen({ x: to.x, y: from.y }).x - toScreen({ x: from.x, y: to.y }).x) * 0.75)
 
     const church = place(this, CHURCH, 'church')
+    // Every crate ends up in the church, whatever building it came from.
+    this.opensLedger(church, 'Church', () => true)
     const cabins = new Map<string, Phaser.GameObjects.Image>()
     for (const { taskType, color } of departments) {
       const spot = layout.buildings.get(taskType)!
@@ -118,6 +147,7 @@ export class VillageScene extends Phaser.Scene {
       // The roof wears the colour AYON gives the task type.
       place(this, spot, 'cabin-roof').setTint(Phaser.Display.Color.HexStringToColor(color).color)
       addLabel(this, cabin, taskType)
+      this.opensLedger(cabin, taskType, (publish) => publish.taskType === taskType)
       cabins.set(taskType, cabin)
     }
 
@@ -152,7 +182,7 @@ export class VillageScene extends Phaser.Scene {
       if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
       if (kind === 'statusChanged') showFate(this.stage, fateOf(publish.status, this.rules), publish.taskType)
     }
-    this.updatePlaque()
+    this.updateHud()
     this.showLife()
   }
 
@@ -163,12 +193,12 @@ export class VillageScene extends Phaser.Scene {
       const isReplayed = delays[index] > 0
       if (isReplayed) this.replaying++
       this.time.delayedCall(delays[index], () => {
-        if (isReplayed) this.replaying--
+        // The plaque stops saying that the day is being replayed after its last crate.
+        if (isReplayed && --this.replaying === 0) this.updateHud()
         // A hidden tab only keeps count: crates would pile up and all fly at once on return.
         if (!document.hidden && inFolder(publish, this.folder)) {
           showArrival(this.stage, arrivalOf(publish, this.rules), publish.taskType)
         }
-        this.updatePlaque()
       })
     })
   }

@@ -20,6 +20,7 @@ function village(since = 0): Village {
 function publish(overrides: Partial<Publish> = {}): Publish {
   return {
     id: 'v1',
+    name: 'animMain v001',
     taskType: 'Animation',
     folderPath: '/sq01/sh010',
     author: 'anna',

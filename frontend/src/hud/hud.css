@@ -37,7 +37,8 @@
 }
 
 #hud button,
-#hud select {
+#hud select,
+#ledger button {
   padding: 4px 12px;
   font: inherit;
   font-size: 16px;
@@ -53,7 +54,8 @@
   max-width: 220px;
 }
 
-#hud button:active {
+#hud button:active,
+#ledger button:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #3d2a1a;
 }

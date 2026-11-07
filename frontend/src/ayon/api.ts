@@ -70,8 +70,20 @@ export function fetchPublishesById(session: Session, project: string, ids: strin
   return fetchPublishes(session, project, { ids })
 }
 
+/** The address of a version's page in AYON: the project overview, with the version's panel open. */
+export function versionPage(project: string, versionId: string): string {
+  return `/projects/${project}/overview?${new URLSearchParams({ project, type: 'version', id: versionId })}`
+}
+
+/** Comment on a version as the connected user. AYON refuses if they may not. */
+export async function postComment(session: Session, project: string, versionId: string, text: string) {
+  await request(session, `/api/projects/${project}/version/${versionId}/activities`, { activityType: 'comment', body: text })
+}
+
 interface VersionNode {
   id: string
+  /** Like "v003". */
+  name: string
   version: number
   author: string
   status: string
@@ -80,7 +92,7 @@ interface VersionNode {
   /** The review sessions, still open, that the version is part of. */
   reviewSessions: { id: string }[]
   task: { taskType: string } | null
-  product: { folder: { path: string } }
+  product: { name: string; folder: { path: string } }
 }
 
 /**
@@ -94,10 +106,10 @@ async function fetchPublishes(session: Session, project: string, selection: obje
       project(name: $project) {
         versions(ids: $ids, filter: $filter, last: 1000, sortBy: "createdAt") {
           edges { node {
-            id version author status createdAt attrib
+            id name version author status createdAt attrib
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
-            product { folder { path } }
+            product { name folder { path } }
           } }
         }
       }
@@ -108,6 +120,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
   const versions = data.project.versions.edges.map((edge) => edge.node).filter((node) => node.version > 0)
   return versions.map((node) => ({
     id: node.id,
+    name: `${node.product.name} ${node.name}`,
     taskType: node.task?.taskType ?? null,
     folderPath: node.product.folder.path,
     author: node.author,

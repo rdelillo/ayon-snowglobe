@@ -42,7 +42,8 @@ export function enablePanZoom(scene: Phaser.Scene, centre: { x: number; y: numbe
         zoomAt((first.x + second.x) / 2, (first.y + second.y) / 2, (camera.zoom * distance) / pinchDistance)
       }
       pinchDistance = distance
-    } else if (pointer.isDown) {
+    } else if (pointer.isDown && (pointer.event as MouseEvent).buttons !== 0) {
+      // The buttons are checked too: a mouse released over the plaque or the ledger never tells the game.
       camera.scrollX -= (pointer.x - pointer.prevPosition.x) / camera.zoom
       camera.scrollY -= (pointer.y - pointer.prevPosition.y) / camera.zoom
     }
@@ -53,7 +54,11 @@ export function enablePanZoom(scene: Phaser.Scene, centre: { x: number; y: numbe
   })
 }
 
-/** A click, as opposed to the end of a drag. */
-export function isClick(pointer: Phaser.Input.Pointer): boolean {
-  return pointer.getDistance() < 8
+/** Make a picture answer a click or a tap, as opposed to the end of a drag or of a pinch. */
+export function onClick(picture: Phaser.GameObjects.Image, action: () => void) {
+  const { pointer1, pointer2 } = picture.scene.input
+  picture.setInteractive({ useHandCursor: true })
+  picture.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+    if (pointer.getDistance() < 8 && !pointer1.isDown && !pointer2.isDown) action()
+  })
 }

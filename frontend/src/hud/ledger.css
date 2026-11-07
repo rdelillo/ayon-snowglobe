@@ -1,0 +1,117 @@
+/* A sheet of parchment on the right of the screen. */
+#ledger {
+  position: absolute;
+  top: 76px;
+  right: 12px;
+  bottom: 12px;
+  width: min(440px, calc(100vw - 24px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  color: #3d2a1a;
+  background: #f1e2b8;
+  border: 3px solid #3d2a1a;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #3d2a1a;
+}
+
+#ledger[hidden],
+#ledger [hidden] {
+  display: none;
+}
+
+#ledger h2 {
+  margin: 0 36px 0 0;
+  font-size: 20px;
+}
+
+/* The list takes the room left and scrolls. */
+#ledger ol {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#ledger ol:empty::after {
+  content: "Nothing was published here today.";
+  font-style: italic;
+}
+
+/* A crate: when, what and its status on a first line; where and by whom below. */
+#ledger li {
+  display: grid;
+  grid-template-columns: 3.2em 1fr auto;
+  gap: 0 8px;
+  padding: 6px 8px;
+  border-bottom: 1px dashed #a88a55;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#ledger li span:nth-child(2) {
+  font-weight: bold;
+}
+
+#ledger li span:nth-child(4) {
+  grid-column: 2;
+}
+
+#ledger li span:nth-child(n + 4) {
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+#ledger li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ledger li:hover,
+#ledger li.picked {
+  background: #e3cc8e;
+}
+
+#ledger form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#ledger a {
+  color: #7d3528;
+  font-weight: bold;
+}
+
+#ledger textarea {
+  height: 64px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  background: #fbf3d9;
+  border: 2px solid #3d2a1a;
+  border-radius: 8px;
+  resize: none;
+}
+
+#ledger p {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 14px;
+}
+
+/* Buttons look like those of the plaque: see hud.css. */
+#ledger button:disabled {
+  opacity: 0.5;
+}
+
+#ledger > button {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}

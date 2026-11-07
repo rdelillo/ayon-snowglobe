@@ -4,7 +4,7 @@ import { createTextures } from '../art/textures'
 import type { Project } from '../ayon/api'
 import { showPlaque } from '../hud/hud'
 import { layoutValley, valleyGround, type Spot } from '../model/layout'
-import { enablePanZoom, isClick } from './camera'
+import { enablePanZoom, onClick } from './camera'
 import { addLabel, layGround, place, plantForest } from './scenery'
 
 /** Tiles of forest around the outermost villages. */
@@ -44,10 +44,6 @@ export class ValleyScene extends Phaser.Scene {
     const cabin = place(this, spot, 'cabin')
     place(this, spot, 'cabin-roof').setTint(VILLAGE_ROOF)
     addLabel(this, cabin, project.name)
-
-    cabin.setInteractive({ useHandCursor: true })
-    cabin.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      if (isClick(pointer)) this.scene.start('village', { project: project.name })
-    })
+    onClick(cabin, () => this.scene.start('village', { project: project.name }))
   }
 }

@@ -10,6 +10,7 @@ vi.mock('./live')
 const session = { accessToken: 'token', addonName: 'village', addonVersion: '1.0.0' }
 const anna: Publish = {
   id: 'v1',
+  name: 'animMain v001',
   taskType: 'Animation',
   folderPath: '/sq01/sh010',
   author: 'anna',

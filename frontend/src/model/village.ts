@@ -15,6 +15,8 @@ export interface Department {
 /** One published version: the crate that travels from a building to the church. */
 export interface Publish {
   id: string
+  /** What was published: the product and its version, like "renderMain v003". */
+  name: string
   /** Null when the version was published outside any task. */
   taskType: string | null
   folderPath: string
