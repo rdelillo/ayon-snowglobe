@@ -6,7 +6,7 @@ import type { Session } from '../ayon/session'
 import { showPlaque } from '../hud/hud'
 import { layoutVillage, villageGround, type Spot } from '../model/layout'
 import { showDelays } from '../model/time'
-import { whereabouts, type Building, type Village } from '../model/village'
+import { activity, whereabouts, type Building, type Village } from '../model/village'
 import { enablePanZoom } from './camera'
 import { Chimneys, sendCrate, stringZiplines, Villagers } from './life'
 import { addLabel, layGround, place, plantForest } from './scenery'
@@ -19,8 +19,11 @@ const CHURCH_MIDDLE: Spot = { x: -1.5, y: -1.5 }
 const REPLAY_MS = 15_000
 /** An artist who has not published for this long has left the village. */
 const IDLE_AFTER_MS = 4 * 3_600_000
-const WORKLOAD_REFRESH_MS = 5 * 60_000
-const MINUTE = 60_000
+/** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
+const SMOKE_WINDOW_MS = 3_600_000
+const THICKEST_SMOKE = 5
+/** Villagers and smoke also change as time passes, without any event. */
+const REFRESH_MS = 60_000
 
 type Image = Phaser.GameObjects.Image
 
@@ -51,10 +54,7 @@ export class VillageScene extends Phaser.Scene {
         if (left) return
         this.build(buildings)
         this.events.once('shutdown', followVillage(session, this.village, (changes) => this.onChange(changes)))
-
-        const refreshWorkload = () => fetchBuildings(session, project).then((fresh) => !left && this.showWorkload(fresh))
-        this.time.addEvent({ delay: WORKLOAD_REFRESH_MS, loop: true, callback: refreshWorkload })
-        this.time.addEvent({ delay: MINUTE, loop: true, callback: () => this.showVillagers() })
+        this.time.addEvent({ delay: REFRESH_MS, loop: true, callback: () => this.showLife() })
       },
       (error: Error) => {
         if (!left) showPlaque(`${project} could not load: ${error.message}`, this.wayBack())
@@ -95,18 +95,16 @@ export class VillageScene extends Phaser.Scene {
     stringZiplines(this, this.cabins.values(), this.church)
     this.chimneys = new Chimneys(this)
     this.villagers = new Villagers(this, (taskType) => layout.buildings.get(taskType))
-    this.showWorkload(buildings)
   }
 
-  private showWorkload(buildings: Building[]) {
-    for (const { taskType, workload } of buildings) {
-      const cabin = this.cabins.get(taskType)
-      if (cabin) this.chimneys.set(taskType, cabin, workload)
+  /** Who stands where, and which chimneys smoke: both follow the publishes and the passing time. */
+  private showLife() {
+    const now = Date.now()
+    this.villagers.update(whereabouts(this.village, now, IDLE_AFTER_MS))
+    const publishes = activity(this.village, now, SMOKE_WINDOW_MS)
+    for (const [taskType, cabin] of this.cabins) {
+      this.chimneys.set(cabin, Math.min(1, (publishes.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
-  }
-
-  private showVillagers() {
-    this.villagers.update(whereabouts(this.village, Date.now(), IDLE_AFTER_MS))
   }
 
   /** New publishes become crates: at once when live, in a quick replay when they are from earlier today. */
@@ -115,16 +113,16 @@ export class VillageScene extends Phaser.Scene {
     const delays = showDelays(fresh.map((publish) => publish.publishedAt), Date.now(), REPLAY_MS)
 
     fresh.forEach((publish, index) => {
-      const send = () => sendCrate(this, this.cabins.get(publish.taskType ?? ''), this.church)
-      if (delays[index] === 0) return send()
-      this.replaying++
+      const isReplayed = delays[index] > 0
+      if (isReplayed) this.replaying++
       this.time.delayedCall(delays[index], () => {
-        this.replaying--
-        send()
+        if (isReplayed) this.replaying--
+        // A hidden tab only keeps count: crates would pile up and all fly at once on return.
+        if (!document.hidden) sendCrate(this, this.cabins.get(publish.taskType ?? ''), this.church)
         this.showPlaque()
       })
     })
     this.showPlaque()
-    this.showVillagers()
+    this.showLife()
   }
 }

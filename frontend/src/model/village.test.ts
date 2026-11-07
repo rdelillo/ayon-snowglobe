@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { recordPublish, removePublish, whereabouts, type Publish, type Village } from './village'
+import { activity, recordPublish, removePublish, whereabouts, type Publish, type Village } from './village'
 
 const HOUR = 3_600_000
 
@@ -66,6 +66,17 @@ describe('removePublish', () => {
 
   it('does nothing for an unknown publish', () => {
     expect(removePublish(village(), 'v1')).toBeUndefined()
+  })
+})
+
+describe('activity', () => {
+  it('counts the recent publishes of each department, and nothing else', () => {
+    const demo = village()
+    recordPublish(demo, publish({ id: 'old', taskType: 'Layout', publishedAt: 0 }))
+    recordPublish(demo, publish({ id: 'a', taskType: 'Animation', publishedAt: 2 * HOUR }))
+    recordPublish(demo, publish({ id: 'b', taskType: 'Animation', publishedAt: 2.5 * HOUR }))
+    recordPublish(demo, publish({ id: 'loose', taskType: null, publishedAt: 2.5 * HOUR }))
+    expect(activity(demo, 2.5 * HOUR, HOUR)).toEqual(new Map([['Animation', 2]]))
   })
 })
 

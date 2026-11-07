@@ -1,7 +1,10 @@
 /** Rules about time: replaying the day, and the light of the hour. Pure, like the rest of the model. */
 
-/** A publish older than this is history: it is replayed instead of being shown at once. */
-const LIVE_MS = 10_000
+/**
+ * A publish older than this is history: it is replayed instead of being shown at once.
+ * A full minute, so that a clock a little ahead of the server's does not turn live publishes into history.
+ */
+const LIVE_MS = 60_000
 
 /**
  * How long to wait before showing each publish, given when it was made.

@@ -10,8 +10,6 @@ export interface Village {
 export interface Building {
   taskType: string
   color: string
-  /** Share of its tasks that are in progress, from 0 to 1: how hard the department is working. */
-  workload: number
 }
 
 /** One published version: the crate that travels from a building to the church. */
@@ -49,6 +47,15 @@ export function recordPublish(village: Village, publish: Publish): 'new' | 'upda
 export function removePublish(village: Village, id: string): Publish | undefined {
   const index = village.publishes.findIndex((known) => known.id === id)
   return index >= 0 ? village.publishes.splice(index, 1)[0] : undefined
+}
+
+/** How many publishes each department made in the last `windowMs`: what makes its chimney smoke. */
+export function activity(village: Village, now: number, windowMs: number): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const { taskType, publishedAt } of village.publishes) {
+    if (taskType && now - publishedAt <= windowMs) counts.set(taskType, (counts.get(taskType) ?? 0) + 1)
+  }
+  return counts
 }
 
 /** Where each recently active artist stands: the building of their latest publish. */

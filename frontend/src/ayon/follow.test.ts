@@ -23,14 +23,17 @@ const anna: Publish = {
 function follow() {
   const village: Village = { project: 'demo', since: 0, publishes: [] }
   const changes: string[] = []
-  followVillage(session, village, (batch) => changes.push(...batch.map(({ kind, publish }) => `${kind} ${publish.id}`)))
+  const stop = followVillage(session, village, (batch) =>
+    changes.push(...batch.map(({ kind, publish }) => `${kind} ${publish.id}`)),
+  )
   const { onOpen, onEvent } = vi.mocked(listen).mock.calls[0][3]
   const emit = (topic: string, entityId: string) => onEvent({ topic, summary: { entityId } })
-  return { village, changes, onOpen, emit }
+  return { village, changes, onOpen, emit, stop }
 }
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.mocked(listen).mockReturnValue(() => {})
   vi.mocked(fetchPublishesSince).mockResolvedValue([])
   vi.mocked(fetchPublishesById).mockResolvedValue([])
 })
@@ -48,6 +51,17 @@ it('loads the publishes of the day when the connection opens', async () => {
   await vi.runAllTimersAsync()
 
   expect(changes).toEqual(['new v1'])
+})
+
+it('reports nothing once stopped, even for an answer already on its way', async () => {
+  vi.mocked(fetchPublishesSince).mockResolvedValue([anna])
+  const { changes, onOpen, stop } = follow()
+
+  onOpen()
+  stop()
+  await vi.runAllTimersAsync()
+
+  expect(changes).toEqual([])
 })
 
 it('resolves a burst of events with a single query', async () => {

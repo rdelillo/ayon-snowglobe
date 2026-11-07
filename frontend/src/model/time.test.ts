@@ -20,7 +20,7 @@ describe('showDelays', () => {
   })
 
   it('handles history and live publishes together', () => {
-    expect(showDelays([NOON - 60 * MINUTE, NOON], NOON, 10_000)).toEqual([0, 0])
+    expect(showDelays([NOON - 120 * MINUTE, NOON - 60 * MINUTE, NOON], NOON, 10_000)).toEqual([0, 5000, 0])
   })
 
   it('has nothing to schedule for an empty day', () => {

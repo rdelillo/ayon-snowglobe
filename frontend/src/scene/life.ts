@@ -15,7 +15,7 @@ function roofOf(cabin: Image) {
   return { x, y: y + 14 }
 }
 
-/** Where every zipline ends: the door of the church. */
+/** Where every zipline ends: the door of the church, on its right wall. */
 function doorOf(church: Image) {
   return { x: church.x + 40, y: church.y - 40 }
 }
@@ -43,29 +43,29 @@ export function sendCrate(scene: Phaser.Scene, cabin: Image | undefined, church:
     ease: 'Sine.easeInOut',
     onComplete: () => {
       crate.destroy()
-      // The church takes the crate in with a little bounce.
-      scene.tweens.add({ targets: church, scaleY: 1.04, duration: 90, yoyo: true })
+      // The church takes the crate in with a little bounce, always starting from its true size.
+      scene.tweens.add({ targets: church, scaleY: { from: 1, to: 1.04 }, duration: 90, yoyo: true })
     },
   })
 }
 
 /** Smoke rises from the chimney of a busy building: the busier, the thicker. */
 export class Chimneys {
-  private readonly smoke = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>()
+  private readonly smoke = new Map<Image, Phaser.GameObjects.Particles.ParticleEmitter>()
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  /** `workload` goes from 0 (no task in progress: no smoke) to 1 (all of them). */
-  set(taskType: string, cabin: Image, workload: number) {
-    const emitter = this.smoke.get(taskType) ?? this.build(taskType, cabin)
-    emitter.frequency = 1800 - 1400 * workload
-    emitter.emitting = workload > 0
+  /** `activity` goes from 0 (no smoke) to 1 (a puff every 400 ms). */
+  set(cabin: Image, activity: number) {
+    const emitter = this.smoke.get(cabin) ?? this.build(cabin)
+    emitter.frequency = 1800 - 1400 * activity
+    emitter.emitting = activity > 0
   }
 
-  private build(taskType: string, cabin: Image) {
-    const { x, y } = cabin.getTopCenter()
+  private build(cabin: Image) {
+    const roof = roofOf(cabin)
     const emitter = this.scene.add
-      .particles(x + 18, y + 22, 'smoke', {
+      .particles(roof.x + 18, roof.y + 8, 'smoke', {
         lifespan: 2600,
         speedY: { min: -30, max: -18 },
         speedX: { min: -6, max: 6 },
@@ -73,7 +73,7 @@ export class Chimneys {
         alpha: { start: 0.6, end: 0 },
       })
       .setDepth(cabin.depth + 0.5)
-    this.smoke.set(taskType, emitter)
+    this.smoke.set(cabin, emitter)
     return emitter
   }
 }
@@ -87,19 +87,24 @@ export class Villagers {
     private readonly spotOf: (taskType: string) => Spot | undefined,
   ) {}
 
-  /** Put everyone where they belong: newcomers appear, the others walk over, the idle leave. */
+  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. */
   update(places: Map<string, string>) {
+    const present = new Set<string>()
     const queues = new Map<string, number>()
-    for (const [name, taskType] of places) {
+    // In name order, so that people keep their place in the queue from one update to the next.
+    for (const name of [...places.keys()].sort()) {
+      const taskType = places.get(name)!
       const building = this.spotOf(taskType)
       if (!building) continue
       const rank = queues.get(taskType) ?? 0
       queues.set(taskType, rank + 1)
-      // In front of the door, which is on the right wall; latecomers line up along it.
+      // The door is in the middle of the right wall; people queue along that wall.
       this.moveTo(name, { x: building.x + 0.8, y: building.y - 1.6 + rank * 0.6 })
+      present.add(name)
     }
     for (const [name, person] of this.people) {
-      if (places.has(name)) continue
+      if (present.has(name)) continue
+      this.scene.tweens.killTweensOf(person)
       person.destroy()
       this.people.delete(name)
     }
@@ -111,6 +116,7 @@ export class Villagers {
     if (!person) {
       this.people.set(name, this.build(name).setPosition(x, y).setDepth(spot.x + spot.y))
     } else if (person.x !== x || person.y !== y) {
+      this.scene.tweens.killTweensOf(person)
       this.scene.tweens.add({ targets: person, x, y, duration: WALK_MS, onComplete: () => person.setDepth(spot.x + spot.y) })
     }
   }
@@ -118,7 +124,13 @@ export class Villagers {
   private build(name: string) {
     const body = this.scene.add.image(0, 0, 'trapper').setOrigin(0.5, 1)
     const tag = this.scene.add
-      .text(0, -46, name, { fontFamily: 'Georgia, serif', fontSize: '13px', color: '#fff6dc', stroke: '#3d2a1a', strokeThickness: 4 })
+      .text(0, -body.height, name, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '13px',
+        color: '#fff6dc',
+        stroke: '#3d2a1a',
+        strokeThickness: 4,
+      })
       .setOrigin(0.5, 1)
     return this.scene.add.container(0, 0, [body, tag])
   }

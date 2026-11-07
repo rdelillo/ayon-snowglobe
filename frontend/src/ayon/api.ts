@@ -36,37 +36,11 @@ export async function fetchActiveProjects(session: Session): Promise<Project[]> 
   return data.projects.edges.map((edge) => edge.node)
 }
 
-/** One building per task type in use, with its share of tasks in progress. */
+/** One building per task type in use, from a single aggregate query. */
 export async function fetchBuildings(session: Session, project: string): Promise<Building[]> {
-  type Groups = { groups: { value: string; color: string; count: number }[] }
-  const [{ groups }, busy] = await Promise.all([
-    request<Groups>(session, `/api/projects/${project}/grouping/task/taskType`),
-    fetchBusyTasks(session, project),
-  ])
-  return groups.map((group) => ({
-    taskType: group.value,
-    color: group.color,
-    workload: Math.min(1, (busy.get(group.value) ?? 0) / group.count),
-  }))
-}
-
-/** How many tasks are in progress, per task type. Counts at most 2000 tasks, to bound the query. */
-async function fetchBusyTasks(session: Session, project: string): Promise<Map<string, number>> {
-  type Statuses = { project: { statuses: { name: string; state: string }[] } }
-  const { statuses } = (await query<Statuses>(session, 'query ($project: String!) { project(name: $project) { statuses { name state } } }', { project })).project
-  const inProgress = statuses.filter((status) => status.state === 'in_progress').map((status) => status.name)
-
-  type Tasks = { project: { tasks: { edges: { node: { taskType: string } }[] } } }
-  const data = await query<Tasks>(
-    session,
-    `query ($project: String!, $statuses: [String!]) {
-      project(name: $project) { tasks(statuses: $statuses, first: 2000) { edges { node { taskType } } } }
-    }`,
-    { project, statuses: inProgress },
-  )
-  const busy = new Map<string, number>()
-  for (const { node } of data.project.tasks.edges) busy.set(node.taskType, (busy.get(node.taskType) ?? 0) + 1)
-  return busy
+  type Groups = { groups: { value: string; color: string }[] }
+  const { groups } = await request<Groups>(session, `/api/projects/${project}/grouping/task/taskType`)
+  return groups.map((group) => ({ taskType: group.value, color: group.color }))
 }
 
 export function fetchPublishesSince(session: Session, project: string, since: number): Promise<Publish[]> {

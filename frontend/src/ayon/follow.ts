@@ -44,7 +44,8 @@ export function followVillage(session: Session, village: Village, onChange: (cha
       .then(async () => {
         if (stopped) return
         lastFetch = Date.now()
-        record(await fetchPublishes())
+        const publishes = await fetchPublishes()
+        if (!stopped) record(publishes)
       })
       .catch(() => void setTimeout(catchUp, RETRY_MS))
   }
