@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { activity, recordPublish, removePublish, whereabouts, type Publish, type Village } from './village'
+import {
+  activeFolders,
+  activity,
+  inFolder,
+  narrowTo,
+  recordPublish,
+  removePublish,
+  whereabouts,
+  type Publish,
+  type Village,
+} from './village'
 
 const HOUR = 3_600_000
 
@@ -68,6 +78,27 @@ describe('removePublish', () => {
 
   it('does nothing for an unknown publish', () => {
     expect(removePublish(village(), 'v1')).toBeUndefined()
+  })
+})
+
+describe('folders', () => {
+  const demo = village()
+  recordPublish(demo, publish({ id: 'a', folderPath: '/sq01/sh010' }))
+  recordPublish(demo, publish({ id: 'b', folderPath: '/sq01/sh020' }))
+  recordPublish(demo, publish({ id: 'c', folderPath: '/assets/hero' }))
+
+  it('lists the folders that received a publish, and the folders above them', () => {
+    expect(activeFolders(demo)).toEqual(['/assets', '/assets/hero', '/sq01', '/sq01/sh010', '/sq01/sh020'])
+  })
+
+  it('narrows the village to a folder and everything below it', () => {
+    expect(narrowTo(demo, '/sq01').publishes.map((known) => known.id)).toEqual(['a', 'b'])
+    expect(narrowTo(demo, '/sq01/sh010').publishes.map((known) => known.id)).toEqual(['a'])
+    expect(narrowTo(demo, '').publishes).toHaveLength(3)
+  })
+
+  it('does not confuse a folder with another whose name merely starts the same', () => {
+    expect(inFolder(publish({ folderPath: '/sq010' }), '/sq01')).toBe(false)
   })
 })
 

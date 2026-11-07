@@ -3,11 +3,20 @@ import { toScreen } from '../art/iso'
 import { fetchBuildings, fetchRules } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
-import { showPlaque } from '../hud/hud'
+import { offerFolders, showPlaque } from '../hud/hud'
 import { layoutVillage, villageGround, type Spot, type VillageLayout } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
-import { activity, whereabouts, type Building, type Publish, type Village } from '../model/village'
+import {
+  activeFolders,
+  activity,
+  inFolder,
+  narrowTo,
+  whereabouts,
+  type Building,
+  type Publish,
+  type Village,
+} from '../model/village'
 import { enablePanZoom } from './camera'
 import {
   Chimneys,
@@ -52,6 +61,8 @@ export class VillageScene extends Phaser.Scene {
   private villagers!: Villagers
   private harbour!: Harbour
   private tent!: ReviewTent
+  /** The folder the view is narrowed to; empty for the whole project. */
+  private folder = ''
   /** Crates of the day that are still waiting for their turn in the replay. */
   private replaying = 0
 
@@ -65,6 +76,8 @@ export class VillageScene extends Phaser.Scene {
     this.events.once('shutdown', () => (left = true))
     this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
     this.replaying = 0
+    this.folder = ''
+    this.events.once('shutdown', () => offerFolders([]))
     this.showPlaque()
 
     Promise.all([fetchBuildings(session, project), fetchRules(session, project)]).then(
@@ -86,8 +99,14 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private showPlaque() {
+    const crates = narrowTo(this.village, this.folder).publishes.length
     const replay = this.replaying ? ' · replaying the day' : ''
-    showPlaque(`${this.village.project} · ${this.village.publishes.length} crates today${replay}`, this.wayBack())
+    showPlaque(`${this.village.project} · ${crates} crates today${replay}`, this.wayBack())
+    offerFolders(activeFolders(this.village), (folder) => {
+      this.folder = folder
+      this.showPlaque()
+      this.showLife()
+    })
   }
 
   private build(buildings: Building[]) {
@@ -123,9 +142,10 @@ export class VillageScene extends Phaser.Scene {
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
   private showLife() {
     const now = Date.now()
-    this.villagers.update(whereabouts(this.village, now, IDLE_AFTER_MS))
+    const village = narrowTo(this.village, this.folder)
+    this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
     this.tent.refresh()
-    const publishes = activity(this.village, now, SMOKE_WINDOW_MS)
+    const publishes = activity(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, cabin] of this.cabins) {
       this.chimneys.set(cabin, Math.min(1, (publishes.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
@@ -136,7 +156,7 @@ export class VillageScene extends Phaser.Scene {
     this.replay(fresh)
 
     for (const { kind, publish } of changes) {
-      if (kind !== 'statusChanged' && kind !== 'commented') continue
+      if ((kind !== 'statusChanged' && kind !== 'commented') || !inFolder(publish, this.folder)) continue
       if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
       if (kind === 'statusChanged') this.showFate(publish)
     }
@@ -153,7 +173,7 @@ export class VillageScene extends Phaser.Scene {
       this.time.delayedCall(delays[index], () => {
         if (isReplayed) this.replaying--
         // A hidden tab only keeps count: crates would pile up and all fly at once on return.
-        if (!document.hidden) this.showArrival(publish)
+        if (!document.hidden && inFolder(publish, this.folder)) this.showArrival(publish)
         this.showPlaque()
       })
     })

@@ -26,17 +26,18 @@
   user-select: none;
 }
 
-#hud:empty {
-  display: none;
-}
-
 #hud h1 {
   margin: 0;
   font-size: 20px;
   text-shadow: 0 2px 0 #3d2a1a;
 }
 
-#hud button {
+#hud [hidden] {
+  display: none;
+}
+
+#hud button,
+#hud select {
   padding: 4px 12px;
   font: inherit;
   font-size: 16px;
@@ -46,6 +47,10 @@
   border-radius: 8px;
   box-shadow: 0 3px 0 #3d2a1a;
   cursor: pointer;
+}
+
+#hud select {
+  max-width: 220px;
 }
 
 #hud button:active {

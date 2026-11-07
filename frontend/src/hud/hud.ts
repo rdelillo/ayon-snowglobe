@@ -1,6 +1,5 @@
 import './hud.css'
 
-const hud = document.getElementById('hud')!
 const night = document.getElementById('night')!
 /** Even the deepest night leaves the village visible. */
 const DARKEST = 0.55
@@ -10,16 +9,35 @@ export function setDarkness(darkness: number) {
   night.style.opacity = String(darkness * DARKEST)
 }
 
-/** The plaque at the top of the screen: where we are, and the way back if there is one. */
-export function showPlaque(title: string, back?: { label: string; onClick: () => void }) {
-  hud.replaceChildren()
-  if (back) {
-    const button = document.createElement('button')
-    button.textContent = `‹ ${back.label}`
-    button.onclick = back.onClick
-    hud.append(button)
+// The plaque at the top of the screen: the way back, where we are, and a folder to narrow the view to.
+const back = document.createElement('button')
+const title = document.createElement('h1')
+const folders = document.createElement('select')
+folders.hidden = true
+document.getElementById('hud')!.append(back, title, folders)
+
+/** Say where we are, with the way back if there is one. */
+export function showPlaque(text: string, wayBack?: { label: string; onClick: () => void }) {
+  title.textContent = text
+  back.hidden = !wayBack
+  if (wayBack) {
+    back.textContent = `‹ ${wayBack.label}`
+    back.onclick = wayBack.onClick
   }
-  const heading = document.createElement('h1')
-  heading.textContent = title
-  hud.append(heading)
+}
+
+/**
+ * Offer to narrow the view to one folder, or to none: `onPick` then receives ''.
+ * Without any folder to offer, the choice is hidden.
+ */
+export function offerFolders(paths: string[], onPick?: (path: string) => void) {
+  folders.hidden = paths.length === 0
+  folders.onchange = () => onPick?.(folders.value)
+
+  // Rebuilt only when the list changes, so that it does not close under the player's finger.
+  const options = ['', ...paths]
+  if (options.join('\n') === [...folders.options].map((option) => option.value).join('\n')) return
+  const picked = folders.value
+  folders.replaceChildren(...options.map((path) => new Option(path || 'All folders', path)))
+  folders.value = options.includes(picked) ? picked : ''
 }
