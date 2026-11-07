@@ -1,5 +1,5 @@
 import type { Rules } from '../model/rules'
-import type { Building, Publish } from '../model/village'
+import type { Department, Publish } from '../model/village'
 import type { Session } from './session'
 
 /** Call AYON as the connected user; AYON only returns what they may see. */
@@ -25,20 +25,19 @@ async function query<T>(session: Session, graphql: string, variables = {}): Prom
 
 export interface Project {
   name: string
-  code: string
 }
 
 /** Active projects only. 1000 is far above any studio's count; AYON's default page is 100. */
 export async function fetchActiveProjects(session: Session): Promise<Project[]> {
   const data = await query<{ projects: { edges: { node: Project }[] } }>(
     session,
-    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name code } } } }',
+    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name } } } }',
   )
   return data.projects.edges.map((edge) => edge.node)
 }
 
-/** One building per task type in use, from a single aggregate query. */
-export async function fetchBuildings(session: Session, project: string): Promise<Building[]> {
+/** The task types in use in the project, from a single aggregate query. */
+export async function fetchDepartments(session: Session, project: string): Promise<Department[]> {
   type Groups = { groups: { value: string; color: string }[] }
   const { groups } = await request<Groups>(session, `/api/projects/${project}/grouping/task/taskType`)
   return groups.map((group) => ({ taskType: group.value, color: group.color }))
@@ -81,10 +80,13 @@ interface VersionNode {
   /** The review sessions, still open, that the version is part of. */
   reviewSessions: { id: string }[]
   task: { taskType: string } | null
-  product: { name: string; folder: { path: string } }
+  product: { folder: { path: string } }
 }
 
-/** At most the 1000 latest matching versions: a bound on what one tab can ask of the server. */
+/**
+ * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
+ * A project that publishes more than that in a day shows its 1000 latest crates only.
+ */
 async function fetchPublishes(session: Session, project: string, selection: object): Promise<Publish[]> {
   const data = await query<{ project: { versions: { edges: { node: VersionNode }[] } } }>(
     session,
@@ -95,7 +97,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
             id version author status createdAt attrib
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
-            product { name folder { path } }
+            product { folder { path } }
           } }
         }
       }
@@ -107,9 +109,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
   return versions.map((node) => ({
     id: node.id,
     taskType: node.task?.taskType ?? null,
-    product: node.product.name,
     folderPath: node.product.folder.path,
-    version: node.version,
     author: node.author,
     status: node.status,
     publishedAt: Date.parse(node.createdAt),

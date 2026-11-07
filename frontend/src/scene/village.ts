@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { toScreen } from '../art/iso'
-import { fetchBuildings, fetchRules } from '../ayon/api'
+import { createTextures } from '../art/textures'
+import { fetchDepartments, fetchRules } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { offerFolders, showPlaque } from '../hud/hud'
@@ -9,11 +10,11 @@ import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import {
   activeFolders,
-  activity,
   inFolder,
   narrowTo,
+  publishCounts,
   whereabouts,
-  type Building,
+  type Department,
   type Publish,
   type Village,
 } from '../model/village'
@@ -57,46 +58,49 @@ export class VillageScene extends Phaser.Scene {
   }
 
   create({ project }: { project: string }) {
-    const session: Session = this.registry.get('session')
-    let left = false
-    this.events.once('shutdown', () => (left = true))
-    this.events.once('shutdown', () => offerFolders([]))
+    createTextures(this)
     this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
     this.folder = ''
     this.replaying = 0
-    this.showPlaque()
+    this.events.once('shutdown', () => offerFolders([]))
+    this.updatePlaque()
+    void this.open(this.registry.get('session'))
+  }
 
-    Promise.all([fetchBuildings(session, project), fetchRules(session, project)]).then(
-      ([buildings, rules]) => {
-        if (left) return
-        this.rules = rules
-        this.build(buildings)
-        this.events.once('shutdown', followVillage(session, this.village, (changes) => this.onChange(changes)))
-        this.time.addEvent({ delay: REFRESH_MS, loop: true, callback: () => this.showLife() })
-      },
-      (error: Error) => {
-        if (!left) showPlaque(`${project} could not load: ${error.message}`, this.wayBack())
-      },
-    )
+  /** Ask AYON what the village is made of, build it, then follow it live until the player leaves. */
+  private async open(session: Session) {
+    const { project } = this.village
+    let left = false
+    this.events.once('shutdown', () => (left = true))
+    try {
+      const [departments, rules] = await Promise.all([fetchDepartments(session, project), fetchRules(session, project)])
+      if (left) return
+      this.rules = rules
+      this.build(departments)
+      this.events.once('shutdown', followVillage(session, this.village, (changes) => this.onChange(changes)))
+      this.time.addEvent({ delay: REFRESH_MS, loop: true, callback: () => this.showLife() })
+    } catch (error) {
+      if (!left) showPlaque(`${project} could not load: ${(error as Error).message}`, this.wayBack())
+    }
   }
 
   private wayBack() {
     return { label: 'Valley', onClick: () => this.scene.start('valley') }
   }
 
-  private showPlaque() {
+  private updatePlaque() {
     const crates = narrowTo(this.village, this.folder).publishes.length
     const replay = this.replaying ? ' · replaying the day' : ''
     showPlaque(`${this.village.project} · ${crates} crates today${replay}`, this.wayBack())
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
-      this.showPlaque()
+      this.updatePlaque()
       this.showLife()
     })
   }
 
-  private build(buildings: Building[]) {
-    const layout = layoutVillage(buildings.map((building) => building.taskType))
+  private build(departments: Department[]) {
+    const layout = layoutVillage(departments.map((department) => department.taskType))
     const [from, to] = [{ x: -layout.radius, y: -layout.radius }, { x: layout.radius, y: layout.radius }]
     const groundAt = (spot: Spot) => villageGround(layout, spot)
     const keepFree = [CHURCH, CHURCH_MIDDLE, layout.tent, layout.field, ...layout.buildings.values()]
@@ -108,13 +112,13 @@ export class VillageScene extends Phaser.Scene {
 
     const church = place(this, CHURCH, 'church')
     const cabins = new Map<string, Phaser.GameObjects.Image>()
-    for (const building of buildings) {
-      const spot = layout.buildings.get(building.taskType)!
+    for (const { taskType, color } of departments) {
+      const spot = layout.buildings.get(taskType)!
       const cabin = place(this, spot, 'cabin')
       // The roof wears the colour AYON gives the task type.
-      place(this, spot, 'cabin-roof').setTint(Phaser.Display.Color.HexStringToColor(building.color).color)
-      addLabel(this, cabin, building.taskType)
-      cabins.set(building.taskType, cabin)
+      place(this, spot, 'cabin-roof').setTint(Phaser.Display.Color.HexStringToColor(color).color)
+      addLabel(this, cabin, taskType)
+      cabins.set(taskType, cabin)
     }
 
     stringZiplines(this, cabins.values(), church)
@@ -131,15 +135,15 @@ export class VillageScene extends Phaser.Scene {
     const village = narrowTo(this.village, this.folder)
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
     this.tent.refresh()
-    const publishes = activity(village, now, SMOKE_WINDOW_MS)
+    const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, cabin] of this.stage.cabins) {
-      this.chimneys.set(cabin, Math.min(1, (publishes.get(taskType) ?? 0) / THICKEST_SMOKE))
+      this.chimneys.set(cabin, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
   }
 
   private onChange(changes: Change[]) {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
-    this.replay(fresh)
+    this.showArrivals(fresh)
 
     for (const { kind, publish } of changes) {
       const isMoment = kind === 'statusChanged' || kind === 'commented'
@@ -148,12 +152,12 @@ export class VillageScene extends Phaser.Scene {
       if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
       if (kind === 'statusChanged') showFate(this.stage, fateOf(publish.status, this.rules), publish.taskType)
     }
-    this.showPlaque()
+    this.updatePlaque()
     this.showLife()
   }
 
   /** New publishes become crates: at once when live, in a quick replay when they are from earlier today. */
-  private replay(fresh: Publish[]) {
+  private showArrivals(fresh: Publish[]) {
     const delays = showDelays(fresh.map((publish) => publish.publishedAt), Date.now(), REPLAY_MS)
     fresh.forEach((publish, index) => {
       const isReplayed = delays[index] > 0
@@ -164,7 +168,7 @@ export class VillageScene extends Phaser.Scene {
         if (!document.hidden && inFolder(publish, this.folder)) {
           showArrival(this.stage, arrivalOf(publish, this.rules), publish.taskType)
         }
-        this.showPlaque()
+        this.updatePlaque()
       })
     })
   }

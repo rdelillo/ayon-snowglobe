@@ -18,6 +18,7 @@ const MOMENTS: Record<string, Change['kind'] | undefined> = {
 const BATCH_MS = 250
 /** ...but during a burst, a tab asks the server at most once per this delay. */
 const COOLDOWN_MS = 2000
+/** After a failed request, a tab leaves the server alone for this long, then asks once for the whole day. */
 const RETRY_MS = 5000
 
 /**
@@ -40,6 +41,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
   const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
   let lastFetch = 0
+  let retry: ReturnType<typeof setTimeout> | undefined
   let stopped = false
 
   const record = (publishes: Publish[]): Change[] =>
@@ -48,28 +50,39 @@ export function followVillage(session: Session, village: Village, onChange: (cha
       return kind === 'ignored' ? [] : [{ kind, publish }]
     })
 
-  // One request at a time, so answers apply in order. Any failure ends in a full catch-up.
+  // One request at a time, so answers apply in order.
+  // Any failure ends in a single retry: a full catch-up, however many requests failed meanwhile.
   const enqueue = (fetchChanges: () => Promise<Change[]>) => {
     queue = queue
       .then(async () => {
-        if (stopped) return
+        if (stopped || retry) return
         lastFetch = Date.now()
         const changes = await fetchChanges()
         if (!stopped && changes.length) onChange(changes)
       })
-      .catch(() => void setTimeout(catchUp, RETRY_MS))
+      .catch(() => {
+        retry ??= setTimeout(() => {
+          retry = undefined
+          catchUp()
+        }, RETRY_MS)
+      })
   }
 
   const catchUp = () =>
-    enqueue(async () => record(await fetchPublishesSince(session, village.project, village.since)))
+    enqueue(async () => {
+      const changes = record(await fetchPublishesSince(session, village.project, village.since))
+      // AYON answers again: time to ask about the versions set aside while it did not.
+      if (pending.size) resolvePending()
+      return changes
+    })
 
   const resolvePending = () => {
     const events = new Map(pending)
     pending.clear()
     enqueue(async () => {
       const publishes = await fetchPublishesById(session, village.project, [...events.keys()]).catch((error) => {
-        // Nothing is lost: the versions are asked about again, after the catch-up this failure leads to.
-        for (const [id, moments] of events) moments.forEach((moment) => ask(id, moment))
+        // Set the versions aside until the catch-up this failure leads to has gone through.
+        for (const [id, moments] of events) pending.set(id, new Set([...moments, ...(pending.get(id) ?? [])]))
         throw error
       })
       return [
@@ -105,6 +118,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
 
   return () => {
     stopped = true
+    clearTimeout(retry)
     stopListening()
   }
 }

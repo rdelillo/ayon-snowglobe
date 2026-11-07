@@ -11,9 +11,7 @@ const session = { accessToken: 'token', addonName: 'village', addonVersion: '1.0
 const anna: Publish = {
   id: 'v1',
   taskType: 'Animation',
-  product: 'animationMain',
   folderPath: '/sq01/sh010',
-  version: 1,
   author: 'anna',
   status: 'Pending review',
   publishedAt: 10,
@@ -121,6 +119,22 @@ it('ignores a comment written on something else than a version', async () => {
   expect(fetchPublishesById).not.toHaveBeenCalled()
 })
 
+it('leaves a failing server alone: one catch-up per retry delay, whatever happened meanwhile', async () => {
+  vi.mocked(fetchPublishesSince).mockRejectedValue(new Error('server down'))
+  vi.mocked(fetchPublishesById).mockRejectedValue(new Error('server down'))
+  const { onOpen, emit } = follow()
+
+  onOpen()
+  for (let second = 0; second < 60; second++) {
+    emit('entity.version.status_changed', `v${second}`)
+    await vi.advanceTimersByTimeAsync(1000)
+  }
+
+  // A minute of outage, one event per second: a dozen retries, not hundreds of requests.
+  const requests = vi.mocked(fetchPublishesSince).mock.calls.length + vi.mocked(fetchPublishesById).mock.calls.length
+  expect(requests).toBeLessThanOrEqual(15)
+})
+
 it('removes a deleted version without asking the server', async () => {
   vi.mocked(fetchPublishesSince).mockResolvedValue([anna])
   const { village, changes, onOpen, emit } = follow()
@@ -135,7 +149,7 @@ it('removes a deleted version without asking the server', async () => {
 })
 
 it('falls back to a full catch-up when a query fails', async () => {
-  vi.mocked(fetchPublishesById).mockRejectedValue(new Error('server down'))
+  vi.mocked(fetchPublishesById).mockRejectedValueOnce(new Error('server down')).mockResolvedValue([anna])
   vi.mocked(fetchPublishesSince).mockResolvedValue([anna])
   const { changes, emit } = follow()
 

@@ -6,8 +6,8 @@ export interface Village {
   publishes: Publish[]
 }
 
-/** A department (task type) with at least one task in the project. */
-export interface Building {
+/** A task type with at least one task in the project: it gets a building in the village. */
+export interface Department {
   taskType: string
   color: string
 }
@@ -17,9 +17,7 @@ export interface Publish {
   id: string
   /** Null when the version was published outside any task. */
   taskType: string | null
-  product: string
   folderPath: string
-  version: number
   author: string
   status: string
   publishedAt: number
@@ -77,7 +75,7 @@ export function activeFolders(village: Village, maxDepth: number): string[] {
 }
 
 /** How many publishes each department made in the last `windowMs`: what makes its chimney smoke. */
-export function activity(village: Village, now: number, windowMs: number): Map<string, number> {
+export function publishCounts(village: Village, now: number, windowMs: number): Map<string, number> {
   const counts = new Map<string, number>()
   for (const { taskType, publishedAt } of village.publishes) {
     if (taskType && now - publishedAt <= windowMs) counts.set(taskType, (counts.get(taskType) ?? 0) + 1)

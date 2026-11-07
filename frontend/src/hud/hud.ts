@@ -1,5 +1,5 @@
 import './hud.css'
-import { setSound } from './sound'
+import { setSound } from '../sound'
 
 const night = document.getElementById('night')!
 /** Even the deepest night leaves the village visible. */

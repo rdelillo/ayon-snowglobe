@@ -29,6 +29,9 @@ with the connected user's own session, so everyone sees only the projects they m
 - Opening the valley: 1 request.
 - Entering a village: 3 requests.
 - Live: one small request per batch of publishes, at most every two seconds per open tab.
+- When AYON does not answer: one request every five seconds per open tab, until it does.
+
+A village shows at most the 1000 latest publishes of the day.
 
 ## Settings
 
@@ -46,7 +49,7 @@ by the machine it was published from (the version's `machine` attribute).
 
 ## Build and install
 
-Requires Python 3.9+ and Node 20+.
+Requires Python 3.9+ and Node 22.12+.
 
 ```sh
 cd frontend && npm install && cd ..
@@ -68,7 +71,8 @@ frontend/src/
   model/    the rules, with no drawing and no network: fully unit-tested
   scene/    the display, with Phaser: valley, village, crates, villagers
   art/      every picture, drawn by code and registered as a texture
-  hud/      the plaque, the night, the sound
+  hud/      the plaque and the night
+  sound.ts  the sounds, synthesised by the browser
 tools/simulate.py               a fake studio to develop against
 ```
 
@@ -78,12 +82,14 @@ To use real illustrations, load images under the texture names listed in
 ## Develop
 
 Against a local [ayon-docker](https://github.com/ynput/ayon-docker) server, with a service
-user's key in `.env` (`AYON_SERVER_URL`, `AYON_API_KEY`):
+user's key in `.env` (`AYON_SERVER_URL`, `AYON_API_KEY`). The simulator needs
+[uv](https://docs.astral.sh/uv/), which fetches Python 3.10+ and its dependencies by itself:
 
 ```sh
 python create_package.py --install-dir ../ayon-docker/addons   # restart the server if server/ changed
 uv run --env-file .env tools/simulate.py seed                  # fake users and projects
 uv run --env-file .env tools/simulate.py run                   # fake artists publishing
+uv run --env-file .env tools/simulate.py clean                 # delete the fake users and projects
 cd frontend && npm test                                        # the unit tests
 ```
 

@@ -3,6 +3,8 @@ import Phaser from 'phaser'
 const CLOSEST_ZOOM = 2
 /** The farthest one can zoom out, unless the whole map needs more. */
 const FARTHEST_ZOOM = 0.35
+/** Never less than this, even on a page that has no size yet. */
+const SMALLEST_ZOOM = 0.03
 
 /**
  * Look at `centre` with `width` pixels of scenery in view, then let the player
@@ -15,7 +17,7 @@ export function enablePanZoom(scene: Phaser.Scene, centre: { x: number; y: numbe
 
   // Framed again whenever the page changes size: a rotated tablet, or a tab that loaded hidden.
   const frame = () => {
-    camera.setZoom(Phaser.Math.Clamp(scale.width / width, FARTHEST_ZOOM / 10, 1))
+    camera.setZoom(Phaser.Math.Clamp(scale.width / width, SMALLEST_ZOOM, 1))
     camera.centerOn(centre.x, centre.y)
   }
   frame()

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeFolders,
-  activity,
   inFolder,
   narrowTo,
+  publishCounts,
   recordPublish,
   removePublish,
   whereabouts,
@@ -21,9 +21,7 @@ function publish(overrides: Partial<Publish> = {}): Publish {
   return {
     id: 'v1',
     taskType: 'Animation',
-    product: 'animationMain',
     folderPath: '/sq01/sh010',
-    version: 1,
     author: 'anna',
     status: 'Pending review',
     publishedAt: 0,
@@ -103,14 +101,14 @@ describe('folders', () => {
   })
 })
 
-describe('activity', () => {
+describe('publishCounts', () => {
   it('counts the recent publishes of each department, and nothing else', () => {
     const demo = village()
     recordPublish(demo, publish({ id: 'old', taskType: 'Layout', publishedAt: 0 }))
     recordPublish(demo, publish({ id: 'a', taskType: 'Animation', publishedAt: 2 * HOUR }))
     recordPublish(demo, publish({ id: 'b', taskType: 'Animation', publishedAt: 2.5 * HOUR }))
     recordPublish(demo, publish({ id: 'loose', taskType: null, publishedAt: 2.5 * HOUR }))
-    expect(activity(demo, 2.5 * HOUR, HOUR)).toEqual(new Map([['Animation', 2]]))
+    expect(publishCounts(demo, 2.5 * HOUR, HOUR)).toEqual(new Map([['Animation', 2]]))
   })
 })
 

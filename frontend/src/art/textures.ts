@@ -9,7 +9,9 @@ import { fillPolygon, HALF_H, HALF_W } from './iso'
  * - a tile is 64 x 32 pixels, and the picture stands on the bottom centre of its image,
  *   which is the front corner of the ground it occupies;
  * - 'cabin-roof' has the same size as 'cabin' and is drawn in white and grey:
- *   it is laid over the cabin and tinted with the colour of the task type.
+ *   it is laid over the cabin and tinted with the colour of the task type;
+ * - crates and smoke start from the roof of the cabin and end at the door of the church:
+ *   `roofOf` and `doorOf` in scene/life.ts say where those are in these drawings.
  */
 export function createTextures(scene: Phaser.Scene) {
   const cabin = { size: 2, wall: 26, ridge: 22 }

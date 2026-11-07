@@ -23,7 +23,8 @@ def build(target: Path) -> None:
     shutil.rmtree(target, ignore_errors=True)
     shutil.copytree(ROOT / "server", target / "server")
     shutil.copytree(FRONTEND / "dist", target / "frontend" / "dist")
-    shutil.copy(ROOT / "package.py", target)
+    for name in ("package.py", "LICENSE", "NOTICE"):
+        shutil.copy(ROOT / name, target)
 
 
 def main() -> None:

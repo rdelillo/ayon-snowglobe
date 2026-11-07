@@ -33,20 +33,20 @@ export function place(scene: Phaser.Scene, spot: Spot, texture: string) {
   return scene.add.image(x, y, texture).setOrigin(0.5, 1).setDepth(spot.x + spot.y)
 }
 
-/** A name floating above a picture, always readable over the scenery. */
+/** How every name is written: cream letters with a dark outline, readable over any scenery. */
+export const LABEL_STYLE = {
+  fontFamily: 'Georgia, serif',
+  fontSize: '18px',
+  fontStyle: 'bold',
+  color: '#fff6dc',
+  stroke: '#3d2a1a',
+  strokeThickness: 5,
+}
+
+/** A name floating above a picture, over everything else. */
 export function addLabel(scene: Phaser.Scene, above: Phaser.GameObjects.Image, text: string) {
   const { x, y } = above.getTopCenter()
-  return scene.add
-    .text(x, y, text, {
-      fontFamily: 'Georgia, serif',
-      fontSize: '18px',
-      fontStyle: 'bold',
-      color: '#fff6dc',
-      stroke: '#3d2a1a',
-      strokeThickness: 5,
-    })
-    .setOrigin(0.5, 1)
-    .setDepth(Number.MAX_SAFE_INTEGER)
+  return scene.add.text(x, y, text, LABEL_STYLE).setOrigin(0.5, 1).setDepth(Number.MAX_SAFE_INTEGER)
 }
 
 /** Grow trees on the grass of a rectangular map, away from the spots to keep free. */

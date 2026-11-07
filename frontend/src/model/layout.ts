@@ -1,7 +1,7 @@
-/**
- * Where things stand, in tile coordinates.
- * Pure geometry: the same input always gives the same map.
- */
+// Where things stand, in tile coordinates.
+// Pure geometry: the same input always gives the same map.
+
+/** A place on the map: a tile, or a point between tiles. */
 export interface Spot {
   x: number
   y: number

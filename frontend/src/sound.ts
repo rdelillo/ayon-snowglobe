@@ -3,7 +3,7 @@
  * Silent until the player turns the sound on.
  */
 
-export type Sound = 'arrival' | 'delivery' | 'sentBack'
+type Sound = 'arrival' | 'delivery' | 'sentBack'
 
 /** One note: its pitch slides from `from` to `to` hertz while it fades out over `seconds`. */
 interface Note {

@@ -1,9 +1,9 @@
 import type Phaser from 'phaser'
 import { toScreen } from '../art/iso'
-import { play } from '../hud/sound'
 import type { Spot } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
-import { addLabel, place } from './scenery'
+import { play } from '../sound'
+import { addLabel, LABEL_STYLE, place } from './scenery'
 
 type Image = Phaser.GameObjects.Image
 type Point = { x: number; y: number }
@@ -29,6 +29,9 @@ const HARVEST_GOLD = 0xffe08a
 const SENT_BACK_RED = 0xff8a70
 /** The review tent is dimmed to this grey when no review is going on. */
 const TENT_ASLEEP = 0x9a9a9a
+
+// The two functions below know where the roof of the 'cabin' picture and the door of the 'church'
+// picture are. Replace those pictures with others, and these offsets must follow.
 
 /** Where a building's zipline starts: just under the top of its roof. */
 function roofOf(cabin: Image): Point {
@@ -182,11 +185,11 @@ export class Chimneys {
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  /** `activity` goes from 0 (no smoke) to 1 (a puff every 400 ms). */
-  set(cabin: Image, activity: number) {
+  /** `thickness` goes from 0 (no smoke) to 1 (a puff every 400 ms). */
+  set(cabin: Image, thickness: number) {
     const emitter = this.smoke.get(cabin) ?? this.build(cabin)
-    emitter.frequency = 1800 - 1400 * activity
-    emitter.emitting = activity > 0
+    emitter.frequency = 1800 - 1400 * thickness
+    emitter.emitting = thickness > 0
   }
 
   private build(cabin: Image) {
@@ -250,15 +253,7 @@ export class Villagers {
 
   private build(name: string) {
     const body = this.scene.add.image(0, 0, 'trapper').setOrigin(0.5, 1)
-    const tag = this.scene.add
-      .text(0, -body.height, name, {
-        fontFamily: 'Georgia, serif',
-        fontSize: '13px',
-        color: '#fff6dc',
-        stroke: '#3d2a1a',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5, 1)
+    const tag = this.scene.add.text(0, -body.height, name, { ...LABEL_STYLE, fontSize: '13px' }).setOrigin(0.5, 1)
     return this.scene.add.container(0, 0, [body, tag])
   }
 }

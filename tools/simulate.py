@@ -167,7 +167,7 @@ def clean() -> None:
     for project in PROJECTS:
         if api.get_project(project):
             api.delete_project(project)
-    for artist in existing_users().intersection(ARTISTS):
+    for artist in existing_users().intersection([*ARTISTS, OBSERVER]):
         api.delete_user(artist)
     print("Simulated projects and users deleted")
 
