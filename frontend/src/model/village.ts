@@ -23,6 +23,10 @@ export interface Publish {
   author: string
   status: string
   publishedAt: number
+  /** The computer the version was published from, when AYON knows it. */
+  machine: string | null
+  /** Whether the version is part of a review session. */
+  inReview: boolean
 }
 
 /**

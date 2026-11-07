@@ -10,6 +10,8 @@ const GROUND_COLORS: Record<Ground, number[]> = {
   plaza: [0xcdb07a, 0xc7a973],
   bank: [0xdcc893, 0xd6c18a],
   water: [0x4f97c9, 0x4a90c2],
+  field: [0xe3c35a, 0xd9b84f],
+  dock: [0x8a6a45, 0x7d5f3d],
 }
 
 /** Tile coordinates to pixels: +x goes down-right, +y goes down-left. */

@@ -6,7 +6,14 @@ const SILENCE_MS = 15_000
 
 export interface LiveEvent {
   topic: string
-  summary: { entityId: string }
+  summary: {
+    /** The entity an `entity.*` event is about. */
+    entityId?: string
+    /** What an `activity.created` event is: a comment, a status change... */
+    activity_type?: string
+    /** The entities an activity refers to; its `origin` is the one it was made on. */
+    references?: { entity_id: string; entity_type: string; reference_type: string }[]
+  }
 }
 
 interface Handlers {

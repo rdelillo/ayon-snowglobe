@@ -29,6 +29,15 @@ ARTISTS = ["sim_anna", "sim_boris", "sim_chloe", "sim_diego", "sim_emma", "sim_f
 # The browser test user: sees the first two projects only.
 OBSERVER = "village_artist"
 
+# The simulated pipeline, as the village's settings must describe it (see `configure_village`).
+FARM_TASKS = {"Lighting", "Compositing"}
+FARM_MACHINE = "sim-farm-01"
+VILLAGE_SETTINGS = {
+    "ingest_task_types": ["Edit"],
+    "delivered_statuses": ["Approved"],
+    "farm_machines": "^sim-farm",
+}
+
 ASSET_TASKS = ["Modeling", "Rigging", "Lookdev"]
 SHOT_TASKS = ["Layout", "Animation", "Lighting", "Compositing"]
 PRODUCT_TYPES = {
@@ -67,6 +76,15 @@ def seed() -> None:
             groups = api.get_user(user)["data"].get("accessGroups", {})
             api.set_user_access_groups(user, {**groups, project: ["artist"]})
         print(f"{project} ready")
+    configure_village()
+
+
+def configure_village() -> None:
+    """Tell the village addon how to read the simulated pipeline."""
+    village = next((addon for addon in api.get("addons").data["addons"] if addon["name"] == "village"), None)
+    if village and village.get("productionVersion"):
+        api.post(f"addons/village/{village['productionVersion']}/settings", **VILLAGE_SETTINGS)
+        print("village settings set for the simulation")
 
 
 def create_folders(project: str, assets: int, sequences: int, shots: int) -> None:
@@ -111,8 +129,10 @@ def publish(project: str, task: dict) -> str:
         )
         last = api.get_last_version_by_product_id(project, product_id)
         number = last["version"] + 1 if last else 1
+        machine = FARM_MACHINE if task["taskType"] in FARM_TASKS else f"{artist}-pc"
         version_id = api.create_version(
-            project, number, product_id, task_id=task["id"], author=artist, status="Pending review"
+            project, number, product_id, task_id=task["id"], author=artist,
+            status="Pending review", attrib={"machine": machine},
         )
         api.update_task(project, task["id"], status="In progress")
 
@@ -121,8 +141,10 @@ def publish(project: str, task: dict) -> str:
 
 
 def review(project: str, version_id: str) -> None:
+    """Add the version to the project's review session, then approve it or send it back."""
     reviewer = random.choice(ARTISTS)
     approved = random.random() < 0.7
+    api.create_entity_list_item(project, dailies(project), version_id)
     with api.as_username(reviewer):
         api.update_version(project, version_id, status="Approved" if approved else "On hold")
         api.create_activity(
@@ -130,6 +152,14 @@ def review(project: str, version_id: str) -> None:
             body="Looks good!" if approved else "Needs another pass.",
         )
     print(f"{reviewer} {'approved' if approved else 'sent back'} a version in {project}")
+
+
+def dailies(project: str) -> str:
+    """The id of the project's review session, created on first use."""
+    for session in api.get_entity_lists(project, fields=["id", "label"]):
+        if session["label"] == "Dailies":
+            return session["id"]
+    return api.create_entity_list(project, "version", "Dailies", list_type="review-session")
 
 
 def clean() -> None:

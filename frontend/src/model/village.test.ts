@@ -17,6 +17,8 @@ function publish(overrides: Partial<Publish> = {}): Publish {
     author: 'anna',
     status: 'Pending review',
     publishedAt: 0,
+    machine: null,
+    inReview: false,
     ...overrides,
   }
 }

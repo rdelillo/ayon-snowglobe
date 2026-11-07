@@ -42,6 +42,31 @@ export function createTextures(scene: Phaser.Scene) {
     g.fillStyle(0x5b3a22).fillEllipse(0, -39, 16, 8) // fur hat
   })
 
+  bake(scene, 'parachute', 64, 76, (g) => {
+    g.lineStyle(1, 0x3d2a1a).lineBetween(-26, -52, 0, 0).lineBetween(26, -52, 0, 0)
+    g.fillStyle(0xd9482f).fillEllipse(0, -56, 60, 36)
+    g.fillStyle(0xf5f1e3).fillEllipse(0, -56, 22, 36)
+  })
+
+  bake(scene, 'boat', 80, 70, (g) => {
+    fillPolygon(g, 0x6b4a2f, [[-36, -14], [36, -14], [26, 0], [-26, 0]])
+    g.fillStyle(0x3d2a1a).fillRect(-2, -62, 4, 48)
+    g.fillStyle(0xf5f1e3).fillTriangle(4, -60, 4, -20, 30, -20)
+  })
+
+  bake(scene, 'tent', 150, 110, (g) => {
+    const canvas = { size: 2, wall: 12, ridge: 34 }
+    // The white rectangle on its lit side is the sheet the reviews are projected on.
+    house(g, { ...canvas, walls: [0x4f6142, 0x6c8259], door: 0xf5f1e3 })
+    roof(g, { ...canvas, slopes: [0x43543a, 0x5d7350] })
+  })
+
+  bake(scene, 'fire', 36, 40, (g) => {
+    g.fillStyle(0x4a2f1e).fillRect(-14, -8, 28, 6)
+    g.fillStyle(0xe8742c).fillTriangle(-10, -8, 10, -8, 0, -36)
+    g.fillStyle(0xf7d154).fillTriangle(-5, -8, 5, -8, 0, -24)
+  })
+
   bake(scene, 'smoke', 16, 16, (g) => g.fillStyle(0xffffff, 0.8).fillCircle(0, -8, 7))
 
   bake(scene, 'tree', 60, 90, (g) => {

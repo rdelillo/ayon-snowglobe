@@ -1,14 +1,26 @@
 import Phaser from 'phaser'
 import { toScreen } from '../art/iso'
-import { fetchBuildings } from '../ayon/api'
+import { fetchBuildings, fetchRules } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { showPlaque } from '../hud/hud'
-import { layoutVillage, villageGround, type Spot } from '../model/layout'
+import { layoutVillage, villageGround, type Spot, type VillageLayout } from '../model/layout'
+import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
-import { activity, whereabouts, type Building, type Village } from '../model/village'
+import { activity, whereabouts, type Building, type Publish, type Village } from '../model/village'
 import { enablePanZoom } from './camera'
-import { Chimneys, sendCrate, stringZiplines, Villagers } from './life'
+import {
+  Chimneys,
+  Harbour,
+  harvestCrate,
+  lightFire,
+  parachuteCrate,
+  returnCrate,
+  ReviewTent,
+  sendCrate,
+  stringZiplines,
+  Villagers,
+} from './life'
 import { addLabel, layGround, place, plantForest } from './scenery'
 
 const CHURCH: Spot = { x: 0, y: 0 }
@@ -22,7 +34,9 @@ const IDLE_AFTER_MS = 4 * 3_600_000
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
 const SMOKE_WINDOW_MS = 3_600_000
 const THICKEST_SMOKE = 5
-/** Villagers and smoke also change as time passes, without any event. */
+/** A review session is considered over when nobody has commented or changed a status for this long. */
+const REVIEW_QUIET_MS = 10 * 60_000
+/** Villagers, smoke and the review tent also change as time passes, without any event. */
 const REFRESH_MS = 60_000
 
 type Image = Phaser.GameObjects.Image
@@ -30,10 +44,14 @@ type Image = Phaser.GameObjects.Image
 /** One project: a building per department around the church, by the river. */
 export class VillageScene extends Phaser.Scene {
   private village!: Village
+  private rules!: Rules
+  private layout!: VillageLayout
   private church!: Image
   private cabins!: Map<string, Image>
   private chimneys!: Chimneys
   private villagers!: Villagers
+  private harbour!: Harbour
+  private tent!: ReviewTent
   /** Crates of the day that are still waiting for their turn in the replay. */
   private replaying = 0
 
@@ -49,9 +67,10 @@ export class VillageScene extends Phaser.Scene {
     this.replaying = 0
     this.showPlaque()
 
-    fetchBuildings(session, project).then(
-      (buildings) => {
+    Promise.all([fetchBuildings(session, project), fetchRules(session, project)]).then(
+      ([buildings, rules]) => {
         if (left) return
+        this.rules = rules
         this.build(buildings)
         this.events.once('shutdown', followVillage(session, this.village, (changes) => this.onChange(changes)))
         this.time.addEvent({ delay: REFRESH_MS, loop: true, callback: () => this.showLife() })
@@ -72,12 +91,13 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private build(buildings: Building[]) {
-    const layout = layoutVillage(buildings.map((building) => building.taskType))
+    const layout = (this.layout = layoutVillage(buildings.map((building) => building.taskType)))
     const [from, to] = [{ x: -layout.radius, y: -layout.radius }, { x: layout.radius, y: layout.radius }]
     const groundAt = (spot: Spot) => villageGround(layout, spot)
+    const keepFree = [CHURCH, CHURCH_MIDDLE, layout.tent, layout.field, ...layout.buildings.values()]
 
     layGround(this, from, to, groundAt)
-    plantForest(this, from, to, groundAt, [CHURCH, CHURCH_MIDDLE, ...layout.buildings.values()])
+    plantForest(this, from, to, groundAt, keepFree)
     // Three quarters of the map's width: the buildings, without the far corners of the forest.
     enablePanZoom(this, toScreen(CHURCH), (toScreen({ x: to.x, y: from.y }).x - toScreen({ x: from.x, y: to.y }).x) * 0.75)
 
@@ -93,36 +113,65 @@ export class VillageScene extends Phaser.Scene {
     }
 
     stringZiplines(this, this.cabins.values(), this.church)
+    lightFire(this, layout.fire)
+    this.tent = new ReviewTent(this, layout.tent)
+    this.harbour = new Harbour(this, layout.dock, this.church)
     this.chimneys = new Chimneys(this)
     this.villagers = new Villagers(this, (taskType) => layout.buildings.get(taskType))
   }
 
-  /** Who stands where, and which chimneys smoke: both follow the publishes and the passing time. */
+  /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
   private showLife() {
     const now = Date.now()
     this.villagers.update(whereabouts(this.village, now, IDLE_AFTER_MS))
+    this.tent.refresh()
     const publishes = activity(this.village, now, SMOKE_WINDOW_MS)
     for (const [taskType, cabin] of this.cabins) {
       this.chimneys.set(cabin, Math.min(1, (publishes.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
   }
 
-  /** New publishes become crates: at once when live, in a quick replay when they are from earlier today. */
   private onChange(changes: Change[]) {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
-    const delays = showDelays(fresh.map((publish) => publish.publishedAt), Date.now(), REPLAY_MS)
+    this.replay(fresh)
 
+    for (const { kind, publish } of changes) {
+      if (kind !== 'statusChanged' && kind !== 'commented') continue
+      if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
+      if (kind === 'statusChanged') this.showFate(publish)
+    }
+    this.showPlaque()
+    this.showLife()
+  }
+
+  /** New publishes become crates: at once when live, in a quick replay when they are from earlier today. */
+  private replay(fresh: Publish[]) {
+    const delays = showDelays(fresh.map((publish) => publish.publishedAt), Date.now(), REPLAY_MS)
     fresh.forEach((publish, index) => {
       const isReplayed = delays[index] > 0
       if (isReplayed) this.replaying++
       this.time.delayedCall(delays[index], () => {
         if (isReplayed) this.replaying--
         // A hidden tab only keeps count: crates would pile up and all fly at once on return.
-        if (!document.hidden) sendCrate(this, this.cabins.get(publish.taskType ?? ''), this.church)
+        if (!document.hidden) this.showArrival(publish)
         this.showPlaque()
       })
     })
-    this.showPlaque()
-    this.showLife()
+  }
+
+  private showArrival(publish: Publish) {
+    const arrival = arrivalOf(publish, this.rules)
+    if (arrival === 'parachute') parachuteCrate(this, this.church)
+    else if (arrival === 'harvest') harvestCrate(this, this.layout.field, this.church)
+    else sendCrate(this, this.cabins.get(publish.taskType ?? ''), this.church)
+  }
+
+  /** A version whose status just changed may leave by boat, or go back to where it was made. */
+  private showFate(publish: Publish) {
+    if (document.hidden) return
+    const fate = fateOf(publish.status, this.rules)
+    const cabin = this.cabins.get(publish.taskType ?? '')
+    if (fate === 'delivered') this.harbour.ship()
+    else if (fate === 'sentBack' && cabin) returnCrate(this, cabin, this.church)
   }
 }

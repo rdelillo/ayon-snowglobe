@@ -1,3 +1,4 @@
+import type { Rules } from '../model/rules'
 import type { Building, Publish } from '../model/village'
 import type { Session } from './session'
 
@@ -43,6 +44,22 @@ export async function fetchBuildings(session: Session, project: string): Promise
   return groups.map((group) => ({ taskType: group.value, color: group.color }))
 }
 
+/** The addon's settings for the project, and the statuses the project marks as blocked. */
+export async function fetchRules(session: Session, project: string): Promise<Rules> {
+  type Settings = { ingest_task_types: string[]; delivered_statuses: string[]; farm_machines: string }
+  type Statuses = { project: { statuses: { name: string; state: string }[] } }
+  const [settings, { project: { statuses } }] = await Promise.all([
+    request<Settings>(session, `/api/addons/${session.addonName}/${session.addonVersion}/settings/${project}`),
+    query<Statuses>(session, 'query ($project: String!) { project(name: $project) { statuses { name state } } }', { project }),
+  ])
+  return {
+    ingestTaskTypes: settings.ingest_task_types,
+    deliveredStatuses: settings.delivered_statuses,
+    farmMachines: settings.farm_machines,
+    blockedStatuses: statuses.filter((status) => status.state === 'blocked').map((status) => status.name),
+  }
+}
+
 export function fetchPublishesSince(session: Session, project: string, since: number): Promise<Publish[]> {
   const condition = { key: 'createdAt', operator: 'gt', value: new Date(since).toISOString() }
   return fetchPublishes(session, project, { filter: JSON.stringify({ conditions: [condition] }) })
@@ -58,6 +75,8 @@ interface VersionNode {
   author: string
   status: string
   createdAt: string
+  attrib: { machine?: string }
+  entityLists: { entityListType: string }[]
   task: { taskType: string } | null
   product: { name: string; folder: { path: string } }
 }
@@ -70,7 +89,8 @@ async function fetchPublishes(session: Session, project: string, selection: obje
       project(name: $project) {
         versions(ids: $ids, filter: $filter, last: 1000, sortBy: "createdAt") {
           edges { node {
-            id version author status createdAt
+            id version author status createdAt attrib
+            entityLists { entityListType }
             task { taskType }
             product { name folder { path } }
           } }
@@ -90,5 +110,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
     author: node.author,
     status: node.status,
     publishedAt: Date.parse(node.createdAt),
+    machine: node.attrib.machine ?? null,
+    inReview: node.entityLists.some((list) => list.entityListType === 'review-session'),
   }))
 }

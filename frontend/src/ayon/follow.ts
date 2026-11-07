@@ -1,11 +1,12 @@
 import { recordPublish, removePublish, type Publish, type Village } from '../model/village'
 import { fetchPublishesById, fetchPublishesSince } from './api'
-import { listen } from './live'
+import { listen, type LiveEvent } from './live'
 import type { Session } from './session'
 
 const CREATED = 'entity.version.created'
 const STATUS_CHANGED = 'entity.version.status_changed'
 const DELETED = 'entity.version.deleted'
+const ACTIVITY = 'activity.created'
 
 /** A lone publish shows up this fast... */
 const BATCH_MS = 250
@@ -13,63 +14,83 @@ const BATCH_MS = 250
 const COOLDOWN_MS = 2000
 const RETRY_MS = 5000
 
+/**
+ * Something to show about a version.
+ * - 'new', 'updated', 'removed': the publishes of the day changed.
+ * - 'statusChanged', 'commented': someone just acted on a version, however old it is.
+ */
 export interface Change {
-  kind: 'new' | 'updated' | 'removed'
+  kind: 'new' | 'updated' | 'removed' | 'statusChanged' | 'commented'
   publish: Publish
 }
 
 /**
  * Keep a village up to date: load its publishes, then follow live events.
- * `onChange` receives what was added, refreshed or removed, one answer from AYON at a time:
- * the whole day first, then each live publish. Returns a function that stops.
+ * `onChange` receives the changes one answer from AYON at a time:
+ * the whole day first, then each live batch. Returns a function that stops.
  */
 export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void): () => void {
-  const pending = new Set<string>()
+  /** Versions to ask AYON about, with what just happened to each. */
+  const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
   let lastFetch = 0
   let stopped = false
 
-  const record = (publishes: Publish[]) => {
-    const changes: Change[] = []
-    for (const publish of publishes) {
+  const record = (publishes: Publish[]): Change[] =>
+    publishes.flatMap((publish) => {
       const kind = recordPublish(village, publish)
-      if (kind !== 'ignored') changes.push({ kind, publish })
-    }
-    if (changes.length) onChange(changes)
-  }
+      return kind === 'ignored' ? [] : [{ kind, publish }]
+    })
 
   // One request at a time, so answers apply in order. Any failure ends in a full catch-up.
-  const enqueue = (fetchPublishes: () => Promise<Publish[]>) => {
+  const enqueue = (fetchChanges: () => Promise<Change[]>) => {
     queue = queue
       .then(async () => {
         if (stopped) return
         lastFetch = Date.now()
-        const publishes = await fetchPublishes()
-        if (!stopped) record(publishes)
+        const changes = await fetchChanges()
+        if (!stopped && changes.length) onChange(changes)
       })
       .catch(() => void setTimeout(catchUp, RETRY_MS))
   }
 
-  const catchUp = () => enqueue(() => fetchPublishesSince(session, village.project, village.since))
+  const catchUp = () =>
+    enqueue(async () => record(await fetchPublishesSince(session, village.project, village.since)))
 
   const resolvePending = () => {
-    const ids = [...pending]
+    const events = new Map(pending)
     pending.clear()
-    enqueue(() => fetchPublishesById(session, village.project, ids))
+    enqueue(async () => {
+      const publishes = await fetchPublishesById(session, village.project, [...events.keys()])
+      const moments = publishes.flatMap((publish) => [...events.get(publish.id)!].map((kind) => ({ kind, publish })))
+      return [...record(publishes), ...moments]
+    })
   }
 
-  const stopListening = listen(session, village.project, [CREATED, STATUS_CHANGED, DELETED], {
+  /** Ask about a version soon; `moment` is what to report about it besides the day's changes. */
+  const ask = (id: string, moment?: Change['kind']) => {
+    if (pending.size === 0) {
+      setTimeout(resolvePending, Math.max(BATCH_MS, lastFetch + COOLDOWN_MS - Date.now()))
+    }
+    const moments = pending.get(id) ?? new Set()
+    if (moment) moments.add(moment)
+    pending.set(id, moments)
+  }
+
+  const stopListening = listen(session, village.project, [CREATED, STATUS_CHANGED, DELETED, ACTIVITY], {
     onOpen: catchUp,
     onEvent: ({ topic, summary }) => {
-      if (topic === DELETED) {
+      if (topic === ACTIVITY) {
+        const version = commentedVersion(summary)
+        if (version) ask(version, 'commented')
+      } else if (!summary.entityId) {
+        return
+      } else if (topic === DELETED) {
         const removed = removePublish(village, summary.entityId)
         if (removed) onChange([{ kind: 'removed', publish: removed }])
-        return
+      } else {
+        ask(summary.entityId, topic === STATUS_CHANGED ? 'statusChanged' : undefined)
       }
-      if (pending.size === 0) {
-        setTimeout(resolvePending, Math.max(BATCH_MS, lastFetch + COOLDOWN_MS - Date.now()))
-      }
-      pending.add(summary.entityId)
     },
   })
 
@@ -77,4 +98,11 @@ export function followVillage(session: Session, village: Village, onChange: (cha
     stopped = true
     stopListening()
   }
+}
+
+/** The version a comment was written on, if the activity is a comment on a version. */
+function commentedVersion(summary: LiveEvent['summary']): string | undefined {
+  if (summary.activity_type !== 'comment') return undefined
+  const origin = summary.references?.find((reference) => reference.reference_type === 'origin')
+  return origin?.entity_type === 'version' ? origin.entity_id : undefined
 }

@@ -26,16 +26,27 @@ describe('layoutVillage', () => {
 
     expect(spots).toHaveLength(count)
     if (count > 1) expect(closest(spots)).toBeGreaterThanOrEqual(2.5)
+    // The fire, the tent and the field have their own ground, clear of every building.
+    expect(closest([...spots, layout.fire, layout.tent, layout.field])).toBeGreaterThanOrEqual(2.5)
     for (const spot of spots) {
       expect(villageGround(layout, spot)).toBe('grass')
       expect(distance(spot, { x: 0, y: 0 })).toBeGreaterThanOrEqual(4)
     }
   })
 
+  it('lays a pier into the river and a wheat field in the forest', () => {
+    const layout = layoutVillage(taskTypes(8))
+    expect(villageGround(layout, layout.dock)).toBe('dock')
+    expect(villageGround(layout, { x: layout.dock.x + 1, y: layout.dock.y })).toBe('water')
+    expect(villageGround(layout, layout.field)).toBe('field')
+    expect(villageGround(layout, layout.fire)).toBe('plaza')
+    expect(villageGround(layout, layout.tent)).toBe('grass')
+  })
+
   it('puts the river on the +x side and the plaza around the church', () => {
     const layout = layoutVillage(taskTypes(8))
-    expect(villageGround(layout, { x: layout.radius, y: 0 })).toBe('water')
-    expect(villageGround(layout, { x: layout.radius - 3, y: 0 })).toBe('bank')
+    expect(villageGround(layout, { x: layout.radius, y: 3 })).toBe('water')
+    expect(villageGround(layout, { x: layout.radius - 3, y: 3 })).toBe('bank')
     expect(villageGround(layout, { x: 1, y: 1 })).toBe('plaza')
     expect(villageGround(layout, { x: -layout.radius, y: 0 })).toBe('grass')
   })

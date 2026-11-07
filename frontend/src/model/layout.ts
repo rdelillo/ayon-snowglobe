@@ -7,7 +7,7 @@ export interface Spot {
   y: number
 }
 
-export type Ground = 'grass' | 'plaza' | 'bank' | 'water'
+export type Ground = 'grass' | 'plaza' | 'bank' | 'water' | 'field' | 'dock'
 
 // ---------------------------------------------------------------- village
 
@@ -15,6 +15,14 @@ export interface VillageLayout {
   /** The map is a square from -radius to +radius, with the church at (0, 0). */
   radius: number
   buildings: Map<string, Spot>
+  /** The campfire, on the plaza in front of the church. */
+  fire: Spot
+  /** The review tent, beside the church on the river side. */
+  tent: Spot
+  /** Where the boat moors: the end of the pier, on the river. */
+  dock: Spot
+  /** The middle of the wheat field, in the corner farthest from the river. */
+  field: Spot
 }
 
 /** Tiles between neighbouring buildings. */
@@ -36,11 +44,22 @@ export function layoutVillage(taskTypes: string[]): VillageLayout {
       y: Math.round(ring * Math.sin(angle)),
     })
   })
-  return { radius: ring + OUTSKIRTS, buildings }
+  const radius = ring + OUTSKIRTS
+  return {
+    radius,
+    buildings,
+    fire: { x: 1, y: 2 },
+    tent: { x: 4, y: 1 },
+    dock: { x: radius - 2, y: 0 },
+    field: { x: -ring - 2, y: ring + 2 },
+  }
 }
 
 /** The river fills the last three tiles of the +x edge, behind a one-tile sandy bank. */
 export function villageGround(layout: VillageLayout, { x, y }: Spot): Ground {
+  // The pier crosses the bank and reaches one tile into the river; the field is three tiles wide.
+  if (y === layout.dock.y && (x === layout.dock.x || x === layout.dock.x - 1)) return 'dock'
+  if (Math.max(Math.abs(x - layout.field.x), Math.abs(y - layout.field.y)) <= 1) return 'field'
   if (x >= layout.radius - 2) return 'water'
   if (x === layout.radius - 3) return 'bank'
   if (Math.hypot(x, y) <= PLAZA_RADIUS) return 'plaza'

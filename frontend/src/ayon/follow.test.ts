@@ -7,7 +7,7 @@ import { listen } from './live'
 vi.mock('./api')
 vi.mock('./live')
 
-const session = { accessToken: 'token' }
+const session = { accessToken: 'token', addonName: 'village', addonVersion: '1.0.0' }
 const anna: Publish = {
   id: 'v1',
   taskType: 'Animation',
@@ -17,6 +17,8 @@ const anna: Publish = {
   author: 'anna',
   status: 'Pending review',
   publishedAt: 10,
+  machine: null,
+  inReview: false,
 }
 
 /** Start following a village and hand back what a test needs to play AYON's part. */
@@ -28,7 +30,7 @@ function follow() {
   )
   const { onOpen, onEvent } = vi.mocked(listen).mock.calls[0][3]
   const emit = (topic: string, entityId: string) => onEvent({ topic, summary: { entityId } })
-  return { village, changes, onOpen, emit, stop }
+  return { village, changes, onOpen, onEvent, emit, stop }
 }
 
 beforeEach(() => {
@@ -73,6 +75,30 @@ it('resolves a burst of events with a single query', async () => {
 
   expect(fetchPublishesById).toHaveBeenCalledOnce()
   expect(fetchPublishesById).toHaveBeenCalledWith(session, 'demo', ['v1', 'v2'])
+})
+
+it('reports a change of status on a version, however old it is', async () => {
+  const lastWeek = { ...anna, publishedAt: -1 }
+  vi.mocked(fetchPublishesById).mockResolvedValue([lastWeek])
+  const { changes, emit } = follow()
+
+  emit('entity.version.status_changed', 'v1')
+  await vi.runAllTimersAsync()
+
+  expect(changes).toEqual(['statusChanged v1'])
+})
+
+it('reports a comment written on a version', async () => {
+  vi.mocked(fetchPublishesById).mockResolvedValue([anna])
+  const { changes, onEvent } = follow()
+
+  const reference = { entity_id: 'v1', entity_type: 'version', reference_type: 'origin' }
+  onEvent({ topic: 'activity.created', summary: { activity_type: 'comment', references: [reference] } })
+  onEvent({ topic: 'activity.created', summary: { activity_type: 'watch', references: [{ ...reference, entity_id: 'v2' }] } })
+  await vi.runAllTimersAsync()
+
+  expect(fetchPublishesById).toHaveBeenCalledWith(session, 'demo', ['v1'])
+  expect(changes).toEqual(['new v1', 'commented v1'])
 })
 
 it('removes a deleted version without asking the server', async () => {
