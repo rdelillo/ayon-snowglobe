@@ -1,34 +1,21 @@
-import type * as THREE from 'three'
-import { buildingFor, copyOf, SIXTH, toWorld } from '../art/kit'
-import { fetchDepartments, fetchRules, postComment, versionPage } from '../ayon/api'
+import * as THREE from 'three'
+import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
+import { fetchRules, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { offerFolders, showPlaque } from '../hud/hud'
 import { closeLedger, fillLedger, openLedger } from '../hud/ledger'
-import { layoutVillage } from '../model/layout'
+import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
-import {
-  activeFolders,
-  inFolder,
-  narrowTo,
-  publishCounts,
-  whereabouts,
-  type Department,
-  type Publish,
-  type Village,
-} from '../model/village'
-import { boundsOf, layLand } from './ground'
-import { Chimneys, flag, Harbour, lightFire, ReviewTent, showArrival, showFate, Villagers, type Setting } from './life'
-import { addSky } from './sky'
+import { activeFolders, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
+import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Villagers, type Setting } from './life'
+import { addLamps } from './sky'
+import type { Site } from './valley'
 import type { World } from './world'
 
-/** Share of the map's width in view when the village opens: the street, without the far ends of the forest. */
-const IN_VIEW = 0.75
-/** The village is first seen from this many times further, as the end of the dive from the valley. */
-const ARRIVAL = 2.5
 /** The day so far is replayed in this many milliseconds when entering a village. */
-const REPLAY_MS = 15_000
+const REPLAY_MS = 30_000
 /** An artist who has not published for this long has left the village. */
 const IDLE_AFTER_MS = 4 * 3_600_000
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
@@ -41,16 +28,20 @@ const REFRESH_MS = 60_000
 /** The folder choice lists folders down to this depth: /sequence/shot. */
 const FOLDER_DEPTH = 2
 
-/** One project: the church on its plaza, a building per department along the street, the river. */
-export class VillageView {
+/**
+ * The life of one village, while the player is in it: its crates, its smoke, its people.
+ * The village itself is part of the valley, and is already there.
+ */
+export class VillageLife {
   private readonly village: Village
+  private readonly setting: Setting
   private rules!: Rules
-  private setting!: Setting
-  /** The building of each department. */
-  private readonly buildings = new Map<string, THREE.Object3D>()
   private chimneys!: Chimneys
   private villagers!: Villagers
   private tent!: ReviewTent
+  private harbour!: Harbour
+  /** The top of each department's building, where its smoke rises from. */
+  private readonly roofs = new Map<string, THREE.Vector3>()
   /** The folder the view is narrowed to; empty for the whole project. */
   private folder = ''
   /** Crates of the day that are still waiting for their turn in the replay. */
@@ -65,22 +56,24 @@ export class VillageView {
   constructor(
     private readonly world: World,
     private readonly session: Session,
-    project: string,
+    private readonly project: Project,
+    land: Land,
+    site: Site,
     private readonly onLeave: () => void,
   ) {
-    this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
+    this.village = { project: project.name, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
+    this.setting = { world, land, site }
     this.updateHud()
     void this.open()
   }
 
-  /** Ask AYON what the village is made of, build it, then follow it live until the player leaves. */
+  /** Ask AYON how the project is set up, wake the village, then follow it live until the player leaves. */
   private async open() {
     const { session, village } = this
     try {
-      const [departments, rules] = await Promise.all([fetchDepartments(session, village.project), fetchRules(session, village.project)])
+      this.rules = await fetchRules(session, village.project)
       if (this.hasLeft) return
-      this.rules = rules
-      this.build(departments)
+      this.wake()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
       const refresh = setInterval(() => this.showLife(), REFRESH_MS)
       this.undo.push(() => clearInterval(refresh))
@@ -116,60 +109,44 @@ export class VillageView {
     }
   }
 
-  /** Clicking a building opens its ledger: the crates it sent today, latest first. */
-  private opensLedger(model: THREE.Object3D, building: string, holds: (publish: Publish) => boolean) {
+  /** Open the ledger of a building: the crates it sent today, latest first. */
+  private openLedger(building: string, holds: (publish: Publish) => boolean) {
     const { session, village } = this
-    this.world.onClick(model, () => {
-      this.ledger = { building, holds }
-      openLedger({
-        pageOf: (publish) => versionPage(village.project, publish.id),
-        comment: (publish, text) => postComment(session, village.project, publish.id, text),
-        onClose: () => (this.ledger = undefined),
-      })
-      this.updateHud()
+    this.ledger = { building, holds }
+    openLedger({
+      pageOf: (publish) => versionPage(village.project, publish.id),
+      comment: (publish, text) => postComment(session, village.project, publish.id, text),
+      onClose: () => (this.ledger = undefined),
     })
+    this.updateHud()
   }
 
-  private build(departments: Department[]) {
+  /** Name the buildings, let them be clicked, and bring in what moves. */
+  private wake() {
     const { world } = this
-    const layout = layoutVillage(departments.map((department) => department.taskType))
-    layLand(world, layout)
+    const { village: place, canoe } = this.setting.site
 
     // Every crate ends up in the church, whatever building it came from.
-    const church = world.add(copyOf('building_church_blue'))
-    church.position.copy(toWorld(layout.church))
-    this.opensLedger(church, 'Church', () => true)
-
-    departments.forEach(({ taskType, color }, index) => {
-      const { spot, gate } = layout.departments.get(taskType)!
-      const [at, towardsStreet] = [toWorld(spot), toWorld(gate).sub(toWorld(spot))]
-      // The building is the closest the pack has to the colour AYON gives the task type; the flag wears it exactly.
-      const building = world.add(copyOf(buildingFor(index, color)))
-      building.position.copy(at)
-      // Models face south: those south of the street turn round to face it.
-      building.rotation.y = towardsStreet.z < 0 ? 3 * SIXTH : 0
-      world.add(flag(color)).position.set(at.x + 0.75, 0, at.z + towardsStreet.z * 0.4)
-      world.label(taskType, toWorld(spot, 1.9))
-      this.opensLedger(building, taskType, (publish) => publish.taskType === taskType)
-      this.buildings.set(taskType, building)
+    const ledgers = new Map<string, () => void>([[keyOf(place.church), () => this.openLedger('Church', () => true)]])
+    this.project.departments.forEach(({ taskType, color }, nth) => {
+      const { spot } = place.departments.get(taskType)!
+      const roof = toWorld(spot, heightOf(buildingFor(nth, color)))
+      this.roofs.set(taskType, roof)
+      world.label(taskType, roof.clone().setY(roof.y + 0.4))
+      ledgers.set(keyOf(spot), () => this.openLedger(taskType, (publish) => publish.taskType === taskType))
     })
+    world.pick = (point) => ledgers.get(keyOf(toHex(point)))
 
-    const mill = world.add(copyOf('building_windmill_yellow'))
-    mill.position.copy(toWorld(layout.mill.spot))
-    const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
-    world.onFrame((_seconds, delta) => (fan.rotation.z += delta * 1.2))
+    // The campfire lights the plaza, and each department a lamp, at night.
+    world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
+    addLamps(world, [...place.departments.values()].map(({ spot }) => toWorld(spot, 0.6)))
 
-    lightFire(world, layout.fire)
-    this.setting = { world, layout, church, harbour: new Harbour(world, layout.dock.spot) }
-    this.tent = new ReviewTent(world, layout.tent)
+    this.harbour = new Harbour(world, canoe)
+    // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height.
+    this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
+    this.tent = new ReviewTent(world, place.tent)
     this.chimneys = new Chimneys(world)
-    this.villagers = new Villagers(world, (taskType) => layout.departments.get(taskType))
-    const lamps = [layout.church, ...[...layout.departments.values()].map((place) => place.spot)]
-    addSky(world, layout, lamps.map((hex) => toWorld(hex, 0.6)))
-
-    const { min, max } = boundsOf(layout)
-    world.frame(toWorld(layout.church), (max.x - min.x) * IN_VIEW)
-    world.arriveFrom(toWorld(layout.church), ARRIVAL)
+    this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType))
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -179,8 +156,8 @@ export class VillageView {
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
     this.tent.refresh()
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
-    for (const [taskType, building] of this.buildings) {
-      this.chimneys.set(building, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
+    for (const [taskType, roof] of this.roofs) {
+      this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
   }
 
@@ -193,7 +170,7 @@ export class VillageView {
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (!isMoment || document.hidden || !inFolder(publish, this.folder) || fresh.includes(publish)) continue
       if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
-      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType)
+      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour)
     }
     this.updateHud()
     this.showLife()

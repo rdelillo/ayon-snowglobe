@@ -1,9 +1,10 @@
 import { loadKit } from './art/kit'
 import { fetchActiveProjects } from './ayon/api'
 import { waitForSession } from './ayon/session'
+import { showPlaque } from './hud/hud'
 import { darkness } from './model/time'
-import { showValley } from './scene/valley'
-import { VillageView } from './scene/village'
+import { buildValley, siteAt, type Site } from './scene/valley'
+import { VillageLife } from './scene/village'
 import { World } from './scene/world'
 
 /** The village shows one day: start afresh at midnight. Tabs reload a few minutes apart. */
@@ -26,17 +27,27 @@ async function start() {
   const session = await waitForSession()
   const [projects] = await Promise.all([fetchActiveProjects(session), loadKit()])
   const world = new World(document.getElementById('game')!)
+  const valley = buildValley(world, projects)
 
-  // The two views of the game: each takes the place of the other.
-  const openValley = (cameFrom?: string) => {
-    world.clear()
-    showValley(world, projects, cameFrom, openVillage)
+  // The player is either over the valley, where a click on a village dives into it, or in a village.
+  const overValley = () => {
+    showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
+    world.pick = (point) => {
+      const site = siteAt(valley, point)
+      return site && (() => enter(site))
+    }
   }
-  const openVillage = (project: string) => {
-    world.clear()
-    new VillageView(world, session, project, () => openValley(project))
+  const enter = (site: Site) => {
+    world.pick = () => undefined
+    world.travelTo(site.centre, site.width)
+    new VillageLife(world, session, projects[valley.sites.indexOf(site)], valley.layout, site, () => {
+      world.clear()
+      world.travelTo(valley.centre, valley.width)
+      overValley()
+    })
   }
-  openValley()
+  world.frame(valley.centre, valley.width)
+  overValley()
   reloadTomorrow()
   followDaylight(world)
 }

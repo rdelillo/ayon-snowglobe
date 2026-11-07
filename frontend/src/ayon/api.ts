@@ -25,22 +25,27 @@ async function query<T>(session: Session, graphql: string, variables = {}): Prom
 
 export interface Project {
   name: string
+  departments: Department[]
 }
 
-/** Active projects only. 1000 is far above any studio's count; AYON's default page is 100. */
+/** The colour of a task type that was given none. */
+const NO_COLOR = '#8a8a8a'
+
+/**
+ * Active projects only, each with the task types it is set up with: the whole valley in one request,
+ * which reads no task. (Asking AYON for the task types in use would scan the tasks of every project.)
+ * 1000 is far above any studio's count; AYON's default page is 100.
+ */
 export async function fetchActiveProjects(session: Session): Promise<Project[]> {
-  const data = await query<{ projects: { edges: { node: Project }[] } }>(
+  type Node = { name: string; taskTypes: { name: string; color: string | null }[] }
+  const data = await query<{ projects: { edges: { node: Node }[] } }>(
     session,
-    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name } } } }',
+    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name taskTypes { name color } } } } }',
   )
-  return data.projects.edges.map((edge) => edge.node)
-}
-
-/** The task types in use in the project, from a single aggregate query. */
-export async function fetchDepartments(session: Session, project: string): Promise<Department[]> {
-  type Groups = { groups: { value: string; color: string }[] }
-  const { groups } = await request<Groups>(session, `/api/projects/${project}/grouping/task/taskType`)
-  return groups.map((group) => ({ taskType: group.value, color: group.color }))
+  return data.projects.edges.map(({ node }) => ({
+    name: node.name,
+    departments: node.taskTypes.map((taskType) => ({ taskType: taskType.name, color: taskType.color ?? NO_COLOR })),
+  }))
 }
 
 /** The addon's settings for the project. */

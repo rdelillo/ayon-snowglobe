@@ -24,8 +24,11 @@
 #hud {
   position: absolute;
   top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Centred, and as wide as its content, within the screen. */
+  left: 12px;
+  right: 12px;
+  width: fit-content;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -38,7 +41,6 @@
   user-select: none;
   /* On a narrow screen the plaque folds onto several lines instead of running off the sides. */
   box-sizing: border-box;
-  max-width: calc(100% - 24px);
   flex-wrap: wrap;
   justify-content: center;
 }

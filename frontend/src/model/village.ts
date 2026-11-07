@@ -6,7 +6,7 @@ export interface Village {
   publishes: Publish[]
 }
 
-/** A task type with at least one task in the project: it gets a building in the village. */
+/** A task type the project is set up with: it gets a building in the village. */
 export interface Department {
   taskType: string
   color: string

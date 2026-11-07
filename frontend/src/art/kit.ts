@@ -44,6 +44,23 @@ export function toWorld({ q, r }: Hex, height = 0): THREE.Vector3 {
   return new THREE.Vector3(2 * (q + r / 2), height, Math.sqrt(3) * r)
 }
 
+/** The hexagon a point of the ground is in. */
+export function toHex({ x, z }: THREE.Vector3): Hex {
+  const r = z / Math.sqrt(3)
+  const q = x / 2 - r / 2
+  // Round to the nearest hexagon: the coordinate rounded the furthest is recomputed from the other two.
+  const [roundQ, roundR, roundS] = [Math.round(q), Math.round(r), Math.round(-q - r)]
+  const [offQ, offR, offS] = [Math.abs(roundQ - q), Math.abs(roundR - r), Math.abs(roundS + q + r)]
+  if (offQ > offR && offQ > offS) return { q: -roundR - roundS, r: roundR }
+  if (offR > offS) return { q: roundQ, r: -roundQ - roundS }
+  return { q: roundQ, r: roundR }
+}
+
+/** How tall a model stands. */
+export function heightOf(name: string): number {
+  return new THREE.Box3().setFromObject(models.get(name)!).max.y
+}
+
 /**
  * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.
  * `add` them all, then `build` once.
@@ -88,20 +105,27 @@ export function kitMaterial(): THREE.MeshStandardMaterial {
 
 // ------------------------------------------------------------ which model
 
-/** The road hexagons the pack offers, by the neighbours they lead to when not turned: see `DIRECTIONS`. */
-const ROADS = { hex_road_A: [0, 3], hex_road_M: [3], hex_road_F: [0, 3, 4] }
+/**
+ * The road and river hexagons the pack offers, by the neighbours they lead to when not turned
+ * (see `DIRECTIONS`): straight, a wide bend, a dead end, a fork.
+ */
+const ROADS = { hex_road_A: [0, 3], hex_road_B: [1, 3], hex_road_M: [3], hex_road_F: [0, 3, 4] }
+const RIVERS = { hex_river_A: [0, 3], hex_river_B: [1, 3] }
 
-/** The road hexagon that leads to the given neighbours, and how many sixths to turn it. */
-export function roadFor(exits: number[]): { name: string; turn: number } {
-  for (const [name, leads] of Object.entries(ROADS)) {
+/** The hexagon among `shapes` that leads to the given neighbours, and how many sixths to turn it. */
+function shapeFor(shapes: Record<string, number[]>, exits: number[], otherwise: string): { name: string; turn: number } {
+  const wanted = [...exits].sort().join()
+  for (const [name, leads] of Object.entries(shapes)) {
     for (let turn = 0; turn < 6; turn++) {
-      const turned = leads.map((lead) => (lead + turn) % 6).sort()
-      if (turned.join() === exits.join()) return { name, turn }
+      if (leads.map((lead) => (lead + turn) % 6).sort().join() === wanted) return { name, turn }
     }
   }
-  // A shape the pack lacks, or that the layouts never make: a hub open on all sides.
-  return { name: 'hex_road_L', turn: 0 }
+  return { name: otherwise, turn: 0 }
 }
+
+/** A road hexagon; a shape the pack lacks becomes a hub open on all sides. */
+export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, 'hex_road_L')
+export const riverFor = (exits: number[]) => shapeFor(RIVERS, exits, 'hex_river_A')
 
 /** The buildings a department can get, one after the other. */
 const BUILDINGS = ['blacksmith', 'lumbermill', 'tavern', 'market', 'home_A', 'home_B', 'barracks', 'archeryrange']

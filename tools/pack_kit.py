@@ -21,13 +21,13 @@ DEPARTMENTS = ["blacksmith", "lumbermill", "tavern", "market", "home_A", "home_B
 
 MODELS = [
     "tiles/base/hex_grass",
-    *[f"tiles/roads/hex_road_{letter}" for letter in "AFLM"],
-    *[f"tiles/rivers/{name}" for name in ["hex_river_A", "hex_river_crossing_B"]],
+    *[f"tiles/roads/hex_road_{letter}" for letter in "ABFLM"],
+    *[f"tiles/rivers/{name}" for name in ["hex_river_A", "hex_river_B", "hex_river_crossing_B"]],
     *[f"buildings/{color}/building_{kind}_{color}" for kind in DEPARTMENTS for color in COLORS],
     "buildings/blue/building_church_blue",
     "buildings/yellow/building_windmill_yellow",
     *[f"buildings/neutral/building_{name}" for name in ["bridge_A", "grain", "stage_A", "dirt"]],
-    *[f"decoration/nature/trees_{kind}_{size}" for kind in "AB" for size in ["large", "medium"]],
+    *[f"decoration/nature/tree_single_{letter}" for letter in "AB"],
     *[f"decoration/nature/hills_{letter}_trees" for letter in "ABC"],
     *[f"decoration/nature/mountain_{letter}_grass_trees" for letter in "ABC"],
     *[f"decoration/nature/rock_single_{letter}" for letter in "ABCDE"],

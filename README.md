@@ -2,10 +2,12 @@
 
 An AYON addon that adds a **Village** tab to the dashboard.
 
-The studio is a valley, in 3D. Each project is a trappers' village by a river. Its church stands
-in the middle of a small plaza, and each department (task type) has a building along the main
-street, flying a flag of its AYON colour. Every published version is a crate: you watch it leave
-its building and travel the road to the church, live.
+The studio is a valley, in 3D: one map of forest where each project is a trappers' village by
+a winding river. Its church stands in the middle of a small plaza, and each department (a task
+type the project is set up with) has a building along the main street, flying a flag of its
+AYON colour. Every published version is a crate: you watch it leave its building and travel
+the road to the church, live. Click a village to dive into it: it is the same from afar as
+from close.
 
 | In AYON | In the village |
 | --- | --- |
@@ -18,7 +20,7 @@ its building and travel the road to the church, live.
 | An artist published in the last four hours | Their trapper stands in front of that department |
 | A department published in the last hour | Its chimney smokes |
 
-Entering a village replays the day so far in fifteen seconds, then goes live. Night falls with
+Entering a village replays the day so far in thirty seconds, then goes live. Night falls with
 the real time of day, lamps light up, and the wind blows through the trees and turns the mill.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on.
 
@@ -31,10 +33,11 @@ you may not do.
 Nothing runs on the server: no service, no background task, no database. The page reads AYON
 with the connected user's own session, so everyone sees only the projects they may access.
 
-- Opening the page: 1 request for the projects, and the 3D models in one file of 5 MB.
+- Opening the page: 1 request for all the projects and their task types, and the 3D models
+  in one file of 5 MB.
   Over HTTPS (or on localhost) the page keeps that file in the browser and asks for it again
   only when the addon is updated; over plain HTTP the browser fetches it again on most visits.
-- Entering a village: 3 requests.
+- Entering a village: 2 requests.
 - Live: one small request per batch of publishes, at most every two seconds per open tab.
 - When AYON does not answer: one request every five seconds per open tab, until it does.
 - Reading a ledger: nothing. Sending a comment: 1 request.

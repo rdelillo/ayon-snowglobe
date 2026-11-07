@@ -1,44 +1,94 @@
-import { copyOf, toWorld } from '../art/kit'
+import * as THREE from 'three'
+import { buildingFor, copyOf, Crowd, SIXTH, toWorld } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { showPlaque } from '../hud/hud'
-import { HAMLET, layoutValley, type Hex } from '../model/layout'
+import { hexOf, layoutValley, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
-import { addSky } from './sky'
+import { canoe, flame, flags, WATER_LEVEL } from './life'
+import { addLamps, addSky } from './sky'
 import type { World } from './world'
 
-/** The width of map in view when the valley opens: all of it, or this much of a small one. */
+/** How much forest is in view on each side of a village: three hexagons. */
+const AROUND = 6
+/** The valley is never seen from closer than this, however few its villages. */
 const SMALLEST_VIEW = 44
-/** The width of map in view at the end of the dive into a village: its church and houses. */
-const CLOSE_UP = 9
-/** The houses of every village seen from afar, in the order of `HAMLET`. */
-const HOUSES = ['building_home_A_red', 'building_home_B_yellow']
+
+/** What the life of a village plays with: built once with the valley, and always there. */
+export interface Site {
+  village: VillagePlan
+  /** Where to look to see the whole village, and how much of the map that takes. */
+  centre: THREE.Vector3
+  width: number
+  church: THREE.Object3D
+  canoe: THREE.Object3D
+}
+
+export interface Valley {
+  layout: ValleyLayout
+  sites: Site[]
+  centre: THREE.Vector3
+  width: number
+}
 
 /**
- * The studio: a valley where every project is a village by a river.
- * `cameFrom` is the village the player comes back from, if any: the view pulls away from it.
- * `onEnter` takes the player into a village.
+ * Build the studio once and for all: one map where every project is a whole village,
+ * the same from afar as from close.
  */
-export function showValley(world: World, projects: Project[], cameFrom: string | undefined, onEnter: (project: string) => void) {
-  const layout = layoutValley(projects.length)
-  layLand(world, layout)
-  addSky(world, layout, layout.villages.map((church) => toWorld(church, 0.6)))
+export function buildValley(world: World, projects: Project[]): Valley {
+  const layout = layoutValley(projects.map((project) => project.departments.map((department) => department.taskType)))
+  const all = boundsOf([...layout.tiles.keys()].map(hexOf))
+  const valley: Valley = { layout, sites: [], centre: all.getCenter(new THREE.Vector3()).setY(0), width: Math.max(SMALLEST_VIEW, all.max.x - all.min.x) }
 
-  projects.forEach((project, index) => {
-    const church = layout.villages[index]
-    // A village seen from afar: its church and two houses. Click any of them to dive into it.
-    const spots: [string, Hex][] = [['building_church_blue', church], ...HAMLET.map((house, nth): [string, Hex] => [HOUSES[nth], { q: church.q + house.q, r: church.r + house.r }])]
-    for (const [name, spot] of spots) {
-      const building = world.add(copyOf(name))
-      building.position.copy(toWorld(spot))
-      world.onClick(building, () => world.travelTo(toWorld(church), CLOSE_UP, () => onEnter(project.name)))
-    }
-    world.label(project.name, toWorld(church, 2))
+  world.keep(() => {
+    layLand(world, layout)
+    addSky(world, all)
+
+    const buildings = new Crowd(true)
+    const colours: { at: THREE.Vector3; color: string }[] = []
+    const flames: THREE.Object3D[] = []
+    layout.villages.forEach((village, index) => {
+      const { name, departments } = projects[index]
+      departments.forEach(({ taskType, color }, nth) => {
+        const { spot, gate } = village.departments.get(taskType)!
+        const [at, door] = [toWorld(spot), toWorld(gate)]
+        // The building is the closest the pack has to the colour AYON gives the task type; its flag wears it exactly.
+        // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
+        const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
+        buildings.add(buildingFor(nth, color), at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
+        colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
+      })
+
+      const church = world.add(copyOf('building_church_blue'))
+      church.position.copy(toWorld(village.church))
+      const mill = world.add(copyOf('building_windmill_yellow'))
+      mill.position.copy(toWorld(village.mill.spot))
+      const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
+      world.onFrame((_seconds, delta) => (fan.rotation.z += delta * 0.6))
+
+      // The review tent with its stage, the campfire and the canoe: asleep until the village comes to life.
+      const tent = toWorld(village.tent)
+      buildings.add('tent', tent.clone().add(new THREE.Vector3(-0.15, 0, -0.1)), 0, 1.7)
+      buildings.add('building_stage_A', tent.clone().add(new THREE.Vector3(0.5, 0, 0.4)))
+      flames.push(world.add(flame(toWorld(village.fire))))
+      const boat = world.add(canoe())
+      boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
+
+      const places = boundsOf([village.church, village.mill.spot, village.bridge, ...[...village.departments.values()].map((place) => place.spot)])
+      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, church, canoe: boat }
+      valley.sites.push(site)
+      world.label(name, toWorld(village.church, 3))
+    })
+    world.add(buildings.build())
+    world.add(flags(colours))
+    addLamps(world, layout.villages.map((village) => toWorld(village.church, 0.6)))
+    world.onFrame((seconds) => {
+      for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
+    })
   })
+  return valley
+}
 
-  const { min, max } = boundsOf(layout)
-  const width = Math.max(SMALLEST_VIEW, max.x - min.x)
-  world.frame(min.clone().lerp(max, 0.5).setY(0), width)
-  const left = layout.villages[projects.findIndex((project) => project.name === cameFrom)]
-  if (left) world.arriveFrom(toWorld(left), CLOSE_UP / width)
-  showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
+/** The village whose ground a point of the valley is on, if any: the nearest of those it could be. */
+export function siteAt(valley: Valley, point: THREE.Vector3): Site | undefined {
+  const around = valley.sites.filter(({ centre, width }) => Math.abs(point.x - centre.x) < width / 2 && Math.abs(point.z - centre.z) < width / 3)
+  return around.sort((a, b) => a.centre.distanceTo(point) - b.centre.distanceTo(point))[0]
 }

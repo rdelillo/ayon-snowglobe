@@ -4,21 +4,27 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
 /** A journey of the camera takes this long. */
-const JOURNEY_MS = 700
+const JOURNEY_MS = 1800
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0x9fd8ea), new THREE.Color(0x101d3a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4ff)]
+/** Clicks are read half-way up the buildings rather than on the ground: a click on a roof must not land on the hexagon behind. */
+const CLICK_HEIGHT = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.6)
 
 type OnFrame = (seconds: number, delta: number) => void
+/** What a click on a point of the map does, if anything. */
+type Pick = (point: THREE.Vector3) => (() => void) | undefined
 
 /**
- * The 3D world: light, camera, and the view currently shown (the valley or a village).
- * A view adds its things with `add`, `onFrame`, `after`, `onClick` and `label`;
- * `clear` takes them all away before the next view.
+ * The 3D world: light, camera, and what is shown.
+ * The valley is added once and `keep`s; the life of the village the player is in
+ * is added with `add`, `onFrame`, `after` and `label`, and taken away by `clear`.
  */
 export class World {
-  readonly camera = new THREE.PerspectiveCamera(28, 1, 1, 2000)
+  readonly camera = new THREE.PerspectiveCamera(28, 1, 1, 4000)
   /** 0 by day, 1 in the middle of the night. */
   darkness = 0
+  /** What a click on a point of the map does: set by whoever is in charge of the map at the moment. */
+  pick: Pick = () => undefined
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true })
   private readonly scene = new THREE.Scene()
   private readonly controls: MapControls
@@ -26,11 +32,11 @@ export class World {
   private readonly sun = new THREE.DirectionalLight()
   private readonly labels = document.createElement('div')
 
-  private view = new THREE.Group()
-  private frames = new Set<OnFrame>()
-  private timers = new Set<number>()
-  private clickables = new Map<THREE.Object3D, () => void>()
-  private tags: { element: HTMLElement; position: THREE.Vector3 }[] = []
+  /** Whether what is being added stays for good. */
+  private isKeeping = false
+  private readonly kept = { group: new THREE.Group(), frames: new Set<OnFrame>() }
+  private view = { group: new THREE.Group(), frames: new Set<OnFrame>(), timers: new Set<number>() }
+  private tags: { element: HTMLElement; position: THREE.Vector3; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
 
@@ -44,7 +50,7 @@ export class World {
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0005
-    scene.add(this.sky, this.sun, this.sun.target, this.view)
+    scene.add(this.sky, this.sun, this.sun.target, this.kept.group, this.view.group)
 
     this.controls = new MapControls(camera, renderer.domElement)
     this.controls.enableDamping = true
@@ -64,7 +70,7 @@ export class World {
     renderer.setAnimationLoop((time) => {
       const [seconds, delta] = [time / 1000, Math.min(0.1, (time - last) / 1000)]
       last = time
-      for (const onFrame of [...this.frames]) onFrame(seconds, delta)
+      for (const onFrame of [...this.kept.frames, ...this.view.frames]) onFrame(seconds, delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
       if (this.controls.enabled) this.controls.update()
       this.light()
@@ -73,36 +79,39 @@ export class World {
     })
   }
 
-  // ------------------------------------------------------------ the view
+  // ------------------------------------------------------- what is shown
+
+  /** Everything added while `build` runs stays for good: `clear` leaves it alone. */
+  keep(build: () => void) {
+    this.isKeeping = true
+    build()
+    this.isKeeping = false
+  }
 
   add<T extends THREE.Object3D>(object: T): T {
-    this.view.add(object)
+    ;(this.isKeeping ? this.kept : this.view).group.add(object)
     return object
   }
 
   remove(object: THREE.Object3D) {
-    this.view.remove(object)
-    this.clickables.delete(object)
+    object.removeFromParent()
   }
 
   /** Call `onFrame` before every picture, until the returned function is called or the view is cleared. */
   onFrame(onFrame: OnFrame): () => void {
-    this.frames.add(onFrame)
-    return () => this.frames.delete(onFrame)
+    const frames = (this.isKeeping ? this.kept : this.view).frames
+    frames.add(onFrame)
+    return () => frames.delete(onFrame)
   }
 
   /** Call `action` once, later, unless the view is cleared before. */
   after(ms: number, action: () => void) {
+    const { timers } = this.view
     const timer = window.setTimeout(() => {
-      this.timers.delete(timer)
+      timers.delete(timer)
       action()
     }, ms)
-    this.timers.add(timer)
-  }
-
-  /** Make an object answer a click or a tap, as opposed to the end of a drag. */
-  onClick(object: THREE.Object3D, action: () => void) {
-    this.clickables.set(object, action)
+    timers.add(timer)
   }
 
   /** A name floating over a point of the map. */
@@ -111,26 +120,18 @@ export class World {
     element.className = `label ${kind}`
     element.textContent = text
     this.labels.append(element)
-    this.tags.push({ element, position })
+    this.tags.push({ element, position, isKept: this.isKeeping })
     return element
   }
 
-  /** Take away everything the current view added. */
+  /** Take away everything that was added without being kept. */
   clear() {
-    // What a view makes for itself is freed with it; the models and the shapes shared between views stay.
-    this.view.traverse((object) => {
-      if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose()
-      if ((object as THREE.Points).isPoints) (object as THREE.Points).geometry.dispose()
-    })
-    this.scene.remove(this.view)
-    this.view = new THREE.Group()
-    this.scene.add(this.view)
-    for (const timer of this.timers) clearTimeout(timer)
-    this.frames = new Set()
-    this.timers = new Set()
-    this.clickables = new Map()
-    this.tags = []
-    this.labels.replaceChildren()
+    this.scene.remove(this.view.group)
+    for (const timer of this.view.timers) clearTimeout(timer)
+    this.view = { group: new THREE.Group(), frames: new Set(), timers: new Set() }
+    this.scene.add(this.view.group)
+    for (const tag of this.tags) if (!tag.isKept) tag.element.remove()
+    // A journey cut short by leaving must not leave the camera locked.
     this.controls.enabled = true
   }
 
@@ -143,40 +144,31 @@ export class World {
     this.lookAt(centre, this.distanceFor(width))
   }
 
-  /** The player can come close, and step back a little further than the framed view: also after a resize. */
-  private limitZoom() {
-    const distance = this.distanceFor(this.framedWidth)
-    this.controls.minDistance = Math.min(12, distance)
-    this.controls.maxDistance = distance * 1.6
-  }
-
-  /**
-   * Travel from the current view to `centre`, seen from `width` away, then call `onArrival`.
-   * The player waits until arrival.
-   */
-  travelTo(centre: THREE.Vector3, width: number, onArrival?: () => void) {
+  /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
+  travelTo(centre: THREE.Vector3, width: number) {
     const from = { centre: this.controls.target.clone(), distance: this.camera.position.distanceTo(this.controls.target) }
     const to = { centre, distance: this.distanceFor(width) }
-    let progress = 0
+    let start: number | undefined
     this.controls.enabled = false
-    const stop = this.onFrame((_seconds, delta) => {
-      progress = Math.min(1, progress + (delta * 1000) / JOURNEY_MS)
+    const stop = this.onFrame((seconds) => {
+      // By the clock, not by the pictures drawn: a slow screen shortens no journey and lengthens none.
+      start ??= seconds
+      const progress = Math.min(1, ((seconds - start) * 1000) / JOURNEY_MS)
       const eased = progress * progress * (3 - 2 * progress)
       // Distances are followed in proportion: a zoom feels even when each step multiplies the distance.
       this.lookAt(from.centre.clone().lerp(to.centre, eased), from.distance * (to.distance / from.distance) ** eased)
       if (progress < 1) return
       stop()
+      this.frame(centre, width)
       this.controls.enabled = true
-      onArrival?.()
     })
   }
 
-  /** Arrive: start `times` further than (or closer to, below 1) the framed view, over `from`, and settle. */
-  arriveFrom(from: THREE.Vector3, times: number) {
-    const framed = { centre: this.controls.target.clone(), distance: this.camera.position.distanceTo(this.controls.target) }
-    this.lookAt(from, framed.distance * times)
-    // The same width as before, seen from the framed distance.
-    this.travelTo(framed.centre, 2 * framed.distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect)
+  /** The player can come close, and step back a little further than the framed view: also after a resize. */
+  private limitZoom() {
+    const distance = this.distanceFor(this.framedWidth)
+    this.controls.minDistance = Math.min(12, distance)
+    this.controls.maxDistance = distance * 1.6
   }
 
   private distanceFor(width: number): number {
@@ -212,16 +204,13 @@ export class World {
     const ray = new THREE.Raycaster()
     let pressedAt = { x: 0, y: 0 }
 
-    /** The action of the clickable object under the pointer, if any. */
+    /** What a click would do where the pointer is: nothing during a journey, or off the ground. */
     const actionAt = (event: PointerEvent) => {
       if (!this.controls.enabled) return undefined
       const { left, top, width, height } = canvas.getBoundingClientRect()
       ray.setFromCamera(new THREE.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), this.camera)
-      const [hit] = ray.intersectObjects([...this.clickables.keys()])
-      for (let object: THREE.Object3D | null = hit?.object ?? null; object; object = object.parent) {
-        if (this.clickables.has(object)) return this.clickables.get(object)
-      }
-      return undefined
+      const point = ray.ray.intersectPlane(CLICK_HEIGHT, new THREE.Vector3())
+      return point ? this.pick(point) : undefined
     }
     canvas.addEventListener('pointerdown', (event) => (pressedAt = { x: event.clientX, y: event.clientY }))
     canvas.addEventListener('pointerup', (event) => {
@@ -236,7 +225,7 @@ export class World {
 
   private placeLabels() {
     const { clientWidth, clientHeight } = this.renderer.domElement
-    // A label taken off the page by its owner is forgotten.
+    // A label taken off the page is forgotten.
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
     for (const { element, position } of this.tags) {
       const point = position.clone().project(this.camera)
