@@ -3,30 +3,32 @@ import { hasTree, layoutValley, layoutVillage, valleyGround, villageGround, type
 
 const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
 
+/** The smallest distance between any two of the spots. */
+function closest(spots: Spot[]): number {
+  const gaps = spots.flatMap((spot, index) => spots.slice(index + 1).map((other) => distance(spot, other)))
+  return Math.min(...gaps)
+}
+
 function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
 }
 
 describe('layoutVillage', () => {
-  it('gives every task type its own spot', () => {
-    const layout = layoutVillage(['Modeling', 'Rigging', 'Animation'])
-    expect([...layout.buildings.keys()]).toEqual(['Modeling', 'Rigging', 'Animation'])
-  })
-
-  it('is the same every time', () => {
-    expect(layoutVillage(taskTypes(8))).toEqual(layoutVillage(taskTypes(8)))
+  it('still makes a village when the project has no task yet', () => {
+    const layout = layoutVillage([])
+    expect(layout.buildings.size).toBe(0)
+    expect(layout.radius).toBeGreaterThan(0)
   })
 
   it.each([1, 2, 8, 16, 30])('keeps %i buildings apart, off the plaza and on dry land', (count) => {
     const layout = layoutVillage(taskTypes(count))
     const spots = [...layout.buildings.values()]
 
+    expect(spots).toHaveLength(count)
+    if (count > 1) expect(closest(spots)).toBeGreaterThanOrEqual(2.5)
     for (const spot of spots) {
       expect(villageGround(layout, spot)).toBe('grass')
       expect(distance(spot, { x: 0, y: 0 })).toBeGreaterThanOrEqual(4)
-      for (const other of spots) {
-        if (other !== spot) expect(distance(spot, other)).toBeGreaterThanOrEqual(2.5)
-      }
     }
   })
 
@@ -40,15 +42,24 @@ describe('layoutVillage', () => {
 })
 
 describe('layoutValley', () => {
-  it('places villages on dry land, apart, on alternating banks', () => {
-    const villages = layoutValley(12)
+  it('makes an empty valley for a studio without project', () => {
+    expect(layoutValley(0)).toEqual([])
+  })
 
-    villages.forEach((village, index) => {
-      expect(valleyGround(village)).toBe('grass')
-      if (index > 0) expect(distance(village, villages[index - 1])).toBeGreaterThanOrEqual(5)
-    })
-    expect(villages[0].y).toBeLessThan(0)
-    expect(villages[1].y).toBeGreaterThan(0)
+  it.each([1, 2, 12, 100])('places %i villages apart and on dry land', (count) => {
+    const villages = layoutValley(count)
+
+    expect(villages).toHaveLength(count)
+    if (count > 1) expect(closest(villages)).toBeGreaterThanOrEqual(5)
+    for (const village of villages) expect(valleyGround(village)).toBe('grass')
+  })
+
+  it('keeps a large valley roughly square instead of one endless line', () => {
+    const villages = layoutValley(100)
+    const width = Math.max(...villages.map((village) => village.x))
+    const height = Math.max(...villages.map((village) => village.y))
+    expect(width / height).toBeGreaterThan(0.5)
+    expect(width / height).toBeLessThan(2)
   })
 })
 

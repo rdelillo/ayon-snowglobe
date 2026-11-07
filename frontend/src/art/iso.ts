@@ -1,9 +1,9 @@
 import type Phaser from 'phaser'
 import type { Ground, Spot } from '../model/layout'
 
-/** A tile is a diamond, twice as wide as it is tall. */
-const HALF_W = 32
-const HALF_H = 16
+/** A tile is a diamond, 64 pixels wide and 32 tall. */
+export const HALF_W = 32
+export const HALF_H = 16
 
 const GROUND_COLORS: Record<Ground, number[]> = {
   grass: [0x6fae5a, 0x69a655],
@@ -23,14 +23,13 @@ export function fillPolygon(graphics: Phaser.GameObjects.Graphics, color: number
   graphics.closePath().fillPath()
 }
 
-/** Paint every tile of a rectangular map, under everything else; two shades per ground make a soft checker. */
-export function drawGround(
+/** Paint every tile of a rectangular map; two shades per ground make a soft checker. */
+export function paintGround(
   graphics: Phaser.GameObjects.Graphics,
   from: Spot,
   to: Spot,
   groundAt: (spot: Spot) => Ground,
 ) {
-  graphics.setDepth(Number.MIN_SAFE_INTEGER)
   for (let x = from.x; x <= to.x; x++) {
     for (let y = from.y; y <= to.y; y++) {
       const { x: left, y: top } = toScreen({ x, y })

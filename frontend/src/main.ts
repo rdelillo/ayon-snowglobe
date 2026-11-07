@@ -18,6 +18,7 @@ async function start() {
     parent: 'game',
     transparent: true,
     scale: { mode: Phaser.Scale.RESIZE },
+    input: { activePointers: 2 }, // two fingers, for pinching
     scene: [ValleyScene, VillageScene],
   })
   game.registry.set('session', session)

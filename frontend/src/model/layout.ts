@@ -21,10 +21,13 @@ export interface VillageLayout {
 const SPACING = 3.5
 /** Buildings ring the church, except on the river side (+x). */
 const ARC = 1.5 * Math.PI
+const SMALLEST_RING = 5
+/** Tiles of forest between the ring of buildings and the edge of the map. */
+const OUTSKIRTS = 5
 const PLAZA_RADIUS = 2.5
 
 export function layoutVillage(taskTypes: string[]): VillageLayout {
-  const ring = Math.max(5, Math.ceil((taskTypes.length * SPACING) / ARC))
+  const ring = Math.max(SMALLEST_RING, Math.ceil((taskTypes.length * SPACING) / ARC))
   const buildings = new Map<string, Spot>()
   taskTypes.forEach((taskType, index) => {
     const angle = Math.PI / 4 + (ARC * (index + 0.5)) / taskTypes.length
@@ -33,10 +36,10 @@ export function layoutVillage(taskTypes: string[]): VillageLayout {
       y: Math.round(ring * Math.sin(angle)),
     })
   })
-  return { radius: ring + 5, buildings }
+  return { radius: ring + OUTSKIRTS, buildings }
 }
 
-/** The river runs along the +x edge of the village, behind a sandy bank. */
+/** The river fills the last three tiles of the +x edge, behind a one-tile sandy bank. */
 export function villageGround(layout: VillageLayout, { x, y }: Spot): Ground {
   if (x >= layout.radius - 2) return 'water'
   if (x === layout.radius - 3) return 'bank'
@@ -46,25 +49,36 @@ export function villageGround(layout: VillageLayout, { x, y }: Spot): Ground {
 
 // ----------------------------------------------------------------- valley
 
+/** Tiles between two villages along a river. */
 const VILLAGE_GAP = 6
+/** Tiles from a village to the middle of its river. */
 const RIVER_DISTANCE = 5
+/** Tiles between two rivers. */
+const RIVER_GAP = 16
 
-/** The river meanders along the x axis; this is its centre line. */
-function riverAt(x: number): number {
+/** Each river meanders around its own line; this is how far it strays at `x`. */
+function meander(x: number): number {
   return Math.round(2 * Math.sin(x / 4))
 }
 
-/** Villages line the river, alternating between its two banks. */
+/**
+ * Villages line parallel rivers, alternating between the two banks.
+ * The number of villages per river keeps the valley roughly square.
+ */
 export function layoutValley(villageCount: number): Spot[] {
+  const perRiver = Math.max(1, Math.ceil(Math.sqrt((villageCount * RIVER_GAP) / VILLAGE_GAP)))
   return Array.from({ length: villageCount }, (_, index) => {
-    const x = index * VILLAGE_GAP
-    const side = index % 2 === 0 ? -1 : 1
-    return { x, y: riverAt(x) + side * RIVER_DISTANCE }
+    const column = index % perRiver
+    const river = Math.floor(index / perRiver)
+    const side = column % 2 === 0 ? -1 : 1
+    const x = column * VILLAGE_GAP
+    return { x, y: river * RIVER_GAP + meander(x) + side * RIVER_DISTANCE }
   })
 }
 
 export function valleyGround({ x, y }: Spot): Ground {
-  const distance = Math.abs(y - riverAt(x))
+  const river = Math.round(y / RIVER_GAP)
+  const distance = Math.abs(y - river * RIVER_GAP - meander(x))
   if (distance <= 1) return 'water'
   if (distance === 2) return 'bank'
   return 'grass'

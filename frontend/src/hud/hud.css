@@ -1,14 +1,3 @@
-html,
-body,
-#game {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: #2c5234;
-  color: #f4e9c8;
-  font-family: Georgia, 'Times New Roman', serif;
-}
-
 /* A wooden plaque hanging at the top of the screen. */
 #hud {
   position: absolute;

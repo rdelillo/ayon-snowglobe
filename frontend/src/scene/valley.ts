@@ -1,37 +1,39 @@
 import Phaser from 'phaser'
-import { drawGround, toScreen } from '../art/iso'
+import { toScreen } from '../art/iso'
 import { createTextures } from '../art/textures'
 import type { Project } from '../ayon/api'
 import { showPlaque } from '../hud/hud'
 import { layoutValley, valleyGround, type Spot } from '../model/layout'
-import { enablePanZoom, frame, isClick } from './camera'
-import { addLabel, place, plantForest } from './scenery'
+import { enablePanZoom, isClick } from './camera'
+import { addLabel, layGround, place, plantForest } from './scenery'
 
-/** Tiles of forest around the villages. */
-const MARGIN = 9
+/** Tiles of forest around the outermost villages. */
+const MARGIN = 12
 const VILLAGE_ROOF = 0xb5533c
 
-/** The studio: a valley where every project is a village by the river. */
+/** The studio: a valley where every project is a village by a river. */
 export class ValleyScene extends Phaser.Scene {
   constructor() {
     super('valley')
   }
 
   create() {
-    if (!this.textures.exists('cabin')) createTextures(this)
+    createTextures(this)
     const projects: Project[] = this.registry.get('projects')
     const villages = layoutValley(projects.length)
-    const [first, last] = [villages[0] ?? { x: 0, y: 0 }, villages.at(-1) ?? { x: 0, y: 0 }]
 
-    const from = { x: first.x - MARGIN, y: -MARGIN - 5 }
-    const to = { x: last.x + MARGIN, y: MARGIN + 5 }
-    drawGround(this.add.graphics(), from, to, valleyGround)
-    plantForest(this, from, to, (spot) => valleyGround(spot) === 'grass', villages)
+    // The map is the rectangle around all villages, or around the origin in an empty valley.
+    const [xs, ys] = [villages.map((spot) => spot.x), villages.map((spot) => spot.y)]
+    const from = { x: Math.min(0, ...xs) - MARGIN, y: Math.min(0, ...ys) - MARGIN }
+    const to = { x: Math.max(0, ...xs) + MARGIN, y: Math.max(0, ...ys) + MARGIN }
+
+    layGround(this, from, to, valleyGround)
+    plantForest(this, from, to, valleyGround, villages)
     projects.forEach((project, index) => this.addVillage(project, villages[index]))
 
-    enablePanZoom(this)
-    const [left, right] = [toScreen(first), toScreen(last)]
-    frame(this, { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 }, right.x - left.x + 600)
+    const centre = toScreen({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })
+    const width = toScreen({ x: to.x - MARGIN, y: from.y + MARGIN }).x - toScreen({ x: from.x + MARGIN, y: to.y - MARGIN }).x
+    enablePanZoom(this, centre, width + 600)
     showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
   }
 
@@ -39,7 +41,7 @@ export class ValleyScene extends Phaser.Scene {
   private addVillage(project: Project, spot: Spot) {
     const cabin = place(this, spot, 'cabin')
     place(this, spot, 'cabin-roof').setTint(VILLAGE_ROOF)
-    addLabel(this, spot, project.name)
+    addLabel(this, cabin, project.name)
 
     cabin.setInteractive({ useHandCursor: true })
     cabin.on('pointerup', (pointer: Phaser.Input.Pointer) => {
