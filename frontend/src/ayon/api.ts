@@ -44,19 +44,21 @@ export async function fetchBuildings(session: Session, project: string): Promise
   return groups.map((group) => ({ taskType: group.value, color: group.color }))
 }
 
-/** The addon's settings for the project, and the statuses the project marks as blocked. */
+/** The addon's settings for the project. */
 export async function fetchRules(session: Session, project: string): Promise<Rules> {
-  type Settings = { ingest_task_types: string[]; delivered_statuses: string[]; farm_machines: string }
-  type Statuses = { project: { statuses: { name: string; state: string }[] } }
-  const [settings, { project: { statuses } }] = await Promise.all([
-    request<Settings>(session, `/api/addons/${session.addonName}/${session.addonVersion}/settings/${project}`),
-    query<Statuses>(session, 'query ($project: String!) { project(name: $project) { statuses { name state } } }', { project }),
-  ])
+  type Settings = {
+    ingest_task_types: string[]
+    delivered_statuses: string[]
+    sent_back_statuses: string[]
+    farm_machines: string
+  }
+  const { addonName, addonVersion } = session
+  const settings = await request<Settings>(session, `/api/addons/${addonName}/${addonVersion}/settings/${project}`)
   return {
     ingestTaskTypes: settings.ingest_task_types,
     deliveredStatuses: settings.delivered_statuses,
+    sentBackStatuses: settings.sent_back_statuses,
     farmMachines: settings.farm_machines,
-    blockedStatuses: statuses.filter((status) => status.state === 'blocked').map((status) => status.name),
   }
 }
 
@@ -76,7 +78,8 @@ interface VersionNode {
   status: string
   createdAt: string
   attrib: { machine?: string }
-  entityLists: { entityListType: string }[]
+  /** The review sessions, still open, that the version is part of. */
+  reviewSessions: { id: string }[]
   task: { taskType: string } | null
   product: { name: string; folder: { path: string } }
 }
@@ -90,7 +93,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
         versions(ids: $ids, filter: $filter, last: 1000, sortBy: "createdAt") {
           edges { node {
             id version author status createdAt attrib
-            entityLists { entityListType }
+            reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
             product { name folder { path } }
           } }
@@ -111,6 +114,6 @@ async function fetchPublishes(session: Session, project: string, selection: obje
     status: node.status,
     publishedAt: Date.parse(node.createdAt),
     machine: node.attrib.machine ?? null,
-    inReview: node.entityLists.some((list) => list.entityListType === 'review-session'),
+    inReview: node.reviewSessions.length > 0,
   }))
 }

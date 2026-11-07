@@ -25,6 +25,8 @@ interface Handlers {
 /**
  * Listen to the live events of one project whose topic is in `topics`.
  * AYON only sends events of projects the user can access.
+ * AYON matches topics as prefixes, and some are chatty: `activity.created` brings a few small
+ * messages per publish (watchers, status notes) besides the comments. They cost no request.
  * Reconnects by itself; call the returned function to stop.
  */
 export function listen(session: Session, project: string, topics: string[], handlers: Handlers): () => void {

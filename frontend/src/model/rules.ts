@@ -1,15 +1,15 @@
 import type { Publish } from './village'
 
-/** How a studio's pipeline shows in the village: the addon's settings, plus the project's statuses. */
+/** How a studio's pipeline shows in the village: the addon's settings for the project. */
 export interface Rules {
   /** A version published from a task of one of these types is an ingest. */
   ingestTaskTypes: string[]
   /** A version set to one of these statuses is delivered. */
   deliveredStatuses: string[]
+  /** A version set to one of these statuses is sent back to where it was made. */
+  sentBackStatuses: string[]
   /** Regular expression matching the render farm machines; empty when there is no farm. */
   farmMachines: string
-  /** The statuses the project marks as blocked: a version set to one of them is sent back. */
-  blockedStatuses: string[]
 }
 
 /** How a new version reaches the church. */
@@ -26,7 +26,7 @@ export type Fate = 'delivered' | 'sentBack' | 'kept'
 
 export function fateOf(status: string, rules: Rules): Fate {
   if (rules.deliveredStatuses.includes(status)) return 'delivered'
-  if (rules.blockedStatuses.includes(status)) return 'sentBack'
+  if (rules.sentBackStatuses.includes(status)) return 'sentBack'
   return 'kept'
 }
 

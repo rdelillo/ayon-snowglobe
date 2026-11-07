@@ -88,7 +88,8 @@ describe('folders', () => {
   recordPublish(demo, publish({ id: 'c', folderPath: '/assets/hero' }))
 
   it('lists the folders that received a publish, and the folders above them', () => {
-    expect(activeFolders(demo)).toEqual(['/assets', '/assets/hero', '/sq01', '/sq01/sh010', '/sq01/sh020'])
+    expect(activeFolders(demo, 2)).toEqual(['/assets', '/assets/hero', '/sq01', '/sq01/sh010', '/sq01/sh020'])
+    expect(activeFolders(demo, 1)).toEqual(['/assets', '/sq01'])
   })
 
   it('narrows the village to a folder and everything below it', () => {

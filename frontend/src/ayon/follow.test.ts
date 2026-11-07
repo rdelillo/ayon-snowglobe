@@ -101,6 +101,26 @@ it('reports a comment written on a version', async () => {
   expect(changes).toEqual(['new v1', 'commented v1'])
 })
 
+it('still reports what happened to a version when the query about it fails first', async () => {
+  vi.mocked(fetchPublishesById).mockRejectedValueOnce(new Error('server down')).mockResolvedValue([anna])
+  const { changes, emit } = follow()
+
+  emit('entity.version.status_changed', 'v1')
+  await vi.runAllTimersAsync()
+
+  expect(changes).toContain('statusChanged v1')
+})
+
+it('ignores a comment written on something else than a version', async () => {
+  const { onEvent } = follow()
+
+  const reference = { entity_id: 't1', entity_type: 'task', reference_type: 'origin' }
+  onEvent({ topic: 'activity.created', summary: { activity_type: 'comment', references: [reference] } })
+  await vi.runAllTimersAsync()
+
+  expect(fetchPublishesById).not.toHaveBeenCalled()
+})
+
 it('removes a deleted version without asking the server', async () => {
   vi.mocked(fetchPublishesSince).mockResolvedValue([anna])
   const { village, changes, onOpen, emit } = follow()

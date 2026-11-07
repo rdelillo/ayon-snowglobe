@@ -63,11 +63,14 @@ export function narrowTo(village: Village, folder: string): Village {
   return { ...village, publishes: village.publishes.filter((publish) => inFolder(publish, folder)) }
 }
 
-/** Every folder that received a publish, and the folders above them: what the view can be narrowed to. */
-export function activeFolders(village: Village): string[] {
+/**
+ * The folders that received a publish, and the folders above them, down to `maxDepth` levels:
+ * what the view can be narrowed to.
+ */
+export function activeFolders(village: Village, maxDepth: number): string[] {
   const paths = new Set<string>()
   for (const { folderPath } of village.publishes) {
-    const names = folderPath.split('/').slice(1)
+    const names = folderPath.split('/').slice(1, maxDepth + 1)
     names.forEach((_, depth) => paths.add(`/${names.slice(0, depth + 1).join('/')}`))
   }
   return [...paths].sort()

@@ -4,7 +4,7 @@ import { fetchBuildings, fetchRules } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { offerFolders, showPlaque } from '../hud/hud'
-import { layoutVillage, villageGround, type Spot, type VillageLayout } from '../model/layout'
+import { layoutVillage, villageGround, type Spot } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import {
@@ -18,18 +18,7 @@ import {
   type Village,
 } from '../model/village'
 import { enablePanZoom } from './camera'
-import {
-  Chimneys,
-  Harbour,
-  harvestCrate,
-  lightFire,
-  parachuteCrate,
-  returnCrate,
-  ReviewTent,
-  sendCrate,
-  stringZiplines,
-  Villagers,
-} from './life'
+import { Chimneys, Harbour, lightFire, ReviewTent, showArrival, showFate, stringZiplines, Villagers, type Stage } from './life'
 import { addLabel, layGround, place, plantForest } from './scenery'
 
 const CHURCH: Spot = { x: 0, y: 0 }
@@ -47,19 +36,16 @@ const THICKEST_SMOKE = 5
 const REVIEW_QUIET_MS = 10 * 60_000
 /** Villagers, smoke and the review tent also change as time passes, without any event. */
 const REFRESH_MS = 60_000
-
-type Image = Phaser.GameObjects.Image
+/** The folder choice lists folders down to this depth: /sequence/shot. */
+const FOLDER_DEPTH = 2
 
 /** One project: a building per department around the church, by the river. */
 export class VillageScene extends Phaser.Scene {
   private village!: Village
   private rules!: Rules
-  private layout!: VillageLayout
-  private church!: Image
-  private cabins!: Map<string, Image>
+  private stage!: Stage
   private chimneys!: Chimneys
   private villagers!: Villagers
-  private harbour!: Harbour
   private tent!: ReviewTent
   /** The folder the view is narrowed to; empty for the whole project. */
   private folder = ''
@@ -74,10 +60,10 @@ export class VillageScene extends Phaser.Scene {
     const session: Session = this.registry.get('session')
     let left = false
     this.events.once('shutdown', () => (left = true))
-    this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
-    this.replaying = 0
-    this.folder = ''
     this.events.once('shutdown', () => offerFolders([]))
+    this.village = { project, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
+    this.folder = ''
+    this.replaying = 0
     this.showPlaque()
 
     Promise.all([fetchBuildings(session, project), fetchRules(session, project)]).then(
@@ -102,7 +88,7 @@ export class VillageScene extends Phaser.Scene {
     const crates = narrowTo(this.village, this.folder).publishes.length
     const replay = this.replaying ? ' · replaying the day' : ''
     showPlaque(`${this.village.project} · ${crates} crates today${replay}`, this.wayBack())
-    offerFolders(activeFolders(this.village), (folder) => {
+    offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
       this.showPlaque()
       this.showLife()
@@ -110,7 +96,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private build(buildings: Building[]) {
-    const layout = (this.layout = layoutVillage(buildings.map((building) => building.taskType)))
+    const layout = layoutVillage(buildings.map((building) => building.taskType))
     const [from, to] = [{ x: -layout.radius, y: -layout.radius }, { x: layout.radius, y: layout.radius }]
     const groundAt = (spot: Spot) => villageGround(layout, spot)
     const keepFree = [CHURCH, CHURCH_MIDDLE, layout.tent, layout.field, ...layout.buildings.values()]
@@ -120,21 +106,21 @@ export class VillageScene extends Phaser.Scene {
     // Three quarters of the map's width: the buildings, without the far corners of the forest.
     enablePanZoom(this, toScreen(CHURCH), (toScreen({ x: to.x, y: from.y }).x - toScreen({ x: from.x, y: to.y }).x) * 0.75)
 
-    this.church = place(this, CHURCH, 'church')
-    this.cabins = new Map()
+    const church = place(this, CHURCH, 'church')
+    const cabins = new Map<string, Phaser.GameObjects.Image>()
     for (const building of buildings) {
       const spot = layout.buildings.get(building.taskType)!
       const cabin = place(this, spot, 'cabin')
       // The roof wears the colour AYON gives the task type.
       place(this, spot, 'cabin-roof').setTint(Phaser.Display.Color.HexStringToColor(building.color).color)
       addLabel(this, cabin, building.taskType)
-      this.cabins.set(building.taskType, cabin)
+      cabins.set(building.taskType, cabin)
     }
 
-    stringZiplines(this, this.cabins.values(), this.church)
+    stringZiplines(this, cabins.values(), church)
     lightFire(this, layout.fire)
+    this.stage = { scene: this, church, cabins, field: layout.field, harbour: new Harbour(this, layout.dock) }
     this.tent = new ReviewTent(this, layout.tent)
-    this.harbour = new Harbour(this, layout.dock, this.church)
     this.chimneys = new Chimneys(this)
     this.villagers = new Villagers(this, (taskType) => layout.buildings.get(taskType))
   }
@@ -146,7 +132,7 @@ export class VillageScene extends Phaser.Scene {
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
     this.tent.refresh()
     const publishes = activity(village, now, SMOKE_WINDOW_MS)
-    for (const [taskType, cabin] of this.cabins) {
+    for (const [taskType, cabin] of this.stage.cabins) {
       this.chimneys.set(cabin, Math.min(1, (publishes.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
   }
@@ -156,9 +142,11 @@ export class VillageScene extends Phaser.Scene {
     this.replay(fresh)
 
     for (const { kind, publish } of changes) {
-      if ((kind !== 'statusChanged' && kind !== 'commented') || !inFolder(publish, this.folder)) continue
+      const isMoment = kind === 'statusChanged' || kind === 'commented'
+      // A hidden tab shows nothing; a version that just arrived is already on its way in.
+      if (!isMoment || document.hidden || !inFolder(publish, this.folder) || fresh.includes(publish)) continue
       if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
-      if (kind === 'statusChanged') this.showFate(publish)
+      if (kind === 'statusChanged') showFate(this.stage, fateOf(publish.status, this.rules), publish.taskType)
     }
     this.showPlaque()
     this.showLife()
@@ -173,25 +161,11 @@ export class VillageScene extends Phaser.Scene {
       this.time.delayedCall(delays[index], () => {
         if (isReplayed) this.replaying--
         // A hidden tab only keeps count: crates would pile up and all fly at once on return.
-        if (!document.hidden && inFolder(publish, this.folder)) this.showArrival(publish)
+        if (!document.hidden && inFolder(publish, this.folder)) {
+          showArrival(this.stage, arrivalOf(publish, this.rules), publish.taskType)
+        }
         this.showPlaque()
       })
     })
-  }
-
-  private showArrival(publish: Publish) {
-    const arrival = arrivalOf(publish, this.rules)
-    if (arrival === 'parachute') parachuteCrate(this, this.church)
-    else if (arrival === 'harvest') harvestCrate(this, this.layout.field, this.church)
-    else sendCrate(this, this.cabins.get(publish.taskType ?? ''), this.church)
-  }
-
-  /** A version whose status just changed may leave by boat, or go back to where it was made. */
-  private showFate(publish: Publish) {
-    if (document.hidden) return
-    const fate = fateOf(publish.status, this.rules)
-    const cabin = this.cabins.get(publish.taskType ?? '')
-    if (fate === 'delivered') this.harbour.ship()
-    else if (fate === 'sentBack' && cabin) returnCrate(this, cabin, this.church)
   }
 }

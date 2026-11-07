@@ -4,8 +4,8 @@ import { arrivalOf, fateOf, type Rules } from './rules'
 const rules: Rules = {
   ingestTaskTypes: ['Ingest', 'Edit'],
   deliveredStatuses: ['Delivered'],
+  sentBackStatuses: ['Retake'],
   farmMachines: '^render',
-  blockedStatuses: ['On hold'],
 }
 
 describe('arrivalOf', () => {
@@ -23,6 +23,10 @@ describe('arrivalOf', () => {
     expect(arrivalOf({ taskType: 'Edit', machine: 'render-001' }, rules)).toBe('harvest')
   })
 
+  it('cannot tell a farm publish when AYON does not know the machine', () => {
+    expect(arrivalOf({ taskType: 'Lighting', machine: null }, rules)).toBe('zipline')
+  })
+
   it('knows no farm when the expression is empty or invalid', () => {
     expect(arrivalOf({ taskType: 'Lighting', machine: 'render-042' }, { ...rules, farmMachines: '' })).toBe('zipline')
     expect(arrivalOf({ taskType: 'Lighting', machine: 'render-042' }, { ...rules, farmMachines: '(' })).toBe('zipline')
@@ -32,7 +36,7 @@ describe('arrivalOf', () => {
 describe('fateOf', () => {
   it.each([
     ['Delivered', 'delivered'],
-    ['On hold', 'sentBack'],
+    ['Retake', 'sentBack'],
     ['Approved', 'kept'],
   ])('a version set to %s is %s', (status, fate) => {
     expect(fateOf(status, rules)).toBe(fate)

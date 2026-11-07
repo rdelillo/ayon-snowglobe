@@ -40,4 +40,6 @@ export function offerFolders(paths: string[], onPick?: (path: string) => void) {
   const picked = folders.value
   folders.replaceChildren(...options.map((path) => new Option(path || 'All folders', path)))
   folders.value = options.includes(picked) ? picked : ''
+  // The picked folder is gone, with its last publish: the view is on the whole project again.
+  if (folders.value !== picked) onPick?.('')
 }

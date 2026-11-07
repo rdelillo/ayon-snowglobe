@@ -8,6 +8,12 @@ const STATUS_CHANGED = 'entity.version.status_changed'
 const DELETED = 'entity.version.deleted'
 const ACTIVITY = 'activity.created'
 
+/** What to report about a version, besides the day's changes, when an event of this topic arrives. */
+const MOMENTS: Record<string, Change['kind'] | undefined> = {
+  [STATUS_CHANGED]: 'statusChanged',
+  [ACTIVITY]: 'commented',
+}
+
 /** A lone publish shows up this fast... */
 const BATCH_MS = 250
 /** ...but during a burst, a tab asks the server at most once per this delay. */
@@ -61,9 +67,15 @@ export function followVillage(session: Session, village: Village, onChange: (cha
     const events = new Map(pending)
     pending.clear()
     enqueue(async () => {
-      const publishes = await fetchPublishesById(session, village.project, [...events.keys()])
-      const moments = publishes.flatMap((publish) => [...events.get(publish.id)!].map((kind) => ({ kind, publish })))
-      return [...record(publishes), ...moments]
+      const publishes = await fetchPublishesById(session, village.project, [...events.keys()]).catch((error) => {
+        // Nothing is lost: the versions are asked about again, after the catch-up this failure leads to.
+        for (const [id, moments] of events) moments.forEach((moment) => ask(id, moment))
+        throw error
+      })
+      return [
+        ...record(publishes),
+        ...publishes.flatMap((publish) => [...(events.get(publish.id) ?? [])].map((kind) => ({ kind, publish }))),
+      ]
     })
   }
 
@@ -80,16 +92,13 @@ export function followVillage(session: Session, village: Village, onChange: (cha
   const stopListening = listen(session, village.project, [CREATED, STATUS_CHANGED, DELETED, ACTIVITY], {
     onOpen: catchUp,
     onEvent: ({ topic, summary }) => {
-      if (topic === ACTIVITY) {
-        const version = commentedVersion(summary)
-        if (version) ask(version, 'commented')
-      } else if (!summary.entityId) {
-        return
-      } else if (topic === DELETED) {
-        const removed = removePublish(village, summary.entityId)
+      const version = topic === ACTIVITY ? commentedVersion(summary) : summary.entityId
+      if (!version) return
+      if (topic === DELETED) {
+        const removed = removePublish(village, version)
         if (removed) onChange([{ kind: 'removed', publish: removed }])
       } else {
-        ask(summary.entityId, topic === STATUS_CHANGED ? 'statusChanged' : undefined)
+        ask(version, MOMENTS[topic])
       }
     },
   })

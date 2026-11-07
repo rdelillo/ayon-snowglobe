@@ -1,18 +1,33 @@
 import type Phaser from 'phaser'
 import { toScreen } from '../art/iso'
 import type { Spot } from '../model/layout'
+import type { Arrival, Fate } from '../model/rules'
 import { addLabel, place } from './scenery'
 
 type Image = Phaser.GameObjects.Image
 type Point = { x: number; y: number }
+
+/** What crates travel between. */
+export interface Stage {
+  scene: Phaser.Scene
+  church: Image
+  /** The building of each task type. */
+  cabins: Map<string, Image>
+  field: Spot
+  harbour: Harbour
+}
 
 /** Cables and crates fly over the village, under the name labels. */
 const IN_THE_AIR = Number.MAX_SAFE_INTEGER - 1
 const CRATE_TRIP_MS = 2600
 const WALK_MS = 1500
 const SAIL_MS = 5000
+/** Pixels above the church from which a crate without a zipline comes down. */
+const SKY = 450
 const HARVEST_GOLD = 0xffe08a
 const SENT_BACK_RED = 0xff8a70
+/** The review tent is dimmed to this grey when no review is going on. */
+const TENT_ASLEEP = 0x9a9a9a
 
 /** Where a building's zipline starts: just under the top of its roof. */
 function roofOf(cabin: Image): Point {
@@ -20,7 +35,7 @@ function roofOf(cabin: Image): Point {
   return { x, y: y + 14 }
 }
 
-/** Where every crate ends up: the door of the church, on its right wall. */
+/** Where every crate ends up: the door of the church, in the middle of its right wall. */
 function doorOf(church: Image): Point {
   return { x: church.x + 40, y: church.y - 40 }
 }
@@ -35,48 +50,50 @@ export function stringZiplines(scene: Phaser.Scene, cabins: Iterable<Image>, chu
   }
 }
 
-/** Move a crate in a straight line, then let it go. */
-function moveCrate(scene: Phaser.Scene, from: Point, to: Point, tint = 0xffffff, onArrival?: () => void) {
-  const crate = scene.add.image(from.x, from.y, 'crate').setOrigin(0.5, 0).setTint(tint).setDepth(IN_THE_AIR)
+/** Move a picture in a straight line, then let it go. */
+function fly(scene: Phaser.Scene, texture: string, from: Point, to: Point, tint = 0xffffff, onArrival?: () => void) {
+  const flyer = scene.add.image(from.x, from.y, texture).setTint(tint).setDepth(IN_THE_AIR)
+  // A crate hangs under its cable; a parachute floats above its crate.
+  flyer.setOrigin(0.5, texture === 'crate' ? 0 : 1)
   scene.tweens.add({
-    targets: crate,
+    targets: flyer,
     ...to,
     duration: CRATE_TRIP_MS,
     ease: 'Sine.easeInOut',
     onComplete: () => {
-      crate.destroy()
+      flyer.destroy()
       onArrival?.()
     },
   })
 }
 
-/** The church takes a crate in with a little bounce, always starting from its true size. */
-function bounce(scene: Phaser.Scene, church: Image) {
-  scene.tweens.add({ targets: church, scaleY: { from: 1, to: 1.04 }, duration: 90, yoyo: true })
-}
-
-/** A publish: a crate rides the zipline of its building to the church, or drops in if it has none. */
-export function sendCrate(scene: Phaser.Scene, cabin: Image | undefined, church: Image) {
+/**
+ * A new version reaches the church: down the zipline of its building, under a parachute for an ingest,
+ * or carried in gold from the wheat field for a render from the farm.
+ */
+export function showArrival({ scene, church, cabins, field }: Stage, arrival: Arrival, taskType: string | null) {
   const door = doorOf(church)
-  moveCrate(scene, cabin ? roofOf(cabin) : { x: door.x, y: door.y - 400 }, door, undefined, () => bounce(scene, church))
+  const sky = { x: door.x, y: door.y - SKY }
+  // The church takes the crate in with a little bounce, always starting from its true size.
+  const bounce = () => scene.tweens.add({ targets: church, scaleY: { from: 1, to: 1.04 }, duration: 90, yoyo: true })
+  const cabin = cabins.get(taskType ?? '')
+
+  if (arrival === 'harvest') {
+    fly(scene, 'crate', toScreen(field), door, HARVEST_GOLD, bounce)
+  } else if (arrival === 'parachute' || !cabin) {
+    // A version without a building of its own also comes from the sky.
+    fly(scene, 'parachute', sky, door)
+    fly(scene, 'crate', sky, door, undefined, bounce)
+  } else {
+    fly(scene, 'crate', roofOf(cabin), door, undefined, bounce)
+  }
 }
 
-/** A publish from the render farm: a golden crate is carried in from the wheat field. */
-export function harvestCrate(scene: Phaser.Scene, field: Spot, church: Image) {
-  moveCrate(scene, toScreen(field), doorOf(church), HARVEST_GOLD, () => bounce(scene, church))
-}
-
-/** A version sent back: a red crate rides the zipline up to the building it came from. */
-export function returnCrate(scene: Phaser.Scene, cabin: Image, church: Image) {
-  moveCrate(scene, doorOf(church), roofOf(cabin), SENT_BACK_RED)
-}
-
-/** An ingest: a crate floats down under a parachute, landing at the door of the church. */
-export function parachuteCrate(scene: Phaser.Scene, church: Image) {
-  const door = doorOf(church)
-  const chute = scene.add.image(door.x, door.y - 500, 'parachute').setOrigin(0.5, 1).setDepth(IN_THE_AIR)
-  scene.tweens.add({ targets: chute, y: door.y, duration: CRATE_TRIP_MS, onComplete: () => chute.destroy() })
-  moveCrate(scene, { x: door.x, y: door.y - 500 }, door, undefined, () => bounce(scene, church))
+/** A change of status: a delivered version leaves by boat, a version sent back returns to its building in red. */
+export function showFate({ scene, church, cabins, harbour }: Stage, fate: Fate, taskType: string | null) {
+  const cabin = cabins.get(taskType ?? '')
+  if (fate === 'delivered') harbour.ship(doorOf(church))
+  else if (fate === 'sentBack' && cabin) fly(scene, 'crate', doorOf(church), roofOf(cabin), SENT_BACK_RED)
 }
 
 /** The pier and its boat: deliveries leave the village by the river. */
@@ -88,28 +105,29 @@ export class Harbour {
   constructor(
     private readonly scene: Phaser.Scene,
     dock: Spot,
-    private readonly church: Image,
   ) {
-    // The boat floats beside the end of the pier, half a tile into the river.
+    // The boat floats beside the end of the pier.
     this.boat = place(scene, { x: dock.x + 0.5, y: dock.y + 1 }, 'boat')
     this.mooring = { x: this.boat.x, y: this.boat.y }
   }
 
-  /** A delivery: a crate goes from the church to the pier, and the boat sails away with it. */
-  ship() {
-    moveCrate(this.scene, doorOf(this.church), { x: this.mooring.x, y: this.mooring.y - 30 }, undefined, () => this.sail())
+  /** A crate goes to the pier and the boat sails away with it. If the boat is already away, the crate waits for the next one, out of sight. */
+  ship(from: Point) {
+    fly(this.scene, 'crate', from, { x: this.mooring.x, y: this.mooring.y - 30 }, undefined, () => this.sail())
   }
 
-  /** Downriver and out of sight, then back to the pier from upriver. A boat already away takes the next crate too. */
+  /** Downriver and out of sight, then back to the pier from upriver. */
   private sail() {
     if (this.isAway) return
     this.isAway = true
     const { x, y } = this.mooring
+    // The river runs along the tiles' y axis: two pixels sideways for one down.
+    const [far, fall] = [700, 350]
     this.scene.tweens.chain({
       targets: this.boat,
       tweens: [
-        { x: x - 700, y: y + 350, alpha: 0, duration: SAIL_MS, ease: 'Sine.easeIn' },
-        { x: x + 700, y: y - 350, duration: 0 },
+        { x: x - far, y: y + fall, alpha: 0, duration: SAIL_MS, ease: 'Sine.easeIn' },
+        { x: x + far, y: y - fall, duration: 0 },
         { x, y, alpha: 1, duration: SAIL_MS, ease: 'Sine.easeOut' },
       ],
       onComplete: () => (this.isAway = false),
@@ -138,7 +156,7 @@ export class ReviewTent {
   /** The light goes out by itself when the review has been quiet for long enough. */
   refresh() {
     const isLit = Date.now() < this.litUntil
-    this.tent.setTint(isLit ? 0xffffff : 0x9a9a9a)
+    this.tent.setTint(isLit ? 0xffffff : TENT_ASLEEP)
     this.sign.setVisible(isLit)
   }
 }

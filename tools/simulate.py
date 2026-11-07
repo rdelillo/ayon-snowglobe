@@ -6,7 +6,7 @@
 
     uv run --env-file .env tools/simulate.py seed    create users and projects
     uv run --env-file .env tools/simulate.py run     publish and review until Ctrl+C
-    uv run --env-file .env tools/simulate.py clean   delete everything it created
+    uv run --env-file .env tools/simulate.py clean   delete the users and projects it created
 
 Needs AYON_SERVER_URL and AYON_API_KEY (a service user) in the environment.
 """
@@ -35,6 +35,7 @@ FARM_MACHINE = "sim-farm-01"
 VILLAGE_SETTINGS = {
     "ingest_task_types": ["Edit"],
     "delivered_statuses": ["Approved"],
+    "sent_back_statuses": ["On hold"],
     "farm_machines": "^sim-farm",
 }
 

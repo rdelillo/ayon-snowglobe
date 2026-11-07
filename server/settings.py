@@ -1,19 +1,29 @@
 from ayon_server.settings import BaseSettingsModel, SettingsField
+from ayon_server.settings.enum import task_types_enum
 
 
 class VillageSettings(BaseSettingsModel):
     """How the studio's pipeline shows in the village."""
 
     ingest_task_types: list[str] = SettingsField(
-        default_factory=lambda: ["Ingest", "Edit"],
+        default_factory=lambda: ["Edit"],
         title="Ingest task types",
         description="A version published from a task of one of these types "
         "arrives by parachute.",
+        enum_resolver=task_types_enum,
     )
     delivered_statuses: list[str] = SettingsField(
         default_factory=lambda: ["Delivered"],
         title="Delivered statuses",
-        description="A version set to one of these statuses leaves by boat.",
+        description="A version set to one of these statuses leaves by boat. "
+        "Type the names exactly as they are in the project.",
+    )
+    sent_back_statuses: list[str] = SettingsField(
+        default_factory=lambda: ["Retake", "Changes requested", "Rejected"],
+        title="Sent back statuses",
+        description="A version set to one of these statuses goes back to the "
+        "building it came from. Type the names exactly as they are in the "
+        "project.",
     )
     farm_machines: str = SettingsField(
         "",
