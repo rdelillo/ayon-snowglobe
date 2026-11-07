@@ -1,0 +1,55 @@
+html,
+body,
+#game {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #2c5234;
+  color: #f4e9c8;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+/* A wooden plaque hanging at the top of the screen. */
+#hud {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  background: #6b4a2f;
+  border: 3px solid #3d2a1a;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #3d2a1a;
+  white-space: nowrap;
+  user-select: none;
+}
+
+#hud:empty {
+  display: none;
+}
+
+#hud h1 {
+  margin: 0;
+  font-size: 20px;
+  text-shadow: 0 2px 0 #3d2a1a;
+}
+
+#hud button {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: #3d2a1a;
+  background: #e8c97a;
+  border: 2px solid #3d2a1a;
+  border-radius: 8px;
+  box-shadow: 0 3px 0 #3d2a1a;
+  cursor: pointer;
+}
+
+#hud button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #3d2a1a;
+}
