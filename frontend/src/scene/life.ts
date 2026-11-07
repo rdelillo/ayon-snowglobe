@@ -1,5 +1,6 @@
 import type Phaser from 'phaser'
 import { toScreen } from '../art/iso'
+import { play } from '../hud/sound'
 import type { Spot } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import { addLabel, place } from './scenery'
@@ -74,8 +75,11 @@ function fly(scene: Phaser.Scene, texture: string, from: Point, to: Point, tint 
 export function showArrival({ scene, church, cabins, field }: Stage, arrival: Arrival, taskType: string | null) {
   const door = doorOf(church)
   const sky = { x: door.x, y: door.y - SKY }
-  // The church takes the crate in with a little bounce, always starting from its true size.
-  const bounce = () => scene.tweens.add({ targets: church, scaleY: { from: 1, to: 1.04 }, duration: 90, yoyo: true })
+  // The church takes the crate in with a knock and a little bounce, always starting from its true size.
+  const bounce = () => {
+    play('arrival')
+    scene.tweens.add({ targets: church, scaleY: { from: 1, to: 1.04 }, duration: 90, yoyo: true })
+  }
   const cabin = cabins.get(taskType ?? '')
 
   if (arrival === 'harvest') {
@@ -92,8 +96,12 @@ export function showArrival({ scene, church, cabins, field }: Stage, arrival: Ar
 /** A change of status: a delivered version leaves by boat, a version sent back returns to its building in red. */
 export function showFate({ scene, church, cabins, harbour }: Stage, fate: Fate, taskType: string | null) {
   const cabin = cabins.get(taskType ?? '')
-  if (fate === 'delivered') harbour.ship(doorOf(church))
-  else if (fate === 'sentBack' && cabin) fly(scene, 'crate', doorOf(church), roofOf(cabin), SENT_BACK_RED)
+  if (fate === 'delivered') {
+    harbour.ship(doorOf(church))
+  } else if (fate === 'sentBack' && cabin) {
+    play('sentBack')
+    fly(scene, 'crate', doorOf(church), roofOf(cabin), SENT_BACK_RED)
+  }
 }
 
 /** The pier and its boat: deliveries leave the village by the river. */
@@ -120,6 +128,7 @@ export class Harbour {
   private sail() {
     if (this.isAway) return
     this.isAway = true
+    play('delivery')
     const { x, y } = this.mooring
     // The river runs along the tiles' y axis: two pixels sideways for one down.
     const [far, fall] = [700, 350]

@@ -1,4 +1,5 @@
 import './hud.css'
+import { setSound } from './sound'
 
 const night = document.getElementById('night')!
 /** Even the deepest night leaves the village visible. */
@@ -9,12 +10,22 @@ export function setDarkness(darkness: number) {
   night.style.opacity = String(darkness * DARKEST)
 }
 
-// The plaque at the top of the screen: the way back, where we are, and a folder to narrow the view to.
+// The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound.
 const back = document.createElement('button')
 const title = document.createElement('h1')
 const folders = document.createElement('select')
+const sound = document.createElement('button')
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, folders)
+document.getElementById('hud')!.append(back, title, folders, sound)
+
+// The sound is off until asked for.
+let isSoundOn = false
+sound.textContent = 'Sound: off'
+sound.onclick = () => {
+  isSoundOn = !isSoundOn
+  sound.textContent = isSoundOn ? 'Sound: on' : 'Sound: off'
+  setSound(isSoundOn)
+}
 
 /** Say where we are, with the way back if there is one. */
 export function showPlaque(text: string, wayBack?: { label: string; onClick: () => void }) {
