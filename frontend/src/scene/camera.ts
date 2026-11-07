@@ -17,6 +17,9 @@ export function enablePanZoom(scene: Phaser.Scene, centre: { x: number; y: numbe
 
   // Framed again whenever the page changes size: a rotated tablet, or a tab that loaded hidden.
   const frame = () => {
+    // A journey still under way would bring the camera back to the old framing.
+    camera.panEffect.reset()
+    camera.zoomEffect.reset()
     camera.setZoom(Phaser.Math.Clamp(scale.width / width, SMALLEST_ZOOM, 1))
     camera.centerOn(centre.x, centre.y)
   }
@@ -52,6 +55,32 @@ export function enablePanZoom(scene: Phaser.Scene, centre: { x: number; y: numbe
   input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown, _deltaX: number, deltaY: number) => {
     if (deltaY !== 0) zoomAt(pointer.x, pointer.y, camera.zoom * (deltaY > 0 ? 0.9 : 1.1))
   })
+}
+
+/** A dive takes this long, and ends this close. */
+const DIVE_MS = 600
+const DIVE_ZOOM = 3
+
+/** Dive towards a point of the map, as if to land there; the player waits until arrival. */
+export function zoomInto(scene: Phaser.Scene, point: { x: number; y: number }, onArrival: () => void) {
+  const camera = scene.cameras.main
+  scene.input.enabled = false
+  // Forced: the dive replaces the end of a journey still under way.
+  camera.pan(point.x, point.y, DIVE_MS, 'Sine.easeInOut', true)
+  camera.zoomTo(DIVE_ZOOM, DIVE_MS, 'Sine.easeIn', true)
+  camera.once('camerazoomcomplete', onArrival)
+}
+
+/**
+ * Open a view as the end of a journey: the camera starts over `point`, from 'far' above it
+ * or 'close' to it, and settles where it was framed.
+ */
+export function arriveFrom(scene: Phaser.Scene, point: { x: number; y: number }, distance: 'far' | 'close') {
+  const camera = scene.cameras.main
+  const framed = { zoom: camera.zoom, ...camera.midPoint }
+  camera.setZoom(distance === 'far' ? framed.zoom / 2 : DIVE_ZOOM).centerOn(point.x, point.y)
+  camera.pan(framed.x, framed.y, DIVE_MS, 'Sine.easeInOut')
+  camera.zoomTo(framed.zoom, DIVE_MS, 'Sine.easeOut')
 }
 
 /** Make a picture answer a click or a tap, as opposed to the end of a drag or of a pinch. */

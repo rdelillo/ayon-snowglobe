@@ -9,9 +9,9 @@ const rules: Rules = {
 }
 
 describe('arrivalOf', () => {
-  it('sends an ordinary publish down the zipline', () => {
-    expect(arrivalOf({ taskType: 'Animation', machine: 'anna-pc' }, rules)).toBe('zipline')
-    expect(arrivalOf({ taskType: null, machine: null }, rules)).toBe('zipline')
+  it('sends an ordinary publish along the road', () => {
+    expect(arrivalOf({ taskType: 'Animation', machine: 'anna-pc' }, rules)).toBe('road')
+    expect(arrivalOf({ taskType: null, machine: null }, rules)).toBe('road')
   })
 
   it('parachutes a publish made from an ingest task', () => {
@@ -24,12 +24,12 @@ describe('arrivalOf', () => {
   })
 
   it('cannot tell a farm publish when AYON does not know the machine', () => {
-    expect(arrivalOf({ taskType: 'Lighting', machine: null }, rules)).toBe('zipline')
+    expect(arrivalOf({ taskType: 'Lighting', machine: null }, rules)).toBe('road')
   })
 
   it('knows no farm when the expression is empty or invalid', () => {
-    expect(arrivalOf({ taskType: 'Lighting', machine: 'render-042' }, { ...rules, farmMachines: '' })).toBe('zipline')
-    expect(arrivalOf({ taskType: 'Lighting', machine: 'render-042' }, { ...rules, farmMachines: '(' })).toBe('zipline')
+    expect(arrivalOf({ taskType: 'Lighting', machine: 'render-042' }, { ...rules, farmMachines: '' })).toBe('road')
+    expect(arrivalOf({ taskType: 'Lighting', machine: 'render-042' }, { ...rules, farmMachines: '(' })).toBe('road')
   })
 })
 

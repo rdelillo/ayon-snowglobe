@@ -18,7 +18,7 @@ interface Note {
 const NOTES: Record<Sound, Note[]> = {
   // A crate knocks on the church door.
   arrival: [{ wave: 'triangle', from: 190, to: 90, seconds: 0.12 }],
-  // The boat sounds its horn.
+  // The canoe leaves: a horn.
   delivery: [{ wave: 'sawtooth', from: 110, to: 104, seconds: 0.7 }],
   // Two falling notes: back to the workshop.
   sentBack: [

@@ -15,7 +15,7 @@ class VillageSettings(BaseSettingsModel):
     delivered_statuses: list[str] = SettingsField(
         default_factory=lambda: ["Delivered"],
         title="Delivered statuses",
-        description="A version set to one of these statuses leaves by boat. "
+        description="A version set to one of these statuses leaves by canoe. "
         "Type the names exactly as they are in the project.",
     )
     sent_back_statuses: list[str] = SettingsField(

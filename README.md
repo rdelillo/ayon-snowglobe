@@ -2,24 +2,24 @@
 
 An AYON addon that adds a **Village** tab to the dashboard.
 
-The studio is a valley. Each project is a trappers' village by a river. Each department
-(task type) is a cabin around the church, roofed in its AYON colour. Every published version
-is a crate, and you watch it travel, live.
+The studio is a valley. Each project is a trappers' village by a river. Its church stands on
+the main street, and each department (task type) has a building at the end of a lane, flying a
+flag of its AYON colour. Every published version is a crate, and you watch it travel the roads, live.
 
 | In AYON | In the village |
 | --- | --- |
-| A version is published | A crate rides the zipline from its department to the church |
+| A version is published | A crate travels the road from its department to the church |
 | ...from an ingest task | The crate comes down under a parachute |
-| ...from the render farm | A golden crate is carried in from the wheat field |
-| A version is delivered | A crate goes to the pier and the boat sails away |
-| A version is sent back | A red crate rides the zipline back up to its department |
+| ...from the render farm | A golden crate comes in from the mill, by the wheat field |
+| A version is delivered | A crate goes to the bridge and the canoe paddles away |
+| A version is sent back | A red crate travels the road back to its department |
 | Someone comments or changes a status in a review session | The review tent lights up |
 | An artist published in the last four hours | Their trapper stands by the door of that department |
 | A department published in the last hour | Its chimney smokes |
 
-Entering a village replays the day so far in fifteen seconds, then goes live. The light follows
-the real time of day. A choice in the plaque narrows the view to one folder. Sound is off until
-you turn it on.
+Entering a village replays the day so far in fifteen seconds, then goes live. Night falls with
+the real time of day, lamps light up, and the wind blows through the trees and turns the mill.
+A choice in the plaque narrows the view to one folder. Sound is off until you turn it on.
 
 Click a building to read its ledger: the crates it sent today, latest first. The church holds
 them all. Pick a crate to open it in AYON or to comment on it, as yourself: AYON refuses what
@@ -45,7 +45,7 @@ In AYON, under Studio settings > Village (they can be overridden per project):
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Ingest task types | `Edit` | Versions published from these task types arrive by parachute |
-| Delivered statuses | `Delivered` | Versions set to these statuses leave by boat |
+| Delivered statuses | `Delivered` | Versions set to these statuses leave by canoe |
 | Sent back statuses | `Retake`, `Changes requested`, `Rejected` | Versions set to these statuses go back to their department |
 | Render farm machines | empty | A regular expression matching the farm's machine names, e.g. `^render` |
 
@@ -74,15 +74,18 @@ server/                         declares the dashboard tab and the settings
 frontend/src/
   ayon/     reads AYON: session, queries, live events, keeping a village up to date
   model/    the rules, with no drawing and no network: fully unit-tested
-  scene/    the display, with Phaser: valley, village, crates, villagers
-  art/      every picture, drawn by code and registered as a texture
-  hud/      the plaque, the ledger and the night
+  scene/    the display, with Phaser: valley, village, crates, villagers, wind and night
+  art/      every picture: the images of a free pack, and what it lacks, drawn by code
+  hud/      the plaque and the ledger
   sound.ts  the sounds, synthesised by the browser
 tools/simulate.py               a fake studio to develop against
 ```
 
-To use real illustrations, load images under the texture names listed in
-`frontend/src/art/textures.ts`; its header states the rules they must follow.
+The ground, roads, river, houses, mill and trees are the
+[Isometric Medieval Pack](https://artyom-zagorskiy.itch.io/isometric-medieval-pack) by Artyom
+Zagorskiy (CC0). They are part of the page's script: showing them costs the server no request.
+To change the look, replace the images in `frontend/src/art/pack/`; the header of
+`frontend/src/art/textures.ts` states the rules they must follow.
 
 ## Develop
 

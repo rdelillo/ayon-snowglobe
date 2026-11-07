@@ -1,115 +1,112 @@
-import type Phaser from 'phaser'
-import { toScreen } from '../art/iso'
-import type { Spot } from '../model/layout'
+import Phaser from 'phaser'
+import { HALF_H, HALF_W, toScreen, type Point } from '../art/iso'
+import { route, type Spot, type VillageLayout } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import { play } from '../sound'
-import { addLabel, LABEL_STYLE, place } from './scenery'
+import { addLabel, LABEL_STYLE, LAYER, place } from './scenery'
 
 type Image = Phaser.GameObjects.Image
-type Point = { x: number; y: number }
 
 /** What crates travel between. */
 export interface Stage {
   scene: Phaser.Scene
-  church: Image
-  /** The building of each task type. */
-  cabins: Map<string, Image>
-  field: Spot
+  layout: VillageLayout
+  /** The steeple of the church: it bounces when a crate comes in. */
+  steeple: Image
   harbour: Harbour
 }
 
-/** Cables and crates fly over the village, under the name labels. */
-const IN_THE_AIR = Number.MAX_SAFE_INTEGER - 1
-const CRATE_TRIP_MS = 2600
+/** Pixels a crate travels in a second along a road. */
+const CRATE_SPEED = 150
+const FALL_MS = 2600
 const WALK_MS = 1500
 const SAIL_MS = 5000
-/** Pixels above the church from which a crate without a zipline comes down. */
+/** Pixels above its landing point from which a parachuted crate comes down. */
 const SKY = 450
+/** The bed of a road lies this many pixels under the grass. */
+const ROAD_BED = 6
 const HARVEST_GOLD = 0xffe08a
 const SENT_BACK_RED = 0xff8a70
 /** The review tent is dimmed to this grey when no review is going on. */
 const TENT_ASLEEP = 0x9a9a9a
 
-// The two functions below know where the roof of the 'cabin' picture and the door of the 'church'
-// picture are. Replace those pictures with others, and these offsets must follow.
-
-/** Where a building's zipline starts: just under the top of its roof. */
-function roofOf(cabin: Image): Point {
-  const { x, y } = cabin.getTopCenter()
-  return { x, y: y + 14 }
+/** Where a crate is when on a road tile. */
+function onRoad(spot: Spot): Point {
+  const { x, y } = toScreen(spot)
+  return { x, y: y + ROAD_BED }
 }
 
-/** Where every crate ends up: the door of the church, in the middle of its right wall. */
-function doorOf(church: Image): Point {
-  return { x: church.x + 40, y: church.y - 40 }
-}
-
-/** A cable from the roof of each building down to the church: the way crates travel. */
-export function stringZiplines(scene: Phaser.Scene, cabins: Iterable<Image>, church: Image) {
-  const cables = scene.add.graphics().lineStyle(2, 0x3d2a1a, 0.6).setDepth(IN_THE_AIR)
-  const door = doorOf(church)
-  for (const cabin of cabins) {
-    const roof = roofOf(cabin)
-    cables.lineBetween(roof.x, roof.y, door.x, door.y)
-  }
-}
-
-/** Move a picture in a straight line, then let it go. */
-function fly(scene: Phaser.Scene, texture: string, from: Point, to: Point, tint = 0xffffff, onArrival?: () => void) {
-  const flyer = scene.add.image(from.x, from.y, texture).setTint(tint).setDepth(IN_THE_AIR)
-  // A crate hangs under its cable; a parachute floats above its crate.
-  flyer.setOrigin(0.5, texture === 'crate' ? 0 : 1)
-  scene.tweens.add({
-    targets: flyer,
-    ...to,
-    duration: CRATE_TRIP_MS,
-    ease: 'Sine.easeInOut',
+/** Carry a crate along the roads from one gate to another, then let it go. */
+function carry(stage: Stage, from: Spot, to: Spot, tint = 0xffffff, onArrival?: () => void) {
+  const [start, ...rest] = route(stage.layout, from, to).map(onRoad)
+  const path = new Phaser.Curves.Path(start.x, start.y)
+  for (const point of rest) path.lineTo(point.x, point.y)
+  const crate = stage.scene.add.follower(path, start.x, start.y, 'crate').setOrigin(0.5, 1).setTint(tint).setDepth(LAYER.travellers)
+  crate.startFollow({
+    // Never instant, even between two neighbouring gates.
+    duration: Math.max(400, ((path.getLength() || 0) / CRATE_SPEED) * 1000),
     onComplete: () => {
-      flyer.destroy()
+      crate.destroy()
+      onArrival?.()
+    },
+  })
+}
+
+/** Drop a picture straight down from the sky, then let it go. */
+function drop(scene: Phaser.Scene, texture: string, to: Point, onArrival?: () => void) {
+  const faller = scene.add.image(to.x, to.y - SKY, texture).setOrigin(0.5, 1).setDepth(LAYER.travellers)
+  scene.tweens.add({
+    targets: faller,
+    y: to.y,
+    duration: FALL_MS,
+    ease: 'Sine.easeOut',
+    onComplete: () => {
+      faller.destroy()
       onArrival?.()
     },
   })
 }
 
 /**
- * A new version reaches the church: down the zipline of its building, under a parachute for an ingest,
- * or carried in gold from the wheat field for a render from the farm.
+ * A new version reaches the church: along the road from its department, under a parachute
+ * for an ingest, or in gold from the mill for a render from the farm.
  */
-export function showArrival({ scene, church, cabins, field }: Stage, arrival: Arrival, taskType: string | null) {
-  const door = doorOf(church)
-  const sky = { x: door.x, y: door.y - SKY }
+export function showArrival(stage: Stage, arrival: Arrival, taskType: string | null) {
+  const { scene, layout, steeple } = stage
   // The church takes the crate in with a knock and a little bounce, always starting from its true size.
   const bounce = () => {
     play('arrival')
-    scene.tweens.add({ targets: church, scaleY: { from: 1, to: 1.04 }, duration: 90, yoyo: true })
+    scene.tweens.add({ targets: steeple, scaleY: { from: 1, to: 1.06 }, duration: 90, yoyo: true })
   }
-  const cabin = cabins.get(taskType ?? '')
+  const department = layout.departments.get(taskType ?? '')
 
   if (arrival === 'harvest') {
-    fly(scene, 'crate', toScreen(field), door, HARVEST_GOLD, bounce)
-  } else if (arrival === 'parachute' || !cabin) {
-    // A version without a building of its own also comes from the sky.
-    fly(scene, 'parachute', sky, door)
-    fly(scene, 'crate', sky, door, undefined, bounce)
+    carry(stage, layout.mill.gate, layout.church.gate, HARVEST_GOLD, bounce)
+  } else if (arrival === 'parachute' || !department) {
+    // A version without a department of its own also comes from the sky.
+    const door = onRoad(layout.church.gate)
+    drop(scene, 'crate', door, bounce)
+    drop(scene, 'parachute', { x: door.x, y: door.y - 20 })
   } else {
-    fly(scene, 'crate', roofOf(cabin), door, undefined, bounce)
+    carry(stage, department.gate, layout.church.gate, undefined, bounce)
   }
 }
 
-/** A change of status: a delivered version leaves by boat, a version sent back returns to its building in red. */
-export function showFate({ scene, church, cabins, harbour }: Stage, fate: Fate, taskType: string | null) {
-  const cabin = cabins.get(taskType ?? '')
+/** A change of status: a delivered version leaves by canoe, a version sent back returns to its department in red. */
+export function showFate(stage: Stage, fate: Fate, taskType: string | null) {
+  const { layout, harbour } = stage
+  const department = layout.departments.get(taskType ?? '')
   if (fate === 'delivered') {
-    harbour.ship(doorOf(church))
-  } else if (fate === 'sentBack' && cabin) {
+    carry(stage, layout.church.gate, layout.dock.gate, undefined, () => harbour.sail())
+  } else if (fate === 'sentBack' && department) {
     play('sentBack')
-    fly(scene, 'crate', doorOf(church), roofOf(cabin), SENT_BACK_RED)
+    carry(stage, layout.church.gate, department.gate, SENT_BACK_RED)
   }
 }
 
-/** The pier and its boat: deliveries leave the village by the river. */
+/** The canoe moored by the bridge: deliveries leave the village by the river. */
 export class Harbour {
-  private readonly boat: Image
+  private readonly canoe: Image
   private readonly mooring: Point
   private isAway = false
 
@@ -117,29 +114,22 @@ export class Harbour {
     private readonly scene: Phaser.Scene,
     dock: Spot,
   ) {
-    // The boat floats beside the end of the pier.
-    this.boat = place(scene, { x: dock.x + 0.5, y: dock.y + 1 }, 'boat')
-    this.mooring = { x: this.boat.x, y: this.boat.y }
+    this.canoe = place(scene, dock, 'canoe')
+    this.mooring = { x: this.canoe.x, y: this.canoe.y }
   }
 
-  /** A crate goes to the pier and the boat sails away with it. If the boat is already away, the crate waits for the next one, out of sight. */
-  ship(from: Point) {
-    fly(this.scene, 'crate', from, { x: this.mooring.x, y: this.mooring.y - 30 }, undefined, () => this.sail())
-  }
-
-  /** Downriver and out of sight, then back to the pier from upriver. */
-  private sail() {
+  /** Downriver and out of sight, then back to the bridge. A crate that comes while the canoe is away leaves no second canoe. */
+  sail() {
     if (this.isAway) return
     this.isAway = true
     play('delivery')
     const { x, y } = this.mooring
-    // The river runs along the tiles' y axis: two pixels sideways for one down.
-    const [far, fall] = [700, 350]
+    // The river runs along the tiles' y axis; the canoe goes eight tiles down it.
+    const [far, fall] = [8 * HALF_W, 8 * HALF_H]
     this.scene.tweens.chain({
-      targets: this.boat,
+      targets: this.canoe,
       tweens: [
         { x: x - far, y: y + fall, alpha: 0, duration: SAIL_MS, ease: 'Sine.easeIn' },
-        { x: x + far, y: y - fall, duration: 0 },
         { x, y, alpha: 1, duration: SAIL_MS, ease: 'Sine.easeOut' },
       ],
       onComplete: () => (this.isAway = false),
@@ -179,36 +169,37 @@ export function lightFire(scene: Phaser.Scene, spot: Spot) {
   scene.tweens.add({ targets: fire, scaleY: { from: 0.9, to: 1.1 }, duration: 260, yoyo: true, repeat: -1 })
 }
 
-/** Smoke rises from the chimney of a busy building: the busier, the thicker. */
+/** Smoke rises from the chimney of a busy department and leans with the wind: the busier, the thicker. */
 export class Chimneys {
   private readonly smoke = new Map<Image, Phaser.GameObjects.Particles.ParticleEmitter>()
 
   constructor(private readonly scene: Phaser.Scene) {}
 
   /** `thickness` goes from 0 (no smoke) to 1 (a puff every 400 ms). */
-  set(cabin: Image, thickness: number) {
-    const emitter = this.smoke.get(cabin) ?? this.build(cabin)
+  set(forge: Image, thickness: number) {
+    const emitter = this.smoke.get(forge) ?? this.build(forge)
     emitter.frequency = 1800 - 1400 * thickness
     emitter.emitting = thickness > 0
   }
 
-  private build(cabin: Image) {
-    const roof = roofOf(cabin)
+  private build(forge: Image) {
+    // The chimney is the stone stack on the right of the 'forge' pictures.
+    const { x, y } = forge.getTopCenter()
     const emitter = this.scene.add
-      .particles(roof.x + 18, roof.y + 8, 'smoke', {
+      .particles(x + 12, y + 6, 'smoke', {
         lifespan: 2600,
         speedY: { min: -30, max: -18 },
-        speedX: { min: -6, max: 6 },
-        scale: { start: 0.9, end: 2.6 },
-        alpha: { start: 0.6, end: 0 },
+        speedX: { min: 4, max: 22 },
+        scale: { start: 0.4, end: 1.1 },
+        alpha: { start: 0.9, end: 0 },
       })
-      .setDepth(cabin.depth + 0.5)
-    this.smoke.set(cabin, emitter)
+      .setDepth(forge.depth + 0.5)
+    this.smoke.set(forge, emitter)
     return emitter
   }
 }
 
-/** The artists who published lately, each standing by the door of a building. */
+/** The artists who published lately, each standing beside their department. */
 export class Villagers {
   private readonly people = new Map<string, Phaser.GameObjects.Container>()
 
@@ -224,12 +215,12 @@ export class Villagers {
     // In name order, so that people keep their place in the queue from one update to the next.
     for (const name of [...places.keys()].sort()) {
       const taskType = places.get(name)!
-      const building = this.spotOf(taskType)
-      if (!building) continue
+      const department = this.spotOf(taskType)
+      if (!department) continue
       const rank = queues.get(taskType) ?? 0
       queues.set(taskType, rank + 1)
-      // The door is in the middle of the right wall; people queue along that wall.
-      this.moveTo(name, { x: building.x + 0.8, y: building.y - 1.6 + rank * 0.6 })
+      // People queue on the grass west of the building, past its flag, in rows of four.
+      this.moveTo(name, { x: department.x - 0.9 - (rank % 4) * 0.4, y: department.y + Math.floor(rank / 4) * 0.4 })
       present.add(name)
     }
     for (const [name, person] of this.people) {

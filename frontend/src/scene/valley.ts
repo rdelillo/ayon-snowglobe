@@ -1,17 +1,17 @@
 import Phaser from 'phaser'
 import { toScreen } from '../art/iso'
-import { createTextures } from '../art/textures'
+import { createTextures, loadTextures } from '../art/textures'
 import type { Project } from '../ayon/api'
 import { showPlaque } from '../hud/hud'
-import { layoutValley, valleyGround, type Spot } from '../model/layout'
-import { enablePanZoom, onClick } from './camera'
-import { addLabel, layGround, place, plantForest } from './scenery'
+import { HAMLET, layoutValley, type Spot } from '../model/layout'
+import { addNight, addWind } from './atmosphere'
+import { arriveFrom, enablePanZoom, onClick, zoomInto } from './camera'
+import { addLabel, growWilderness, layGround, place } from './scenery'
 
-/** Tiles of forest around the outermost villages. */
-const MARGIN = 12
-/** Pixels of forest kept in view on each side of the villages when the valley opens. */
-const VIEW_MARGIN = 300
-const VILLAGE_ROOF = 0xb5533c
+/** Share of the map's width in view when the valley opens: the villages, without the far corners of the forest. */
+const IN_VIEW = 0.8
+/** The houses of every village seen from afar, in the order of `HAMLET`. */
+const HOUSES = ['house-wood', 'house-blue', 'house-green']
 
 /** The studio: a valley where every project is a village by a river. */
 export class ValleyScene extends Phaser.Scene {
@@ -19,31 +19,36 @@ export class ValleyScene extends Phaser.Scene {
     super('valley')
   }
 
-  create() {
+  preload() {
+    loadTextures(this)
+  }
+
+  /** `from` is the village the player comes back from, if any: the view pulls away from it. */
+  create({ from }: { from?: string }) {
     createTextures(this)
     const projects: Project[] = this.registry.get('projects')
-    const villages = layoutValley(projects.length)
+    const layout = layoutValley(projects.length)
 
-    // The map is the rectangle around all villages, or around the origin in an empty valley.
-    const [xs, ys] = [villages.map((spot) => spot.x), villages.map((spot) => spot.y)]
-    const from = { x: Math.min(0, ...xs) - MARGIN, y: Math.min(0, ...ys) - MARGIN }
-    const to = { x: Math.max(0, ...xs) + MARGIN, y: Math.max(0, ...ys) + MARGIN }
+    layGround(this, layout)
+    addWind(this, layout, growWilderness(this, layout))
+    addNight(this, layout, layout.villages.map(toScreen))
+    projects.forEach((project, index) => this.addVillage(project, layout.villages[index]))
 
-    layGround(this, from, to, valleyGround)
-    plantForest(this, from, to, valleyGround, villages)
-    projects.forEach((project, index) => this.addVillage(project, villages[index]))
-
-    const centre = toScreen({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })
-    const width = toScreen({ x: to.x - MARGIN, y: from.y + MARGIN }).x - toScreen({ x: from.x + MARGIN, y: to.y - MARGIN }).x
-    enablePanZoom(this, centre, width + 2 * VIEW_MARGIN)
+    const centre = toScreen({ x: (layout.from.x + layout.to.x) / 2, y: (layout.from.y + layout.to.y) / 2 })
+    const width = toScreen({ x: layout.to.x, y: layout.from.y }).x - toScreen({ x: layout.from.x, y: layout.to.y }).x
+    enablePanZoom(this, centre, width * IN_VIEW)
+    const cameFrom = layout.villages[projects.findIndex((project) => project.name === from)]
+    if (cameFrom) arriveFrom(this, toScreen(cameFrom), 'close')
     showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
   }
 
-  /** A village seen from afar: a cabin and its name. Click to enter. */
-  private addVillage(project: Project, spot: Spot) {
-    const cabin = place(this, spot, 'cabin')
-    place(this, spot, 'cabin-roof').setTint(VILLAGE_ROOF)
-    addLabel(this, cabin, project.name)
-    onClick(cabin, () => this.scene.start('village', { project: project.name }))
+  /** A village seen from afar: its church and a few houses. Click to dive into it. */
+  private addVillage(project: Project, church: Spot) {
+    const steeple = place(this, church, 'tower-red')
+    const houses = HAMLET.map((house, index) => place(this, { x: church.x + house.x, y: church.y + house.y }, HOUSES[index]))
+    addLabel(this, steeple, project.name)
+
+    const enter = () => zoomInto(this, toScreen(church), () => this.scene.start('village', { project: project.name }))
+    for (const picture of [steeple, ...houses]) onClick(picture, enter)
   }
 }

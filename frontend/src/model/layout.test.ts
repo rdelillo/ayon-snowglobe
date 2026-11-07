@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasTree, layoutValley, layoutVillage, valleyGround, villageGround, type Spot } from './layout'
+import { groundAt, HAMLET, isWild, layoutValley, layoutVillage, roadShape, route, type Land, type Spot } from './layout'
 
 const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -13,74 +13,129 @@ function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
 }
 
+const isInside = (land: Land, { x, y }: Spot) => x >= land.from.x && x <= land.to.x && y >= land.from.y && y <= land.to.y
+
 describe('layoutVillage', () => {
   it('still makes a village when the project has no task yet', () => {
     const layout = layoutVillage([])
-    expect(layout.buildings.size).toBe(0)
-    expect(layout.radius).toBeGreaterThan(0)
+    expect(layout.departments.size).toBe(0)
+    expect(route(layout, layout.mill.gate, layout.dock.gate).length).toBeGreaterThan(2)
   })
 
-  it.each([1, 2, 8, 16, 30])('keeps %i buildings apart, off the plaza and on dry land', (count) => {
+  it.each([1, 2, 8, 16, 30])('gives each of %i departments its own ground, inside the map', (count) => {
     const layout = layoutVillage(taskTypes(count))
-    const spots = [...layout.buildings.values()]
+    const spots = [...layout.departments.values()].map((place) => place.spot)
+    const all = [...spots, layout.church.spot, layout.fire, layout.tent, layout.mill.spot]
 
     expect(spots).toHaveLength(count)
-    if (count > 1) expect(closest(spots)).toBeGreaterThanOrEqual(2.5)
-    // The fire, the tent and the field have their own ground, clear of every building.
-    expect(closest([...spots, layout.fire, layout.tent, layout.field])).toBeGreaterThanOrEqual(2.5)
-    for (const spot of spots) {
-      expect(villageGround(layout, spot)).toBe('grass')
-      expect(distance(spot, { x: 0, y: 0 })).toBeGreaterThanOrEqual(4)
+    expect(closest(all)).toBeGreaterThanOrEqual(1)
+    // Buildings on the same side of the street leave room for their names.
+    for (const side of [-1, 1]) {
+      const row = spots.filter((spot) => Math.sign(spot.y) === side)
+      if (row.length > 1) expect(closest(row)).toBeGreaterThanOrEqual(3)
+    }
+    for (const spot of all) {
+      expect(groundAt(layout, spot)).toBe('built')
+      expect(isInside(layout, spot)).toBe(true)
     }
   })
 
-  it('lays a pier into the river and a wheat field in the forest', () => {
-    const layout = layoutVillage(taskTypes(8))
-    expect(villageGround(layout, layout.dock)).toBe('dock')
-    expect(villageGround(layout, { x: layout.dock.x + 1, y: layout.dock.y })).toBe('water')
-    expect(villageGround(layout, layout.field)).toBe('field')
-    expect(villageGround(layout, layout.fire)).toBe('plaza')
-    expect(villageGround(layout, layout.tent)).toBe('grass')
+  it.each([1, 8, 30])('links every one of %i departments to the church, the mill and the canoe by road', (count) => {
+    const layout = layoutVillage(taskTypes(count))
+    const gates = [...layout.departments.values(), layout.mill, layout.dock].map((place) => place.gate)
+
+    for (const gate of gates) {
+      const way = route(layout, gate, layout.church.gate)
+      expect(way[0]).toEqual(gate)
+      expect(way.at(-1)).toEqual(layout.church.gate)
+      // Step by step along the road, never across the grass.
+      way.slice(1).forEach((spot, index) => expect(distance(spot, way[index])).toBe(1))
+      for (const spot of way) expect(groundAt(layout, spot)).toBe('road')
+    }
   })
 
-  it('puts the river on the +x side and the plaza around the church', () => {
+  it('stands every building beside its gate', () => {
     const layout = layoutVillage(taskTypes(8))
-    expect(villageGround(layout, { x: layout.radius, y: 3 })).toBe('water')
-    expect(villageGround(layout, { x: layout.radius - 3, y: 3 })).toBe('bank')
-    expect(villageGround(layout, { x: 1, y: 1 })).toBe('plaza')
-    expect(villageGround(layout, { x: -layout.radius, y: 0 })).toBe('grass')
+    for (const place of [...layout.departments.values(), layout.church, layout.mill]) {
+      expect(distance(place.spot, place.gate)).toBeLessThan(2)
+    }
+  })
+
+  it('crosses the river by a bridge and moors the canoe on the water', () => {
+    const layout = layoutVillage(taskTypes(4))
+    const bridge = { x: layout.dock.gate.x + 1, y: 0 }
+
+    expect(groundAt(layout, bridge)).toBe('bridge')
+    expect(groundAt(layout, layout.dock.spot)).toBe('river')
+    // The river runs the whole length of the map.
+    expect(groundAt(layout, { x: bridge.x, y: layout.from.y })).toBe('river')
+    expect(groundAt(layout, { x: bridge.x, y: layout.to.y })).toBe('river')
+  })
+})
+
+describe('roadShape', () => {
+  const layout = layoutVillage(taskTypes(1))
+
+  it('names a road tile after the neighbours it leads to: -y, +x, +y, -x', () => {
+    // The first lane leaves the street northwards at x = 2.
+    expect(roadShape(layout, { x: 2, y: 0 })).toBe('1101')
+    expect(roadShape(layout, { x: 1, y: 0 })).toBe('0101')
+    expect(roadShape(layout, { x: 2, y: -1 })).toBe('1010')
+    expect(roadShape(layout, { x: 2, y: -2 })).toBe('0010')
+  })
+
+  it('joins the street to the bridge', () => {
+    expect(roadShape(layout, layout.dock.gate)).toBe('0101')
+  })
+})
+
+describe('route', () => {
+  it('goes straight when there is no road between two tiles', () => {
+    const layout = layoutVillage([])
+    const [from, to] = [{ x: 0, y: 0 }, { x: 0, y: 5 }]
+    expect(route(layout, from, to)).toEqual([from, to])
+  })
+})
+
+describe('isWild', () => {
+  const layout = layoutVillage(taskTypes(4))
+
+  it('keeps trees off the roads, the buildings and the tiles around them', () => {
+    expect(isWild(layout, { x: 0, y: 0 })).toBe(false)
+    expect(isWild(layout, { x: -1, y: -1 })).toBe(false)
+    expect(isWild(layout, layout.from)).toBe(true)
   })
 })
 
 describe('layoutValley', () => {
-  it('makes an empty valley for a studio without project', () => {
-    expect(layoutValley(0)).toEqual([])
+  it('keeps an empty valley: a river and its road', () => {
+    const layout = layoutValley(0)
+    expect(layout.villages).toEqual([])
+    expect([...layout.ground.values()]).toContain('river')
   })
 
-  it.each([1, 2, 12, 100])('places %i villages apart and on dry land', (count) => {
-    const villages = layoutValley(count)
+  it.each([1, 5, 40, 100])('gives each of %i villages its own ground, a street and a bridge', (count) => {
+    const layout = layoutValley(count)
+    expect(layout.villages).toHaveLength(count)
+    if (count > 1) expect(closest(layout.villages)).toBeGreaterThanOrEqual(6)
 
-    expect(villages).toHaveLength(count)
-    if (count > 1) expect(closest(villages)).toBeGreaterThanOrEqual(5)
-    for (const village of villages) expect(valleyGround(village)).toBe('grass')
+    for (const church of layout.villages) {
+      const houses = HAMLET.map((house) => ({ x: church.x + house.x, y: church.y + house.y }))
+      for (const spot of [church, ...houses]) {
+        expect(groundAt(layout, spot)).toBe('built')
+        expect(isInside(layout, spot)).toBe(true)
+      }
+      const street = { x: church.x, y: church.y + 1 }
+      const bridge = { x: church.x + 3, y: church.y + 1 }
+      expect(groundAt(layout, bridge)).toBe('bridge')
+      // From under the church, over the bridge, to the road on the other bank.
+      expect(route(layout, street, { x: bridge.x + 1, y: bridge.y })).toHaveLength(5)
+    }
   })
 
-  it('keeps a large valley roughly square instead of one endless line', () => {
-    const villages = layoutValley(100)
-    const width = Math.max(...villages.map((village) => village.x))
-    const height = Math.max(...villages.map((village) => village.y))
-    expect(width / height).toBeGreaterThan(0.5)
-    expect(width / height).toBeLessThan(2)
-  })
-})
-
-describe('hasTree', () => {
-  it('never grows a tree in a clearing', () => {
-    expect(hasTree({ x: 1, y: 1 }, [{ x: 0, y: 0 }], 3, 1)).toBe(false)
-  })
-
-  it('grows trees elsewhere according to the density', () => {
-    expect(hasTree({ x: 9, y: 9 }, [{ x: 0, y: 0 }], 3, 1)).toBe(true)
-    expect(hasTree({ x: 9, y: 9 }, [{ x: 0, y: 0 }], 3, 0)).toBe(false)
+  it('keeps a hundred villages in a roughly square valley', () => {
+    const { from, to } = layoutValley(100)
+    const [wide, deep] = [to.x - from.x, to.y - from.y]
+    expect(Math.max(wide, deep) / Math.min(wide, deep)).toBeLessThan(1.5)
   })
 })

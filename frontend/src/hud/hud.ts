@@ -1,15 +1,6 @@
 import './hud.css'
 import { setSound } from '../sound'
 
-const night = document.getElementById('night')!
-/** Even the deepest night leaves the village visible. */
-const DARKEST = 0.55
-
-/** Dim the light: 0 is full daylight, 1 is the middle of the night. */
-export function setDarkness(darkness: number) {
-  night.style.opacity = String(darkness * DARKEST)
-}
-
 // The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound.
 const back = document.createElement('button')
 const title = document.createElement('h1')

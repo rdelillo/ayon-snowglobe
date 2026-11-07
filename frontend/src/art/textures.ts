@@ -1,83 +1,106 @@
 import type Phaser from 'phaser'
-import { fillPolygon, HALF_H, HALF_W } from './iso'
+import { drawShape, fillShape, HALF_H, HALF_W } from './iso'
 
 /**
- * Every picture of the game, drawn by code and registered under a texture name.
+ * Every picture of the game, registered under a texture name.
  *
- * To use real illustrations, load images under the same names before this runs:
- * a name that already exists is left alone. An illustration must follow the same rules:
- * - a tile is 64 x 32 pixels, and the picture stands on the bottom centre of its image,
- *   which is the front corner of the ground it occupies;
- * - 'cabin-roof' has the same size as 'cabin' and is drawn in white and grey:
- *   it is laid over the cabin and tinted with the colour of the task type;
- * - crates and smoke start from the roof of the cabin and end at the door of the church:
- *   `roofOf` and `doorOf` in scene/life.ts say where those are in these drawings.
+ * Ground, roads, river, houses, mill and trees come from the Isometric Medieval Pack by
+ * Artyom Zagorskiy (CC0, see pack/LICENSE.txt). What the pack lacks is drawn here, in its style.
+ *
+ * To change the look, replace the images in pack/ or load others under the same names:
+ * - a ground block is 94 pixels wide; its top face is a 94 x 54 diamond above 43 pixels of earth;
+ * - a road block is named after where it leads: 'road-1010' goes towards -y and +y
+ *   (the four digits stand for -y, +x, +y, -x);
+ * - everything else stands on the bottom centre of its image.
  */
+const pack = import.meta.glob<string>('./pack/*.png', { eager: true, query: '?url', import: 'default' })
+
+/** Call from a scene's `preload`. The images are part of the page's script: no request is made. */
+export function loadTextures(scene: Phaser.Scene) {
+  for (const [path, url] of Object.entries(pack)) {
+    const name = path.slice('./pack/'.length, -'.png'.length)
+    if (!scene.textures.exists(name)) scene.load.image(name, url)
+  }
+}
+
+/** The four roof colours the pack offers. */
+const ROOFS = { red: 0, wood: 35, green: 140, blue: 215 }
+
+/** The roof closest in hue to a colour, like '#3498db': 'red', 'wood', 'green' or 'blue'. */
+export function roofFor(color: string): string {
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16) / 255)
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)]
+  let hue = 0
+  if (max !== min) {
+    if (max === r) hue = ((g - b) / (max - min)) * 60
+    else if (max === g) hue = (2 + (b - r) / (max - min)) * 60
+    else hue = (4 + (r - g) / (max - min)) * 60
+  }
+  const gap = (roof: number) => Math.min(Math.abs(hue - roof), 360 - Math.abs(hue - roof))
+  const names = Object.keys(ROOFS) as (keyof typeof ROOFS)[]
+  return names.reduce((best, name) => (gap(ROOFS[name]) < gap(ROOFS[best]) ? name : best))
+}
+
+/** The green of the pack's grass. */
+const GRASS = 0x94c468
+
+/** Call from a scene's `create`: draws what the pack does not have. */
 export function createTextures(scene: Phaser.Scene) {
-  const cabin = { size: 2, wall: 26, ridge: 22 }
-  bake(scene, 'cabin', 150, 126, (g) => house(g, { ...cabin, walls: [0x7a4f33, 0x9a6a45], door: 0x4a2f1e }))
-  bake(scene, 'cabin-roof', 150, 126, (g) => roof(g, { ...cabin, slopes: [0xd9d9d9, 0xffffff] }))
-
-  bake(scene, 'church', 220, 246, (g) => {
-    const nave = { size: 3, wall: 40, ridge: 34 }
-    house(g, { ...nave, walls: [0xcbbf9f, 0xe9dfc3], door: 0x6b4a2f })
-    roof(g, { ...nave, slopes: [0x7d3528, 0x9c4332] })
-    // The steeple stands on the middle of the nave, 78 pixels up.
-    g.translateCanvas(0, -78)
-    const steeple = { size: 1, wall: 46, ridge: 40 }
-    house(g, { ...steeple, walls: [0xcbbf9f, 0xe9dfc3] })
-    roof(g, { ...steeple, slopes: [0x7d3528, 0x9c4332] })
+  // The top of a grass block without its outline: laid over the blocks, it turns a grid of tiles into a meadow.
+  bake(scene, 'lawn', 2 * HALF_W + 2, 2 * HALF_H + 2, (g) => {
+    const [w, h] = [HALF_W + 1, HALF_H + 1]
+    fillShape(g, GRASS, [[0, -2 * h], [w, -h], [0, 0], [-w, -h]])
   })
 
-  bake(scene, 'crate', 36, 34, (g) => {
-    const box = { size: 0.5, wall: 16, ridge: 0 }
-    const c = corners(box)
-    house(g, { ...box, walls: [0xa9773f, 0xc9965a] })
-    fillPolygon(g, 0xdcb277, [c.frontTop, c.rightTop, c.backTop, c.leftTop])
+  bake(scene, 'crate', 30, 32, (g) => {
+    drawShape(g, 0xc48a45, [[-12, -8], [0, -2], [0, -16], [-12, -22]]) // left side
+    drawShape(g, 0xa56a33, [[12, -8], [0, -2], [0, -16], [12, -22]]) // right side
+    drawShape(g, 0xf0c27a, [[0, -16], [12, -22], [0, -28], [-12, -22]]) // lid
   })
 
-  bake(scene, 'trapper', 28, 46, (g) => {
-    g.fillStyle(0x000000, 0.15).fillEllipse(0, -3, 22, 8)
-    g.fillStyle(0x4a3524).fillRect(-6, -13, 5, 11).fillRect(1, -13, 5, 11) // legs
-    g.fillStyle(0xa8452f).fillRoundedRect(-8, -30, 16, 19, 4) // coat
-    g.fillStyle(0xf1c9a5).fillCircle(0, -34, 6) // face
-    g.fillStyle(0x5b3a22).fillEllipse(0, -39, 16, 8) // fur hat
+  bake(scene, 'trapper', 26, 44, (g) => {
+    drawShape(g, 0x5a4034, [[-6, -2], [-6, -14], [6, -14], [6, -2]]) // legs
+    drawShape(g, 0xd9453b, [[-8, -12], [-8, -28], [8, -28], [8, -12]]) // coat
+    g.fillStyle(0xf2c9a0).lineStyle(3, 0x33263a).fillCircle(0, -32, 6).strokeCircle(0, -32, 6) // face
+    drawShape(g, 0x7a5236, [[-8, -34], [-6, -41], [6, -41], [8, -34]]) // fur hat
   })
 
-  bake(scene, 'parachute', 64, 76, (g) => {
-    g.lineStyle(1, 0x3d2a1a).lineBetween(-26, -52, 0, 0).lineBetween(26, -52, 0, 0)
-    g.fillStyle(0xd9482f).fillEllipse(0, -56, 60, 36)
-    g.fillStyle(0xf5f1e3).fillEllipse(0, -56, 22, 36)
+  bake(scene, 'parachute', 60, 70, (g) => {
+    g.lineStyle(2, 0x33263a).lineBetween(-24, -42, 0, -4).lineBetween(24, -42, 0, -4).lineBetween(0, -42, 0, -4)
+    drawShape(g, 0xf4f1e8, [[-26, -42], [-22, -58], [-8, -67], [8, -67], [22, -58], [26, -42]])
+    drawShape(g, 0xe8433f, [[-9, -42], [-8, -67], [8, -67], [9, -42]])
   })
 
-  bake(scene, 'boat', 80, 70, (g) => {
-    fillPolygon(g, 0x6b4a2f, [[-36, -14], [36, -14], [26, 0], [-26, 0]])
-    g.fillStyle(0x3d2a1a).fillRect(-2, -62, 4, 48)
-    g.fillStyle(0xf5f1e3).fillTriangle(4, -60, 4, -20, 30, -20)
+  // A canoe, lying along the river.
+  bake(scene, 'canoe', 64, 40, (g) => {
+    drawShape(g, 0xc9793d, [[26, -34], [14, -20], [-14, -4], [-28, -2], [-22, -12], [6, -30]])
+    drawShape(g, 0x8e4f2a, [[14, -24], [-12, -9], [-16, -10], [10, -26]])
   })
 
-  bake(scene, 'tent', 150, 110, (g) => {
-    const canvas = { size: 2, wall: 12, ridge: 34 }
-    // The white rectangle on its lit side is the sheet the reviews are projected on.
-    house(g, { ...canvas, walls: [0x4f6142, 0x6c8259], door: 0xf5f1e3 })
-    roof(g, { ...canvas, slopes: [0x43543a, 0x5d7350] })
+  // The review tent; the pale panel on its right side is the sheet the reviews are projected on.
+  bake(scene, 'tent', 76, 60, (g) => {
+    drawShape(g, 0x8fa37a, [[-34, -18], [-8, -52], [26, -34], [2, -2]]) // left slope
+    drawShape(g, 0x6f8560, [[2, -2], [-8, -52], [26, -34], [34, -18]]) // right side
+    drawShape(g, 0xf4f1e8, [[8, -10], [4, -32], [22, -26], [26, -18]]) // sheet
   })
 
-  bake(scene, 'fire', 36, 40, (g) => {
-    g.fillStyle(0x4a2f1e).fillRect(-14, -8, 28, 6)
-    g.fillStyle(0xe8742c).fillTriangle(-10, -8, 10, -8, 0, -36)
-    g.fillStyle(0xf7d154).fillTriangle(-5, -8, 5, -8, 0, -24)
+  bake(scene, 'fire', 34, 40, (g) => {
+    drawShape(g, 0x7a5236, [[-14, -4], [-12, -10], [12, -10], [14, -4]]) // logs
+    drawShape(g, 0xf0672e, [[-9, -9], [-11, -20], [-3, -17], [0, -36], [5, -19], [11, -22], [9, -9]])
+    drawShape(g, 0xffd34d, [[-4, -10], [0, -22], [4, -10]])
   })
 
-  bake(scene, 'smoke', 16, 16, (g) => g.fillStyle(0xffffff, 0.8).fillCircle(0, -8, 7))
-
-  bake(scene, 'tree', 60, 90, (g) => {
-    g.fillStyle(0x000000, 0.15).fillEllipse(0, -7, 34, 14)
-    g.fillStyle(0x6b4a2f).fillRect(-4, -20, 8, 16)
-    for (const [width, base, color] of [[52, 16, 0x2f6b3c], [42, 36, 0x377a45], [30, 54, 0x3f8a4e]]) {
-      g.fillStyle(color).fillTriangle(-width / 2, -base, width / 2, -base, 0, -base - 34)
-    }
+  // A flag on its pole: white, to be tinted with the colour of a task type.
+  bake(scene, 'pennant', 24, 44, (g) => {
+    g.lineStyle(3, 0x33263a).lineBetween(-8, 0, -8, -42)
+    drawShape(g, 0xffffff, [[-8, -42], [10, -35], [-8, -28]])
   })
+
+  bake(scene, 'leaf', 8, 6, (g) => g.fillStyle(0xd6e86a).fillEllipse(0, -3, 8, 5))
+  bake(scene, 'firefly', 6, 6, (g) => g.fillStyle(0xf7ff9a).fillCircle(0, -3, 3))
+  // The shadow of a cloud and the glow of a lamp: soft blots.
+  blot(scene, 'shadow', 400, 200, '26, 36, 64', 0.3)
+  blot(scene, 'glow', 120, 120, '255, 200, 97', 0.7)
 }
 
 type Graphics = Phaser.GameObjects.Graphics
@@ -92,48 +115,17 @@ function bake(scene: Phaser.Scene, key: string, width: number, height: number, d
   graphics.destroy()
 }
 
-interface Shape {
-  /** Side of the square footprint, in tiles. */
-  size: number
-  /** Height of the walls, in pixels. */
-  wall: number
-  /** Height of the roof ridge above the walls, in pixels. */
-  ridge: number
-}
-
-/** The corners of a house standing on (0, 0): its front corner, at ground level. */
-function corners({ size, wall, ridge }: Shape) {
-  const [w, h] = [size * HALF_W, size * HALF_H]
-  return {
-    front: [0, 0],
-    left: [-w, -h],
-    right: [w, -h],
-    frontTop: [0, -wall],
-    leftTop: [-w, -h - wall],
-    rightTop: [w, -h - wall],
-    backTop: [0, -2 * h - wall],
-    // The ridge runs from above the left wall to above the hidden back wall.
-    ridgeFront: [-w / 2, -h / 2 - wall - ridge],
-    ridgeBack: [w / 2, (-3 * h) / 2 - wall - ridge],
-  }
-}
-
-/** Walls: the left one (in shade, with the gable) and the right one (lit, with the door). */
-function house(g: Graphics, shape: Shape & { walls: [number, number]; door?: number }) {
-  const c = corners(shape)
-  fillPolygon(g, shape.walls[0], [c.left, c.front, c.frontTop, c.ridgeFront, c.leftTop])
-  fillPolygon(g, shape.walls[1], [c.front, c.right, c.rightTop, c.frontTop])
-  if (shape.door !== undefined) {
-    // A point on the right wall: `along` its length (0 to 1), `up` pixels above the ground.
-    const onWall = (along: number, up: number) => [c.right[0] * along, c.right[1] * along - up]
-    const height = shape.wall * 0.65
-    fillPolygon(g, shape.door, [onWall(0.4, 0), onWall(0.6, 0), onWall(0.6, height), onWall(0.4, height)])
-  }
-}
-
-/** Roof: the far slope first, then the near one over it. */
-function roof(g: Graphics, shape: Shape & { slopes: [number, number] }) {
-  const c = corners(shape)
-  fillPolygon(g, shape.slopes[0], [c.leftTop, c.backTop, c.ridgeBack, c.ridgeFront])
-  fillPolygon(g, shape.slopes[1], [c.frontTop, c.rightTop, c.ridgeBack, c.ridgeFront])
+/** An ellipse of colour ('red, green, blue') that fades from `alpha` at its centre to nothing at its edge. */
+function blot(scene: Phaser.Scene, key: string, width: number, height: number, color: string, alpha: number) {
+  if (scene.textures.exists(key)) return
+  const canvas = scene.textures.createCanvas(key, width, height)!
+  const context = canvas.getContext()
+  // A round gradient, squashed to the shape of the image.
+  context.scale(1, height / width)
+  const fade = context.createRadialGradient(width / 2, width / 2, 0, width / 2, width / 2, width / 2)
+  fade.addColorStop(0, `rgba(${color}, ${alpha})`)
+  fade.addColorStop(1, `rgba(${color}, 0)`)
+  context.fillStyle = fade
+  context.fillRect(0, 0, width, width)
+  canvas.refresh()
 }

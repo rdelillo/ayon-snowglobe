@@ -1,6 +1,10 @@
 Village, an addon for AYON
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
+The pictures in frontend/src/art/pack are the Isometric Medieval Pack by Artyom Zagorskiy,
+https://artyom-zagorskiy.itch.io/isometric-medieval-pack, released under CC0 1.0 Universal
+(see frontend/src/art/pack/LICENSE.txt in the source repository).
+
 The built page (frontend/dist) bundles Phaser, https://phaser.io,
 which is distributed under the following license:
 

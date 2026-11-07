@@ -13,12 +13,12 @@ export interface Rules {
 }
 
 /** How a new version reaches the church. */
-export type Arrival = 'zipline' | 'parachute' | 'harvest'
+export type Arrival = 'road' | 'parachute' | 'harvest'
 
 export function arrivalOf(publish: Pick<Publish, 'taskType' | 'machine'>, rules: Rules): Arrival {
   if (publish.machine && matches(rules.farmMachines, publish.machine)) return 'harvest'
   if (publish.taskType && rules.ingestTaskTypes.includes(publish.taskType)) return 'parachute'
-  return 'zipline'
+  return 'road'
 }
 
 /** What a change of status means for a version. */
