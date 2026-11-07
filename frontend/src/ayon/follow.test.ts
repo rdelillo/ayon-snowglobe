@@ -21,9 +21,9 @@ const anna: Publish = {
 
 /** Start following a village and hand back what a test needs to play AYON's part. */
 function follow() {
-  const village: Village = { project: 'demo', since: 0, buildings: [], publishes: [] }
+  const village: Village = { project: 'demo', since: 0, publishes: [] }
   const changes: string[] = []
-  followVillage(session, village, (change, publish) => changes.push(`${change} ${publish.id}`))
+  followVillage(session, village, (batch) => changes.push(...batch.map(({ kind, publish }) => `${kind} ${publish.id}`)))
   const { onOpen, onEvent } = vi.mocked(listen).mock.calls[0][3]
   const emit = (topic: string, entityId: string) => onEvent({ topic, summary: { entityId } })
   return { village, changes, onOpen, emit }

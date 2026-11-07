@@ -1,0 +1,25 @@
+/** Rules about time: replaying the day, and the light of the hour. Pure, like the rest of the model. */
+
+/** A publish older than this is history: it is replayed instead of being shown at once. */
+const LIVE_MS = 10_000
+
+/**
+ * How long to wait before showing each publish, given when it was made.
+ * Live publishes show at once. Older ones are replayed in order, squeezed into `replayMs`.
+ */
+export function showDelays(publishedAt: number[], now: number, replayMs: number): number[] {
+  const history = publishedAt.filter((time) => now - time > LIVE_MS)
+  const start = Math.min(...history)
+  return publishedAt.map((time) => (now - time > LIVE_MS ? ((time - start) / (now - start)) * replayMs : 0))
+}
+
+const DAWN = [5, 7]
+const DUSK = [18, 21]
+
+/** How dark it is at a given hour of the day: 0 in daylight, 1 at night, in between at dawn and dusk. */
+export function darkness(hour: number): number {
+  if (hour < DAWN[0] || hour >= DUSK[1]) return 1
+  if (hour < DAWN[1]) return (DAWN[1] - hour) / (DAWN[1] - DAWN[0])
+  if (hour < DUSK[0]) return 0
+  return (hour - DUSK[0]) / (DUSK[1] - DUSK[0])
+}

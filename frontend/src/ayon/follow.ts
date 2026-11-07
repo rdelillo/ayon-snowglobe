@@ -13,28 +13,29 @@ const BATCH_MS = 250
 const COOLDOWN_MS = 2000
 const RETRY_MS = 5000
 
-export type Change = 'new' | 'updated' | 'removed'
+export interface Change {
+  kind: 'new' | 'updated' | 'removed'
+  publish: Publish
+}
 
 /**
  * Keep a village up to date: load its publishes, then follow live events.
- * `onChange` is called for every publish added, refreshed or removed.
- * Returns a function that stops.
+ * `onChange` receives what was added, refreshed or removed, one answer from AYON at a time:
+ * the whole day first, then each live publish. Returns a function that stops.
  */
-export function followVillage(
-  session: Session,
-  village: Village,
-  onChange: (change: Change, publish: Publish) => void,
-): () => void {
+export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void): () => void {
   const pending = new Set<string>()
   let queue = Promise.resolve()
   let lastFetch = 0
   let stopped = false
 
   const record = (publishes: Publish[]) => {
+    const changes: Change[] = []
     for (const publish of publishes) {
-      const change = recordPublish(village, publish)
-      if (change !== 'ignored') onChange(change, publish)
+      const kind = recordPublish(village, publish)
+      if (kind !== 'ignored') changes.push({ kind, publish })
     }
+    if (changes.length) onChange(changes)
   }
 
   // One request at a time, so answers apply in order. Any failure ends in a full catch-up.
@@ -61,7 +62,7 @@ export function followVillage(
     onEvent: ({ topic, summary }) => {
       if (topic === DELETED) {
         const removed = removePublish(village, summary.entityId)
-        if (removed) onChange('removed', removed)
+        if (removed) onChange([{ kind: 'removed', publish: removed }])
         return
       }
       if (pending.size === 0) {

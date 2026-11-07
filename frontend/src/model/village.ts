@@ -3,7 +3,6 @@ export interface Village {
   project: string
   /** Only publishes made from this moment on are part of the village. */
   since: number
-  buildings: Building[]
   publishes: Publish[]
 }
 
@@ -11,7 +10,8 @@ export interface Village {
 export interface Building {
   taskType: string
   color: string
-  taskCount: number
+  /** Share of its tasks that are in progress, from 0 to 1: how hard the department is working. */
+  workload: number
 }
 
 /** One published version: the crate that travels from a building to the church. */

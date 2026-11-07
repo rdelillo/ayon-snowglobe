@@ -27,6 +27,23 @@ export function createTextures(scene: Phaser.Scene) {
     roof(g, { ...steeple, slopes: [0x7d3528, 0x9c4332] })
   })
 
+  bake(scene, 'crate', 36, 34, (g) => {
+    const box = { size: 0.5, wall: 16, ridge: 0 }
+    const c = corners(box)
+    house(g, { ...box, walls: [0xa9773f, 0xc9965a] })
+    fillPolygon(g, 0xdcb277, [c.frontTop, c.rightTop, c.backTop, c.leftTop])
+  })
+
+  bake(scene, 'trapper', 28, 46, (g) => {
+    g.fillStyle(0x000000, 0.15).fillEllipse(0, -3, 22, 8)
+    g.fillStyle(0x4a3524).fillRect(-6, -13, 5, 11).fillRect(1, -13, 5, 11) // legs
+    g.fillStyle(0xa8452f).fillRoundedRect(-8, -30, 16, 19, 4) // coat
+    g.fillStyle(0xf1c9a5).fillCircle(0, -34, 6) // face
+    g.fillStyle(0x5b3a22).fillEllipse(0, -39, 16, 8) // fur hat
+  })
+
+  bake(scene, 'smoke', 16, 16, (g) => g.fillStyle(0xffffff, 0.8).fillCircle(0, -8, 7))
+
   bake(scene, 'tree', 60, 90, (g) => {
     g.fillStyle(0x000000, 0.15).fillEllipse(0, -7, 34, 14)
     g.fillStyle(0x6b4a2f).fillRect(-4, -20, 8, 16)

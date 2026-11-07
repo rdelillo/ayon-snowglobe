@@ -1,3 +1,13 @@
+/* The night: a dark blue veil over the game, more or less opaque with the hour. */
+#night {
+  position: absolute;
+  inset: 0;
+  background: #0b1433;
+  opacity: 0;
+  transition: opacity 3s;
+  pointer-events: none;
+}
+
 /* A wooden plaque hanging at the top of the screen. */
 #hud {
   position: absolute;

@@ -4,7 +4,7 @@ import { recordPublish, removePublish, whereabouts, type Publish, type Village }
 const HOUR = 3_600_000
 
 function village(since = 0): Village {
-  return { project: 'demo', since, buildings: [], publishes: [] }
+  return { project: 'demo', since, publishes: [] }
 }
 
 function publish(overrides: Partial<Publish> = {}): Publish {
