@@ -279,10 +279,13 @@ export class World {
       hint.textContent = target.hint
       hint.style.transform = `translate(-50%, -100%) translate(${event.offsetX}px, ${event.offsetY - 14}px)`
     })
-    canvas.addEventListener('pointerleave', () => {
-      hint.hidden = true
-      ring.visible = false
-    })
+    // Leaving, or zooming, changes what is under the pointer: the hint goes until the pointer moves again.
+    for (const gone of ['pointerleave', 'wheel']) {
+      canvas.addEventListener(gone, () => {
+        hint.hidden = true
+        ring.visible = false
+      })
+    }
     canvas.addEventListener('pointerdown', () => {
       hint.hidden = true
     })

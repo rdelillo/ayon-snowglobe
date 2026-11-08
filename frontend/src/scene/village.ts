@@ -59,7 +59,8 @@ const FOLDER_DEPTH = 2
 export class VillageLife {
   private readonly village: Village
   private readonly setting: Setting
-  private rules!: Rules
+  /** How the project reads statuses and machines; nothing counts as delivered or sent back until it is known. */
+  private rules = NO_RULES
   private chimneys!: Chimneys
   private workers!: Workers
   private stock?: Stock
@@ -129,8 +130,8 @@ export class VillageLife {
     const { project, publishes } = narrowTo(this.village, this.folder)
     const replay = this.replaying ? ' · replaying the day' : ''
     // The score of the day; before the rules are known, only what was made.
-    const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules ?? NO_RULES)
-    showPlaque(`${project} · ${made} presents · ${inReview} in review · ${sentBack} sent back · ${delivered} delivered${replay}`, this.wayBack())
+    const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
+    showPlaque(`${project} · today: ${made} presents · ${inReview} in review · ${sentBack} sent back · ${delivered} delivered${replay}`, this.wayBack())
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
       this.updateHud()
@@ -162,25 +163,22 @@ export class VillageLife {
     // Every present ends up in the church, whatever building it came from.
     // What the player can point at: each says how it stands now, and opens its ledger.
     const today = () => narrowTo(this.village, this.folder)
-    const count = (holds: (publish: Publish) => boolean) => today().publishes.filter(holds).length
     const targets = new Map<string, () => Target>()
-    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, hint: () => string) => {
-      targets.set(keyOf(hex), () => ({ hint: hint(), at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
+    /** Something at `hex` that holds some of the day's presents: `say` tells how many, a click lists them. */
+    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string) => {
+      targets.set(keyOf(hex), () => ({ hint: say(today().publishes.filter(holds).length), at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
     }
-    const isFromFarm = (publish: Publish) => arrivalOf(publish, this.rules) === 'harvest'
-    const isDelivered = (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered'
-    offer(place.church, 'Church', () => true, () => `Church · ${count(() => true)} presents today`)
-    offer(place.stock, 'Stock', () => true, () => `The day's presents · ${count(() => true)}`)
-    offer(place.tent, 'Review tent', (publish) => publish.inReview, () => `Review tent · ${count((publish) => publish.inReview)} in review`)
-    offer(place.mill.spot, 'Mill', isFromFarm, () => `Mill · ${count(isFromFarm)} renders from the farm`)
-    offer(place.dock.spot, 'Canoe', isDelivered, () => `Canoe · ${count(isDelivered)} delivered`)
+    offer(place.church, 'Church', () => true, (count) => `Church · ${count} presents today`)
+    offer(place.stock, 'Stock', () => true, (count) => `The day's presents · ${count}`)
+    offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${count} in review`)
+    offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${count} renders from the farm`)
+    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} delivered`)
     this.project.departments.forEach(({ taskType, color }, nth) => {
       const { spot } = place.departments.get(taskType)!
       const roof = toWorld(spot, heightOf(buildingFor(nth, color)))
       this.roofs.set(taskType, roof)
       this.signs.set(taskType, world.label(taskType, roof.clone().setY(roof.y + 0.4)))
-      offer(spot, taskType, (publish) => publish.taskType === taskType, () => {
-        const made = count((publish) => publish.taskType === taskType)
+      offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
         return [taskType, `level ${levelOf(made)}`, `${made} presents today`, ...(artists.length ? [artists.join(', ')] : [])].join(' · ')
       })
@@ -236,7 +234,7 @@ export class VillageLife {
   private onChange(changes: Change[]) {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     this.showArrivals(fresh)
-    for (const publish of fresh) if (Date.now() - publish.publishedAt < NEWS_MS) announce(`${publish.author} published ${publish.name}`)
+    for (const publish of fresh) if (Date.now() - publish.publishedAt < NEWS_MS && inFolder(publish, this.folder)) announce(`${publish.author} published ${publish.name}`)
 
     for (const { kind, publish } of changes) {
       const isMoment = kind === 'statusChanged' || kind === 'commented'

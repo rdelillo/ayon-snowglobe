@@ -32,7 +32,7 @@ export interface Publish {
 }
 
 /**
- * Add a publish, or refresh it if its status changed.
+ * Add a publish, or refresh it if its status changed, or whether it is in review.
  * 'ignored' means there is nothing new to show: too old, or already known as is.
  */
 export function recordPublish(village: Village, publish: Publish): 'new' | 'updated' | 'ignored' {
@@ -40,7 +40,8 @@ export function recordPublish(village: Village, publish: Publish): 'new' | 'upda
 
   const index = village.publishes.findIndex((known) => known.id === publish.id)
   if (index >= 0) {
-    if (village.publishes[index].status === publish.status) return 'ignored'
+    const known = village.publishes[index]
+    if (known.status === publish.status && known.inReview === publish.inReview) return 'ignored'
     village.publishes[index] = publish
     return 'updated'
   }
