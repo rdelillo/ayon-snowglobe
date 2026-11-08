@@ -20,6 +20,9 @@ type OnFrame = (seconds: number, delta: number) => void
 export interface Target {
   hint: string
   onClick?: () => void
+  /** Where it stands and how far it reaches, in hexagon widths: a ring shows there while it is pointed at. */
+  at?: THREE.Vector3
+  reach?: number
 }
 type Pick = (point: THREE.Vector3) => Target | undefined
 
@@ -240,6 +243,11 @@ export class World {
     const ray = new THREE.Raycaster()
     let pressedAt = { x: 0, y: 0 }
 
+    // A golden ring lies on the ground around what the pointer is over.
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.04, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.85, depthTest: false }))
+    ring.visible = false
+    ring.renderOrder = 1
+    this.scene.add(ring)
     const hint = document.createElement('span')
     hint.className = 'label hint'
     hint.hidden = true
@@ -264,11 +272,17 @@ export class World {
       const target = event.buttons === 0 ? targetAt(event) : undefined
       canvas.style.cursor = target?.onClick ? 'pointer' : ''
       hint.hidden = !target
+      ring.visible = !!target?.at
+      if (target?.at) ring.position.copy(target.at).setY(0.06)
+      ring.scale.setScalar(target?.reach ?? 1)
       if (!target) return
       hint.textContent = target.hint
       hint.style.transform = `translate(-50%, -100%) translate(${event.offsetX}px, ${event.offsetY - 14}px)`
     })
-    canvas.addEventListener('pointerleave', () => (hint.hidden = true))
+    canvas.addEventListener('pointerleave', () => {
+      hint.hidden = true
+      ring.visible = false
+    })
     canvas.addEventListener('pointerdown', () => {
       hint.hidden = true
     })

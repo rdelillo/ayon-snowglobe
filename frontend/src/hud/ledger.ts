@@ -81,10 +81,12 @@ function pick(present?: Publish) {
   text.placeholder = `A comment on ${present.name}`
 }
 
-close.onclick = () => {
+/** Close the ledger as its reader would, telling whoever opened it. */
+export function dismissLedger() {
   actions?.onClose()
   closeLedger()
 }
+close.onclick = dismissLedger
 
 form.onsubmit = async (event) => {
   event.preventDefault()

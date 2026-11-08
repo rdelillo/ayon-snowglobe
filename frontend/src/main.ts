@@ -28,13 +28,14 @@ async function start() {
   const [projects] = await Promise.all([fetchActiveProjects(session), loadKit()])
   const world = new World(document.getElementById('game')!)
   const valley = buildValley(world, projects)
+  document.getElementById('loading')!.remove()
 
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
     showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
     world.pick = (point) => {
       const site = siteAt(valley, point)
-      return site && { hint: `${projects[valley.sites.indexOf(site)].name} · click to enter`, onClick: () => enter(site) }
+      return site && { hint: `${projects[valley.sites.indexOf(site)].name} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
     }
   }
   const enter = (site: Site) => {
@@ -57,5 +58,5 @@ async function start() {
 }
 
 start().catch((error: Error) => {
-  document.getElementById('game')!.textContent = `The village could not load: ${error.message}`
+  document.getElementById('loading')!.textContent = `The village could not load: ${error.message}`
 })

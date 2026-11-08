@@ -1,3 +1,14 @@
+/* Shown until the valley is there, or to say why it is not. */
+#loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: bold;
+  color: #3d2a1a;
+}
+
 /* Names floating over the map: cream letters with a dark outline, readable over any scenery. */
 .label {
   position: absolute;

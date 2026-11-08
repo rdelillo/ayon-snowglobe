@@ -5,7 +5,7 @@ import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, showPlaque } from '../hud/hud'
-import { closeLedger, fillLedger, openLedger } from '../hud/ledger'
+import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
@@ -165,7 +165,7 @@ export class VillageLife {
     const count = (holds: (publish: Publish) => boolean) => today().publishes.filter(holds).length
     const targets = new Map<string, () => Target>()
     const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, hint: () => string) => {
-      targets.set(keyOf(hex), () => ({ hint: hint(), onClick: () => this.openLedger(name, holds) }))
+      targets.set(keyOf(hex), () => ({ hint: hint(), at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
     }
     const isFromFarm = (publish: Publish) => arrivalOf(publish, this.rules) === 'harvest'
     const isDelivered = (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered'
@@ -186,6 +186,15 @@ export class VillageLife {
       })
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
+
+    // Escape closes the open ledger, or takes the player back to the valley.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (this.ledger) dismissLedger()
+      else this.wayBack().onClick()
+    }
+    window.addEventListener('keydown', onKey)
+    this.undo.push(() => window.removeEventListener('keydown', onKey))
 
     // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))

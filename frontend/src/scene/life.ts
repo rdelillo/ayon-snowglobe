@@ -20,6 +20,8 @@ export interface Setting {
   roofs: Map<string, THREE.Vector3>
 }
 
+/** A walker takes this much of the way to come out of a door, or to go in. */
+const DOORSTEP = 0.6
 /** How far a helper walks in a second: a hexagon is 2 wide. */
 const HELPER_SPEED = 1.3
 /** No two helpers take quite the same line: each strays this far from the middle of the road, at most. */
@@ -83,6 +85,8 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
     }
     line.getPointAt(done / length, object.position)
     if (!onFoot) return
+    // Walkers grow out of the door they leave and shrink into the one they reach.
+    object.scale.setScalar(Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP)))
     const heading = line.getTangentAt(done / length)
     object.rotation.y = Math.atan2(heading.x, heading.z)
     object.position.y += Math.abs(Math.sin(seconds * 6 + length)) * 0.035
