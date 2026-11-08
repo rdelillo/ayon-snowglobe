@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrivalOf, fateOf, type Rules } from './rules'
+import { arrivalOf, fateOf, tallyOf, type Rules } from './rules'
 
 const rules: Rules = {
   ingestTaskTypes: ['Ingest', 'Edit'],
@@ -40,5 +40,17 @@ describe('fateOf', () => {
     ['Approved', 'kept'],
   ])('a version set to %s is %s', (status, fate) => {
     expect(fateOf(status, rules)).toBe(fate)
+  })
+})
+
+describe('tallyOf', () => {
+  it('counts what was made, what is in review, sent back and delivered', () => {
+    const day = [
+      { status: 'Pending review', inReview: true },
+      { status: 'Delivered', inReview: true },
+      { status: 'Retake', inReview: false },
+      { status: 'Approved', inReview: false },
+    ]
+    expect(tallyOf(day, rules)).toEqual({ made: 4, inReview: 2, sentBack: 1, delivered: 1 })
   })
 })

@@ -34,7 +34,7 @@ async function start() {
     showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
     world.pick = (point) => {
       const site = siteAt(valley, point)
-      return site && (() => enter(site))
+      return site && { hint: `${projects[valley.sites.indexOf(site)].name} · click to enter`, onClick: () => enter(site) }
     }
   }
   const enter = (site: Site) => {

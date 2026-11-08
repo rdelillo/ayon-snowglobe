@@ -38,3 +38,21 @@ function matches(expression: string, text: string): boolean {
     return false
   }
 }
+
+/** How the day stands: versions published, those in a review session, sent back, and delivered. */
+export interface Tally {
+  made: number
+  inReview: number
+  sentBack: number
+  delivered: number
+}
+
+export function tallyOf(publishes: Pick<Publish, 'status' | 'inReview'>[], rules: Rules): Tally {
+  const fates = publishes.map((publish) => fateOf(publish.status, rules))
+  return {
+    made: publishes.length,
+    inReview: publishes.filter((publish) => publish.inReview).length,
+    sentBack: fates.filter((fate) => fate === 'sentBack').length,
+    delivered: fates.filter((fate) => fate === 'delivered').length,
+  }
+}

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeFolders,
+  countBy,
   inFolder,
+  levelOf,
   narrowTo,
   publishCounts,
   recordPublish,
@@ -132,5 +134,23 @@ describe('whereabouts', () => {
     const demo = village()
     recordPublish(demo, publish({ taskType: null }))
     expect(whereabouts(demo, 0, 8 * HOUR).size).toBe(0)
+  })
+})
+
+describe('countBy', () => {
+  it('counts the publishes of each department, and of each artist', () => {
+    const today = village()
+    recordPublish(today, publish({ id: 'a', taskType: 'Animation', author: 'anna' }))
+    recordPublish(today, publish({ id: 'b', taskType: 'Animation', author: 'boris' }))
+    recordPublish(today, publish({ id: 'c', taskType: null, author: 'anna' }))
+
+    expect(countBy(today, 'taskType')).toEqual(new Map([['Animation', 2]]))
+    expect(countBy(today, 'author')).toEqual(new Map([['anna', 2], ['boris', 1]]))
+  })
+})
+
+describe('levelOf', () => {
+  it.each([[0, 0], [1, 1], [2, 1], [3, 2], [5, 2], [6, 3], [10, 4], [55, 10]])('gives %i publishes level %i', (count, level) => {
+    expect(levelOf(count)).toBe(level)
   })
 })

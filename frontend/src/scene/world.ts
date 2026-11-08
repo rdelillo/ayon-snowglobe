@@ -16,8 +16,12 @@ const SHADOWS_WITHIN = 200
 const CLICK_HEIGHT = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.6)
 
 type OnFrame = (seconds: number, delta: number) => void
-/** What a click on a point of the map does, if anything. */
-type Pick = (point: THREE.Vector3) => (() => void) | undefined
+/** What is at a point of the map: a few words about it, shown when the pointer is over it, and what a click on it does. */
+export interface Target {
+  hint: string
+  onClick?: () => void
+}
+type Pick = (point: THREE.Vector3) => Target | undefined
 
 /**
  * The 3D world: light, camera, and what is shown.
@@ -34,7 +38,7 @@ export class World {
   get lookedAt(): THREE.Vector3 {
     return this.controls.target
   }
-  /** What a click on a point of the map does: set by whoever is in charge of the map at the moment. */
+  /** What is where on the map: set by whoever is in charge of the map at the moment. */
   pick: Pick = () => undefined
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true })
   private readonly scene = new THREE.Scene()
@@ -50,6 +54,7 @@ export class World {
   private tags: { element: HTMLElement; position: THREE.Vector3; kind: 'place' | 'person'; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
+  private framedCentre = new THREE.Vector3()
 
   constructor(parent: HTMLElement) {
     const { renderer, scene, camera } = this
@@ -69,9 +74,12 @@ export class World {
 
     const resize = () => {
       renderer.setSize(parent.clientWidth, parent.clientHeight)
+      // A page opened out of sight has no size yet: the view is framed again when it gets one.
+      const hadNoSize = !(camera.aspect > 0)
       camera.aspect = parent.clientWidth / Math.max(1, parent.clientHeight)
       camera.updateProjectionMatrix()
-      this.limitZoom()
+      if (hadNoSize && camera.aspect > 0) this.frame(this.framedCentre, this.framedWidth)
+      else this.limitZoom()
     }
     resize()
     new ResizeObserver(resize).observe(parent)
@@ -163,7 +171,10 @@ export class World {
 
   /** Look at `centre` with `width` of the map in view, and let the player move and zoom from there. */
   frame(centre: THREE.Vector3, width: number) {
+    this.framedCentre = centre
     this.framedWidth = width
+    // Without a size, there is nothing to frame yet.
+    if (!(this.camera.aspect > 0)) return
     this.limitZoom()
     this.lookAt(centre, this.distanceFor(width))
   }
@@ -229,8 +240,13 @@ export class World {
     const ray = new THREE.Raycaster()
     let pressedAt = { x: 0, y: 0 }
 
-    /** What a click would do where the pointer is: nothing during a journey, or off the ground. */
-    const actionAt = (event: PointerEvent) => {
+    const hint = document.createElement('span')
+    hint.className = 'label hint'
+    hint.hidden = true
+    canvas.after(hint)
+
+    /** What is under the pointer: nothing during a journey, or off the map. */
+    const targetAt = (event: PointerEvent) => {
       if (!this.controls.enabled) return undefined
       const { left, top, width, height } = canvas.getBoundingClientRect()
       ray.setFromCamera(new THREE.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), this.camera)
@@ -241,10 +257,20 @@ export class World {
     canvas.addEventListener('pointerup', (event) => {
       const moved = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y)
       // Only the first finger down can click, and a second finger moves where the press began: a pinch never clicks.
-      if (moved < 8 && event.isPrimary) actionAt(event)?.()
+      if (moved < 8 && event.isPrimary) targetAt(event)?.onClick?.()
     })
     canvas.addEventListener('pointermove', (event) => {
-      if (event.buttons === 0) canvas.style.cursor = actionAt(event) ? 'pointer' : ''
+      // While idle over something: say what it is, beside the pointer.
+      const target = event.buttons === 0 ? targetAt(event) : undefined
+      canvas.style.cursor = target?.onClick ? 'pointer' : ''
+      hint.hidden = !target
+      if (!target) return
+      hint.textContent = target.hint
+      hint.style.transform = `translate(-50%, -100%) translate(${event.offsetX}px, ${event.offsetY - 14}px)`
+    })
+    canvas.addEventListener('pointerleave', () => (hint.hidden = true))
+    canvas.addEventListener('pointerdown', () => {
+      hint.hidden = true
     })
   }
 

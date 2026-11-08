@@ -97,3 +97,21 @@ export function whereabouts(village: Village, now: number, idleAfterMs: number):
   }
   return places
 }
+
+/** How many publishes each department, or each artist, made today. */
+export function countBy(village: Village, who: 'taskType' | 'author'): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const publish of village.publishes) {
+    const name = publish[who]
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return counts
+}
+
+/**
+ * The level a number of publishes earns: each level takes one more publish than the one before.
+ * Level 1 at 1 publish, 2 at 3, 3 at 6, 4 at 10, and so on; 0 without any.
+ */
+export function levelOf(count: number): number {
+  return Math.floor((Math.sqrt(8 * count + 1) - 1) / 2)
+}

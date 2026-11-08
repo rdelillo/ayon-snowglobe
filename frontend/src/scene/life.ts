@@ -366,8 +366,8 @@ export class Villagers {
     private readonly placeOf: (taskType: string) => Place | undefined,
   ) {}
 
-  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. */
-  update(places: Map<string, string>) {
+  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. `titleOf` is what each one's tag says. */
+  update(places: Map<string, string>, titleOf: (name: string) => string) {
     const here = new Set<string>()
     const queues = new Map<string, number>()
     // In name order, so that people keep their place in the queue from one update to the next.
@@ -384,6 +384,7 @@ export class Villagers {
         .addScaledVector(towardsStreet, 0.75 + Math.floor(rank / 4) * 0.25 + (rank % 2) * 0.08)
         .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
       this.moveTo(name, spot, towardsStreet)
+      this.people.get(name)!.tag.textContent = titleOf(name)
       here.add(name)
     }
     for (const [name, { body, tag }] of this.people) {

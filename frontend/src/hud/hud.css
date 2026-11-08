@@ -16,6 +16,17 @@
   font-size: 11px;
 }
 
+/* What the pointer is over: a small plaque beside it. */
+.label.hint {
+  padding: 3px 10px;
+  font-size: 14px;
+  color: #3d2a1a;
+  text-shadow: none;
+  background: #f1e2b8;
+  border: 2px solid #3d2a1a;
+  border-radius: 8px;
+}
+
 .label[hidden] {
   display: none;
 }
@@ -47,7 +58,7 @@
 
 #hud h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
   text-shadow: 0 2px 0 #3d2a1a;
 }
 
