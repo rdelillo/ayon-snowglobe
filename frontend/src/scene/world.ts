@@ -10,6 +10,8 @@ const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4
 /** The room a name takes on screen, to keep names off each other: about this wide per letter, by kind of name, and this tall. */
 const LETTER_PX = { place: 9, person: 6 }
 const LINE_PX = 18
+/** The lake around the valley is this wide: far beyond any map. */
+const LAKE = 20_000
 /** Shadows are drawn only when the camera is closer than this: from further they are too small to see, and cost as much as the map itself. */
 const SHADOWS_WITHIN = 200
 /** Clicks are read half-way up the buildings rather than on the ground: a click on a roof must not land on the hexagon behind. */
@@ -68,6 +70,11 @@ export class World {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     parent.append(renderer.domElement, this.labels)
     scene.background = DAY_SKY.clone()
+    // The valley is an island: a lake lies around it, and the distance fades into the sky.
+    scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f8fd0, roughness: 0.35 }))
+    lake.position.y = -0.6
+    scene.add(lake)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0005
@@ -238,6 +245,10 @@ export class World {
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
     sky.intensity = THREE.MathUtils.lerp(1.6, 0.45, darkness)
     ;(this.scene.background as THREE.Color).lerpColors(DAY_SKY, NIGHT_SKY, darkness)
+    // The haze begins beyond what the player looks at, and takes the colour of the sky.
+    const fog = this.scene.fog as THREE.Fog
+    fog.color.copy(this.scene.background as THREE.Color)
+    ;[fog.near, fog.far] = [this.distance * 1.3, this.distance * 4]
   }
 
   // ---------------------------------------------------- clicks and names

@@ -4,7 +4,7 @@ import { fetchRules, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
-import { offerFolders, showPlaque, showScore } from '../hud/hud'
+import { offerFolders, offerReplay, showPlaque, showScore } from '../hud/hud'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
@@ -78,7 +78,7 @@ export class VillageLife {
   /** The open ledger, if any: whose it is (a building, an artist) and the presents it lists. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
-  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore()]
+  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => offerReplay()]
   /** The level each department had at the last look, to tell when one earns the next. */
   private readonly levels = new Map<string, number>()
   /** The name over each department's building. */
@@ -212,10 +212,20 @@ export class VillageLife {
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
     this.tent = new ReviewTent(world, place.tent)
     this.chimneys = new Chimneys(world)
+    offerReplay(() => this.replayDay())
     this.workers = new Workers(world)
     this.stock = new Stock(world, place.stock)
     // A click on an artist's name lists what they made today.
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name))
+  }
+
+  /** See the day again from its start: the pile empties, and the presents of the day come in once more. */
+  private replayDay() {
+    if (this.replaying) return
+    this.stocked.clear()
+    this.stockUp()
+    this.showArrivals(narrowTo(this.village, this.folder).publishes)
+    this.updateHud()
   }
 
   /** A present has come in: the pile shows those of the day, in the folder the view is narrowed to. */

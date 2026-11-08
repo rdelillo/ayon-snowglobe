@@ -9,8 +9,11 @@ score.className = 'score'
 const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
+const replay = document.createElement('button')
+replay.textContent = 'Replay'
+replay.hidden = true
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, score, folders, sound, snow)
+document.getElementById('hud')!.append(back, title, score, folders, replay, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
@@ -50,6 +53,12 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
       // Not remembered, and that is all.
     }
   }
+}
+
+/** Offer to see the day again from its start; without `onAsk`, the offer is withdrawn. */
+export function offerReplay(onAsk?: () => void) {
+  replay.hidden = !onAsk
+  replay.onclick = onAsk ?? null
 }
 
 /** The day's score: a small counter for each thing counted, with a word about it when pointed at. None over the valley. */
