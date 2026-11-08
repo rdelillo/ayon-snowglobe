@@ -3,8 +3,6 @@ import { Crowd, kitMaterial, riverFor, roadFor, toWorld } from '../art/kit'
 import { hexOf, isWild, noise, type Hex, type Land } from '../model/layout'
 import type { World } from './world'
 
-/** The map is drawn in square pieces of this side, so that those out of view cost nothing. */
-const PIECE = 48
 /** Trees are planted one by one: this many on a wild hexagon, fewer when the whole map would hold more than the limit. */
 const [TREES_PER_HEX, MOST_TREES] = [6, 45_000]
 /** Share of the wild hexagons that carry a hill instead of trees, then a rock among the trees. */
@@ -40,21 +38,10 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
   return new THREE.Box3().setFromPoints(hexes.map((hex) => toWorld(hex)))
 }
 
-/** The three crowds of a piece of the map: its ground, what stands on it, and its trees. */
-interface Piece {
-  ground: Crowd
-  things: Crowd
-  trees: Crowd
-}
-
 /** Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass. */
 export function layLand(world: World, land: Land) {
-  const pieces = new Map<string, Piece>()
-  const pieceAt = ({ x, z }: THREE.Vector3): Piece => {
-    const key = `${Math.floor(x / PIECE)},${Math.floor(z / PIECE)}`
-    if (!pieces.has(key)) pieces.set(key, { ground: new Crowd(false), things: new Crowd(true), trees: new Crowd(true, swaying()) })
-    return pieces.get(key)!
-  }
+  // The ground, what stands on it, and its trees.
+  const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
   let [north, grass] = [Infinity, 0]
   for (const [key, kind] of land.tiles) {
     north = Math.min(north, hexOf(key).r)
@@ -65,7 +52,6 @@ export function layLand(world: World, land: Land) {
   for (const [key, kind] of land.tiles) {
     const hex = hexOf(key)
     const at = toWorld(hex)
-    const { ground, things, trees } = pieceAt(at)
     if (kind === 'road') {
       const { name, turn } = roadFor(land.roads.get(key) ?? [])
       ground.add(name, at, turn)
@@ -93,7 +79,9 @@ export function layLand(world: World, land: Land) {
       }
     }
   }
-  for (const { ground, things, trees } of pieces.values()) for (const crowd of [ground, things, trees]) world.add(crowd.build())
+  world.add(ground.build())
+  world.add(things.build())
+  world.add(trees.build())
 }
 
 /**

@@ -7,6 +7,11 @@ const TILT = 0.75
 const JOURNEY_MS = 1800
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0x9fd8ea), new THREE.Color(0x101d3a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4ff)]
+/** The room a name takes on screen, to keep names off each other: about this wide per letter, by kind of name, and this tall. */
+const LETTER_PX = { place: 9, person: 6 }
+const LINE_PX = 18
+/** Shadows are drawn only when the camera is closer than this: from further they are too small to see, and cost as much as the map itself. */
+const SHADOWS_WITHIN = 200
 /** Clicks are read half-way up the buildings rather than on the ground: a click on a roof must not land on the hexagon behind. */
 const CLICK_HEIGHT = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.6)
 
@@ -36,7 +41,7 @@ export class World {
   private isKeeping = false
   private readonly kept = { group: new THREE.Group(), frames: new Set<OnFrame>() }
   private view = { group: new THREE.Group(), frames: new Set<OnFrame>(), timers: new Set<number>() }
-  private tags: { element: HTMLElement; position: THREE.Vector3; isKept: boolean }[] = []
+  private tags: { element: HTMLElement; position: THREE.Vector3; kind: 'place' | 'person'; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
 
@@ -120,7 +125,9 @@ export class World {
     element.className = `label ${kind}`
     element.textContent = text
     this.labels.append(element)
-    this.tags.push({ element, position, isKept: this.isKeeping })
+    // The names of the village the player is in come before those of the valley, which give way to them.
+    if (this.isKeeping) this.tags.push({ element, position, kind, isKept: true })
+    else this.tags.unshift({ element, position, kind, isKept: false })
     return element
   }
 
@@ -137,6 +144,11 @@ export class World {
 
   // ---------------------------------------------------------- the camera
 
+  /** How far the camera is from the point of the map it looks at. */
+  private get distance(): number {
+    return this.camera.position.distanceTo(this.controls.target)
+  }
+
   /** Look at `centre` with `width` of the map in view, and let the player move and zoom from there. */
   frame(centre: THREE.Vector3, width: number) {
     this.framedWidth = width
@@ -146,7 +158,7 @@ export class World {
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
   travelTo(centre: THREE.Vector3, width: number) {
-    const from = { centre: this.controls.target.clone(), distance: this.camera.position.distanceTo(this.controls.target) }
+    const from = { centre: this.controls.target.clone(), distance: this.distance }
     const to = { centre, distance: this.distanceFor(width) }
     let start: number | undefined
     this.controls.enabled = false
@@ -185,8 +197,9 @@ export class World {
 
   /** The sun follows the camera, so that shadows stay sharp where the player looks; the night dims it. */
   private light() {
-    const { sun, sky, controls, camera, darkness } = this
-    const reach = camera.position.distanceTo(controls.target) * 0.7
+    const { sun, sky, controls, darkness } = this
+    const reach = this.distance * 0.7
+    sun.castShadow = this.distance < SHADOWS_WITHIN
     sun.target.position.copy(controls.target)
     sun.position.copy(controls.target).add(new THREE.Vector3(-0.5, 1, 0.45).multiplyScalar(reach * 2))
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
@@ -227,11 +240,19 @@ export class World {
     const { clientWidth, clientHeight } = this.renderer.domElement
     // A label taken off the page is forgotten.
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
-    for (const { element, position } of this.tags) {
+    // Names are shown first come, first served: one that would cover another already shown is left out.
+    const shown: { x: number; y: number; halfWidth: number }[] = []
+    for (const { element, position, kind } of this.tags) {
+      if (element.hidden) continue
       const point = position.clone().project(this.camera)
+      const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
+      const halfWidth = (element.textContent!.length * LETTER_PX[kind]) / 2
       // Beyond the far plane means behind the camera: the name would show mirrored, in the sky.
-      element.style.visibility = point.z > 1 ? 'hidden' : ''
-      element.style.transform = `translate(-50%, -100%) translate(${((point.x + 1) / 2) * clientWidth}px, ${((1 - point.y) / 2) * clientHeight}px)`
+      const isHidden = point.z > 1 || shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < LINE_PX)
+      element.style.visibility = isHidden ? 'hidden' : ''
+      if (isHidden) continue
+      shown.push({ x, y, halfWidth })
+      element.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`
     }
   }
 }

@@ -45,6 +45,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
     const buildings = new Crowd(true)
     const colours: { at: THREE.Vector3; color: string }[] = []
     const flames: THREE.Object3D[] = []
+    const lamps: THREE.Vector3[] = []
     layout.villages.forEach((village, index) => {
       const { name, departments } = projects[index]
       departments.forEach(({ taskType, color }, nth) => {
@@ -54,6 +55,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
         buildings.add(buildingFor(nth, color), at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
+        lamps.push(toWorld(spot, 0.6))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
@@ -79,7 +81,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
     })
     world.add(buildings.build())
     world.add(flags(colours))
-    addLamps(world, layout.villages.map((village) => toWorld(village.church, 0.6)))
+    addLamps(world, [...lamps, ...layout.villages.map((village) => toWorld(village.church, 0.6))])
     world.onFrame((seconds) => {
       for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
     })

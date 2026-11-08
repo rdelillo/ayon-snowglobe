@@ -31,16 +31,13 @@ function glow(): THREE.Texture {
 }
 
 // Made once and shared by every lamp and firefly.
-const lampMaterial = new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false })
+// A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.4 wide.
+const lampMaterial = new THREE.PointsMaterial({ map: glow(), size: 9.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
 const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false })
 
-/** A lamp at each of the points: a warm glow that shows as night falls. */
+/** A lamp at each of the points: a warm glow that shows as night falls. All are drawn together. */
 export function addLamps(world: World, points: THREE.Vector3[]) {
-  for (const point of points) {
-    const lamp = world.add(new THREE.Sprite(lampMaterial))
-    lamp.position.copy(point)
-    lamp.scale.setScalar(2.4)
-  }
+  world.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(points), lampMaterial))
 }
 
 /**

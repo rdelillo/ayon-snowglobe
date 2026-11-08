@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
@@ -32,15 +33,52 @@ const SENT_BACK_RED = 0xff6a55
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 const SHAPES = {
   canopy: new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide })),
-  hull: new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.7, 4, 10), solid(0xa8683a)),
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
-  coat: new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.12, 4, 10), solid(0xc8402f)),
-  face: new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), solid(0xf1c9a5)),
-  hat: new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), solid(0x6b4a2f)),
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02).translate(0.18, 0.78, 0),
   puff: new THREE.SphereGeometry(0.1, 8, 6),
 }
+const [FUR, COAT, SKIN, LEATHER, BARK] = [0x6b4a2f, 0xc8402f, 0xf1c9a5, 0x4a3524, 0xa8683a]
+/** Every figure is drawn in one go: its parts are one shape, each point of which knows its colour. */
+const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true })
+
+/** A figure made of parts, each a shape of one colour at its place: [shape, colour, x, y, z]. */
+function figure(parts: [THREE.BufferGeometry, number, number, number, number?][]): THREE.Mesh {
+  const shapes = parts.map(([shape, color, x, y, z = 0]) => {
+    const [placed, { r, g, b }] = [shape.toNonIndexed().translate(x, y, z), new THREE.Color(color)]
+    const colors = new Float32Array(placed.getAttribute('position').count * 3).map((_, index) => [r, g, b][index % 3])
+    return placed.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  })
+  const whole = new THREE.Mesh(mergeGeometries(shapes), PAINTED)
+  whole.castShadow = true
+  return whole
+}
+
+/** A trapper, facing south: boots, a red coat with a belt, a beard and a fur hat with its tail. */
+const TRAPPER = figure([
+  [new THREE.BoxGeometry(0.05, 0.12, 0.07), LEATHER, -0.035, 0.06],
+  [new THREE.BoxGeometry(0.05, 0.12, 0.07), LEATHER, 0.035, 0.06],
+  [new THREE.CylinderGeometry(0.065, 0.095, 0.18, 8), COAT, 0, 0.2],
+  [new THREE.CylinderGeometry(0.086, 0.09, 0.03, 8), LEATHER, 0, 0.16],
+  [new THREE.BoxGeometry(0.04, 0.14, 0.05), COAT, -0.1, 0.2],
+  [new THREE.BoxGeometry(0.04, 0.14, 0.05), COAT, 0.1, 0.2],
+  [new THREE.SphereGeometry(0.07, 12, 10), SKIN, 0, 0.345],
+  [new THREE.SphereGeometry(0.058, 10, 8), FUR, 0, 0.315, 0.03],
+  [new THREE.CylinderGeometry(0.078, 0.074, 0.07, 10), FUR, 0, 0.405],
+  [new THREE.BoxGeometry(0.035, 0.1, 0.03), FUR, 0.03, 0.36, -0.075],
+])
+// Larger than life, to be seen from above the roofs.
+TRAPPER.scale.setScalar(1.5)
+
+/** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
+const CANOE = figure([
+  [new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.11, 0.15), BARK, 0, 0.03],
+  [new THREE.SphereGeometry(1, 16, 8).scale(0.44, 0.06, 0.11), LEATHER, 0, 0.09],
+  [new THREE.BoxGeometry(0.03, 0.02, 0.24), SKIN, -0.18, 0.12],
+  [new THREE.BoxGeometry(0.03, 0.02, 0.24), SKIN, 0.18, 0.12],
+  [new THREE.BoxGeometry(0.42, 0.015, 0.03), SKIN, 0, 0.135, 0.02],
+])
+
 /** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
 const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xf2f2f2, transparent: true }))
 
@@ -140,14 +178,8 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
   }
 }
 
-/** A canoe: a long, low hull. The pack has no boat. */
-export function canoe(): THREE.Object3D {
-  const hull = SHAPES.hull.clone()
-  hull.rotation.z = Math.PI / 2
-  hull.scale.z = 0.55
-  hull.castShadow = true
-  return hull
-}
+/** A canoe: the pack has no boat. */
+export const canoe = (): THREE.Object3D => CANOE.clone()
 
 /** The canoe moored by the bridge: deliveries leave the village by the river. */
 export class Harbour {
@@ -172,7 +204,7 @@ export class Harbour {
       // Half the time going west and shrinking out of sight, half the time coming back.
       const away = Math.sin((age / (2 * SAIL_S)) * Math.PI)
       this.boat.position.x = this.mooring.x - 6 * away
-      this.boat.scale.set(1 - 0.9 * away, 1 - 0.9 * away, 0.55 * (1 - 0.9 * away))
+      this.boat.scale.setScalar(1 - 0.9 * away)
       if (age < 2 * SAIL_S) return
       stop()
       this.isAway = false
@@ -182,7 +214,7 @@ export class Harbour {
   /** Back at the bridge at once: the player is leaving. */
   moor() {
     this.boat.position.copy(this.mooring)
-    this.boat.scale.set(1, 1, 0.55)
+    this.boat.scale.setScalar(1)
   }
 }
 
@@ -250,7 +282,7 @@ export class Chimneys {
 
 /** The artists who published lately, each standing in front of their department. */
 export class Villagers {
-  private readonly people = new Map<string, { body: THREE.Group; tag: HTMLElement }>()
+  private readonly people = new Map<string, { body: THREE.Object3D; tag: HTMLElement }>()
 
   constructor(
     private readonly world: World,
@@ -274,7 +306,7 @@ export class Villagers {
       const spot = toWorld(department.spot)
         .addScaledVector(towardsStreet, 0.75 + Math.floor(rank / 4) * 0.25 + (rank % 2) * 0.08)
         .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
-      this.moveTo(name, spot)
+      this.moveTo(name, spot, towardsStreet)
       present.add(name)
     }
     for (const [name, { body, tag }] of this.people) {
@@ -285,11 +317,15 @@ export class Villagers {
     }
   }
 
-  private moveTo(name: string, spot: THREE.Vector3) {
+  private moveTo(name: string, spot: THREE.Vector3, towards: THREE.Vector3) {
     const person = this.people.get(name)
+    // Wherever they stand, people look down the street.
+    if (person) person.body.rotation.y = Math.atan2(towards.x, towards.z)
     if (!person) {
-      const body = this.world.add(trapper())
+      // The pack has no people: a trapper.
+      const body = this.world.add(TRAPPER.clone())
       body.position.copy(spot)
+      body.rotation.y = Math.atan2(towards.x, towards.z)
       // The name tag follows the body: it is given the body's own position.
       this.people.set(name, { body, tag: this.world.label(name, body.position, 'person') })
     } else if (person.body.position.distanceTo(spot) > 0.01) {
@@ -302,18 +338,6 @@ export class Villagers {
       })
     }
   }
-}
-
-/** A trapper in a red coat and a fur hat: the pack has no people. */
-function trapper(): THREE.Group {
-  const person = new THREE.Group()
-  const [coat, face, hat] = [SHAPES.coat.clone(), SHAPES.face.clone(), SHAPES.hat.clone()]
-  coat.position.y = 0.13
-  face.position.y = 0.3
-  hat.position.y = 0.31
-  person.add(coat, face, hat)
-  person.traverse((part) => (part.castShadow = true))
-  return person
 }
 
 /** Flags on their poles, each in the exact colour of a department: all drawn together. */

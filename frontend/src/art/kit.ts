@@ -61,6 +61,9 @@ export function heightOf(name: string): number {
   return new THREE.Box3().setFromObject(models.get(name)!).max.y
 }
 
+/** The side of the square pieces of map whose models are drawn together. */
+const PIECE = 48
+
 /**
  * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.
  * `add` them all, then `build` once.
@@ -80,14 +83,16 @@ export class Crowd {
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH),
       new THREE.Vector3(scale, scale, scale),
     )
-    if (!this.places.has(name)) this.places.set(name, [])
-    this.places.get(name)!.push(place)
+    // Copies are drawn together by square piece of the map, so that the pieces out of view cost nothing.
+    const key = `${name} ${Math.floor(position.x / PIECE)} ${Math.floor(position.z / PIECE)}`
+    if (!this.places.has(key)) this.places.set(key, [])
+    this.places.get(key)!.push(place)
   }
 
   build(): THREE.Group {
     const group = new THREE.Group()
-    for (const [name, places] of this.places) {
-      const model = models.get(name) as THREE.Mesh
+    for (const [key, places] of this.places) {
+      const model = models.get(key.split(' ')[0]) as THREE.Mesh
       const copies = new THREE.InstancedMesh(model.geometry, this.material ?? model.material, places.length)
       places.forEach((place, index) => copies.setMatrixAt(index, place))
       copies.castShadow = this.castsShadows

@@ -10,7 +10,6 @@ import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import { activeFolders, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Villagers, type Setting } from './life'
-import { addLamps } from './sky'
 import type { Site } from './valley'
 import type { World } from './world'
 
@@ -137,9 +136,8 @@ export class VillageLife {
     })
     world.pick = (point) => ledgers.get(keyOf(toHex(point)))
 
-    // The campfire lights the plaza, and each department a lamp, at night.
+    // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
-    addLamps(world, [...place.departments.values()].map(({ spot }) => toWorld(spot, 0.6)))
 
     this.harbour = new Harbour(world, canoe)
     // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height.
