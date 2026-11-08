@@ -32,7 +32,7 @@ MODELS = [
     *[f"decoration/nature/mountain_{letter}_grass_trees" for letter in "ABC"],
     *[f"decoration/nature/rock_single_{letter}" for letter in "ABCDE"],
     *[f"decoration/nature/{name}" for name in ["cloud_big", "cloud_small"]],
-    *[f"decoration/props/{name}" for name in ["crate_A_big", "tent"]],
+    *[f"decoration/props/{name}" for name in ["crate_A_big", "tent", "barrel", "sack", "resource_lumber", "crate_B_small", "pallet", "wheelbarrow", "bucket_water"]],
 ]
 
 

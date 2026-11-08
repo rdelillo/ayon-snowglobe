@@ -12,6 +12,9 @@ const AROUND = 6
 /** The valley is never seen from closer than this, however few its villages. */
 const SMALLEST_VIEW = 44
 
+/** What lies about the yard of a workshop: each gets three of these, by turns. */
+const YARD = ['barrel', 'resource_lumber', 'sack', 'crate_B_small', 'pallet', 'wheelbarrow', 'bucket_water']
+
 /** What the life of a village plays with: built once with the valley, and always there. */
 export interface Site {
   village: VillagePlan
@@ -55,6 +58,13 @@ export function buildValley(world: World, projects: Project[]): Valley {
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
         buildings.add(buildingFor(nth, color), at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
+        // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
+        const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
+        const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]
+        corners.forEach((corner, index) => {
+          const thing = YARD[(nth * 3 + index * 2) % YARD.length]
+          buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4)
+        })
         lamps.push(toWorld(spot, 0.6))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })

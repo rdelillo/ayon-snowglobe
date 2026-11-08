@@ -16,7 +16,8 @@ const models = new Map<string, THREE.Object3D>()
  * with its content, so a kept copy is always the right one and the server is not asked again.
  */
 export async function loadKit() {
-  const kept = 'caches' in window ? await caches.open('village-kit') : undefined
+  // Not while developing: there the file changes without changing its address.
+  const kept = 'caches' in window && import.meta.env.PROD ? await caches.open('village-kit') : undefined
   let answer = await kept?.match(kitUrl)
   if (!answer) {
     answer = await fetch(kitUrl)
