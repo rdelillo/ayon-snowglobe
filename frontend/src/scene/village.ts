@@ -10,7 +10,7 @@ import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import { activeFolders, countBy, inFolder, levelOf, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, Workers, type Setting } from './life'
+import { bustle, Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, Workers, type Setting } from './life'
 import type { Site } from './valley'
 import type { Target, World } from './world'
 
@@ -79,6 +79,8 @@ export class VillageLife {
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed]
+  /** The level each department had at the last look, to tell when one earns the next. */
+  private readonly levels = new Map<string, number>()
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
   private hasLeft = false
@@ -221,7 +223,17 @@ export class VillageLife {
     // Everyone and every workshop wears the stars of the level its presents of the day have earned.
     const [byArtist, byDepartment] = [countBy(village, 'author'), countBy(village, 'taskType')]
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS), (name) => `${name} ${stars(levelOf(byArtist.get(name) ?? 0))}`)
-    for (const [taskType, sign] of this.signs) sign.textContent = `${taskType} ${stars(levelOf(byDepartment.get(taskType) ?? 0))}`
+    for (const [taskType, sign] of this.signs) {
+      const level = levelOf(byDepartment.get(taskType) ?? 0)
+      sign.textContent = `${taskType} ${stars(level)}`
+      // A workshop that earns a level while the player watches celebrates it.
+      const before = this.levels.get(taskType)
+      if (before !== undefined && level > before && !this.replaying && !document.hidden) {
+        bustle(this.world, this.roofs.get(taskType)!)
+        announce(`${taskType} reached level ${level}`)
+      }
+      this.levels.set(taskType, level)
+    }
     this.stockUp()
     this.tent.refresh()
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)

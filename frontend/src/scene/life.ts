@@ -115,8 +115,8 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
   return (there.getLength() / HELPER_SPEED) * 1000
 }
 
-/** A workshop at work: sparks fly from its roof. */
-function bustle(world: World, roof: THREE.Vector3) {
+/** A workshop at work, or one that just earned a level: sparks fly from its roof. */
+export function bustle(world: World, roof: THREE.Vector3) {
   const sparks = Array.from({ length: SPARKS }, () => world.add(SHAPES.spark.clone()))
   let age = 0
   const stop = world.onFrame((_seconds, delta) => {
