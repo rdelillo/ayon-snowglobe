@@ -9,7 +9,7 @@ import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import { activeFolders, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, Ziplines, type Setting } from './life'
+import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, type Setting } from './life'
 import type { Site } from './valley'
 import type { World } from './world'
 
@@ -24,11 +24,13 @@ const THICKEST_SMOKE = 5
 const REVIEW_QUIET_MS = 10 * 60_000
 /** Villagers, smoke and the review tent also change as time passes, without any event. */
 const REFRESH_MS = 60_000
+/** The wrapping of a present that came from no department. */
+const PLAIN = '#e9e2d0'
 /** The folder choice lists folders down to this depth: /sequence/shot. */
 const FOLDER_DEPTH = 2
 
 /**
- * The life of one village, while the player is in it: its crates, its smoke, its people.
+ * The life of one village, while the player is in it: its presents, its smoke, its people.
  * The village itself is part of the valley, and is already there.
  */
 export class VillageLife {
@@ -36,9 +38,8 @@ export class VillageLife {
   private readonly setting: Setting
   private rules!: Rules
   private chimneys!: Chimneys
-  private ziplines!: Ziplines
   private stock?: Stock
-  /** The crates of the day that have reached the church. */
+  /** The presents of the day that have reached the church. */
   private readonly stocked = new Set<string>()
   private villagers!: Villagers
   private tent!: ReviewTent
@@ -47,9 +48,9 @@ export class VillageLife {
   private readonly roofs = new Map<string, THREE.Vector3>()
   /** The folder the view is narrowed to; empty for the whole project. */
   private folder = ''
-  /** Crates of the day that are still waiting for their turn in the replay. */
+  /** Presents of the day that are still waiting for their turn in the replay. */
   private replaying = 0
-  /** The open ledger, if any: the building it belongs to and the crates that building holds. */
+  /** The open ledger, if any: the building it belongs to and the presents that building holds. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger]
@@ -65,7 +66,8 @@ export class VillageLife {
     private readonly onLeave: () => void,
   ) {
     this.village = { project: project.name, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
-    this.setting = { world, land, site }
+    const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
+    this.setting = { world, land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
     void this.open()
   }
@@ -100,19 +102,19 @@ export class VillageLife {
   private updateHud() {
     const { project, publishes } = narrowTo(this.village, this.folder)
     const replay = this.replaying ? ' · replaying the day' : ''
-    showPlaque(`${project} · ${publishes.length} crates today${replay}`, this.wayBack())
+    showPlaque(`${project} · ${publishes.length} presents today${replay}`, this.wayBack())
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
       this.updateHud()
       this.showLife()
     })
     if (this.ledger) {
-      const crates = publishes.filter(this.ledger.holds).reverse()
-      fillLedger(`${this.ledger.building} · ${crates.length} crates today`, crates)
+      const presents = publishes.filter(this.ledger.holds).reverse()
+      fillLedger(`${this.ledger.building} · ${presents.length} presents today`, presents)
     }
   }
 
-  /** Open the ledger of a building: the crates it sent today, latest first. */
+  /** Open the ledger of a building: the presents it sent today, latest first. */
   private openLedger(building: string, holds: (publish: Publish) => boolean) {
     const { session, village } = this
     this.ledger = { building, holds }
@@ -129,7 +131,7 @@ export class VillageLife {
     const { world } = this
     const { village: place, canoe } = this.setting.site
 
-    // Every crate ends up in the church, whatever building it came from.
+    // Every present ends up in the church, whatever building it came from.
     const ledgers = new Map<string, () => void>([[keyOf(place.church), () => this.openLedger('Church', () => true)]])
     this.project.departments.forEach(({ taskType, color }, nth) => {
       const { spot } = place.departments.get(taskType)!
@@ -148,15 +150,15 @@ export class VillageLife {
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
     this.tent = new ReviewTent(world, place.tent)
     this.chimneys = new Chimneys(world)
-    this.ziplines = new Ziplines(world, this.roofs)
     this.stock = new Stock(world, place.stock)
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType))
   }
 
-  /** A crate has come in: the pile shows those of the day, in the folder the view is narrowed to. */
+  /** A present has come in: the pile shows those of the day, in the folder the view is narrowed to. */
   private stockUp(publish?: Publish) {
     if (publish) this.stocked.add(publish.id)
-    this.stock?.set(narrowTo(this.village, this.folder).publishes.filter(({ id }) => this.stocked.has(id)).length)
+    const stocked = narrowTo(this.village, this.folder).publishes.filter(({ id }) => this.stocked.has(id))
+    this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)))
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -187,18 +189,18 @@ export class VillageLife {
     this.showLife()
   }
 
-  /** New publishes become crates: at once when live, in a quick replay when they are from earlier today. */
+  /** New publishes become presents: at once when live, in a quick replay when they are from earlier today. */
   private showArrivals(fresh: Publish[]) {
     const delays = showDelays(fresh.map((publish) => publish.publishedAt), Date.now(), REPLAY_MS)
     fresh.forEach((publish, index) => {
       const isReplayed = delays[index] > 0
       if (isReplayed) this.replaying++
       this.world.after(delays[index], () => {
-        // The plaque stops saying that the day is being replayed after its last crate.
+        // The plaque stops saying that the day is being replayed after its last present.
         if (isReplayed && --this.replaying === 0) this.updateHud()
-        // A hidden tab only keeps count: crates would pile up and all leave at once on return.
+        // A hidden tab only keeps count: presents would pile up and all leave at once on return.
         if (!document.hidden && inFolder(publish, this.folder)) {
-          showArrival(this.setting, this.ziplines, arrivalOf(publish, this.rules), publish, () => this.stockUp(publish))
+          showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => this.stockUp(publish))
         } else {
           this.stockUp(publish)
         }

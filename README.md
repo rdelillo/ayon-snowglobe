@@ -5,28 +5,29 @@ An AYON addon that adds a **Village** tab to the dashboard.
 The studio is a valley, in 3D: one map of forest where each project is a trappers' village by
 a winding river. Its church stands in the middle of a small plaza, and each department (a task
 type the project is set up with) has a building along the main street, flying a flag of its
-AYON colour. Every published version is a crate: you watch it leave its building and travel
+AYON colour. Every published version is a present: you watch it leave its building and travel
 the road to the church, live. Click a village to dive into it: it is the same from afar as
 from close.
 
 | In AYON | In the village |
 | --- | --- |
-| A version is published | A porter carries a crate out of its department and along the road to the church, where the day's crates pile up |
-| ...made from the work of other departments (AYON links) | First, a crate slides down a zipline from each of them: the production line |
-| ...from an ingest task | The crate comes down under a parachute |
-| ...from the render farm | A golden crate comes in from the mill, by the wheat fields |
-| A version is delivered | A crate goes down the lane to the bridge and the canoe paddles away |
-| A version is sent back | A red crate travels the road back to its department |
+| A version is published | The workshop throws sparks, and a helper carries a present, wrapped in the department's colour, along the road to the church, where the day's presents pile up |
+| ...made from the work of other departments (AYON links) | First, a helper brings a sack in the colour of each of them: the production line |
+| ...from an ingest task | The present comes down under a parachute |
+| ...from the render farm | A golden present comes in from the mill, by the wheat fields |
+| A version is delivered | A present goes down the lane to the bridge and the canoe paddles away |
+| A version is sent back | A red present travels the road back to its department |
 | Someone comments or changes a status in a review session | The review tent lights up |
 | An artist published in the last four hours | Their trapper stands in front of that department |
 | A department published in the last hour | Its chimney smokes |
 
 Entering a village replays the day so far in thirty seconds, then goes live. Night falls with
-the real time of day, lamps light up, and the wind blows through the trees and turns the mill.
+the real time of day, lanterns and garlands light up, and the wind blows through the trees and
+turns the mill.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on.
 
-Click a building to read its ledger: the crates it sent today, latest first. The church holds
-them all. Pick a crate to open it in AYON or to comment on it, as yourself: AYON refuses what
+Click a building to read its ledger: the presents it sent today, latest first. The church holds
+them all. Pick a present to open it in AYON or to comment on it, as yourself: AYON refuses what
 you may not do.
 
 ## What it costs the server
@@ -81,8 +82,8 @@ server/                         declares the dashboard tab and the settings
 frontend/src/
   ayon/     reads AYON: session, queries, live events, keeping a village up to date
   model/    the rules, with no drawing and no network: fully unit-tested
-  scene/    the display, with three.js: valley, village, crates, villagers, sky
-  art/      the 3D models of a free pack: loading them, placing them, choosing them
+  scene/    the display, with three.js: valley, village, presents, villagers, sky
+  art/      the 3D models of a free pack, and the few figures it lacks (people, presents, lanterns)
   hud/      the plaque and the ledger
   sound.ts  the sounds, synthesised by the browser
 tools/simulate.py               a fake studio to develop against

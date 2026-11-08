@@ -16,7 +16,7 @@ interface Note {
 }
 
 const NOTES: Record<Sound, Note[]> = {
-  // A crate knocks on the church door.
+  // A present knocks on the church door.
   arrival: [{ wave: 'triangle', from: 190, to: 90, seconds: 0.12 }],
   // The canoe leaves: a horn.
   delivery: [{ wave: 'sawtooth', from: 110, to: 104, seconds: 0.7 }],
@@ -29,7 +29,7 @@ const NOTES: Record<Sound, Note[]> = {
 
 const VOLUME = 0.15
 const RIVER_VOLUME = 0.03
-/** The same sound is not played twice within this delay: a burst of crates is one knock, not a drum roll. */
+/** The same sound is not played twice within this delay: a burst of presents is one knock, not a drum roll. */
 const REPEAT_MS = 80
 
 let audio: AudioContext | undefined

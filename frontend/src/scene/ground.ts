@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Crowd, kitMaterial, riverFor, roadFor, toWorld } from '../art/kit'
-import { hexOf, isWild, noise, type Hex, type Land } from '../model/layout'
+import { LANTERN_HEIGHT } from '../art/figures'
+import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land } from '../model/layout'
 import type { World } from './world'
 
 /** Trees are planted one by one: this many on a wild hexagon, fewer when the whole map would hold more than the limit. */
@@ -38,8 +39,21 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
   return new THREE.Box3().setFromPoints(hexes.map((hex) => toWorld(hex)))
 }
 
-/** Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass. */
-export function layLand(world: World, land: Land) {
+/** Share of the road hexagons that have a lantern. */
+const LANTERNS = 0.5
+
+/** The point of a hexagon this far from its middle towards a neighbour: 1 is their common side. */
+function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vector3 {
+  const bearing = (direction * Math.PI) / 3
+  return new THREE.Vector3(at.x + Math.cos(bearing) * reach, 0, at.z - Math.sin(bearing) * reach)
+}
+
+/**
+ * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass.
+ * Returns where the lanterns of its roads shine.
+ */
+export function layLand(world: World, land: Land): THREE.Vector3[] {
+  const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees.
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
   let [north, grass] = [Infinity, 0]
@@ -55,6 +69,13 @@ export function layLand(world: World, land: Land) {
     if (kind === 'road') {
       const { name, turn } = roadFor(land.roads.get(key) ?? [])
       ground.add(name, at, turn)
+      // A lantern on one road hexagon out of two, on a side where there is only grass: never in a doorway.
+      const side = [1, 4, 2, 5, 0, 3].find((direction) => land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) === 'grass')
+      if (side !== undefined && noise(hex, 7) < LANTERNS) {
+        const post = towards(at, side, 0.8)
+        things.add('lantern', post)
+        lamps.push(post.setY(LANTERN_HEIGHT))
+      }
     } else if (kind === 'river') {
       const { name, turn } = riverFor(land.rivers.get(key) ?? [])
       ground.add(name, at, turn)
@@ -66,7 +87,13 @@ export function layLand(world: World, land: Land) {
       ground.add('hex_grass', at)
       // Beaten earth all over the plaza: a hub of roads would draw a star.
       if (kind === 'plaza') ground.add('building_dirt', at)
-      if (kind === 'field') things.add('building_grain', at)
+      if (kind === 'field') {
+        things.add('building_grain', at)
+        // A fence on every side that is not another field: the pack's fence stands on the west side, and is turned to the others.
+        DIRECTIONS.forEach((step, direction) => {
+          if (land.tiles.get(keyOf({ q: hex.q + step.q, r: hex.r + step.r })) !== 'field') things.add('fence_wood_straight', at, direction - 3)
+        })
+      }
       if (kind !== 'grass') continue
       const isOpen = isWild(land, hex)
       const what = noise(hex)
@@ -82,6 +109,7 @@ export function layLand(world: World, land: Land) {
   world.add(ground.build())
   world.add(things.build())
   world.add(trees.build())
+  return lamps
 }
 
 /**

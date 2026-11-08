@@ -3,8 +3,9 @@ import { buildingFor, copyOf, Crowd, SIXTH, toWorld } from '../art/kit'
 import type { Project } from '../ayon/api'
 import { hexOf, layoutValley, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
-import { canoe, flame, flags, WATER_LEVEL } from './life'
-import { addLamps, addSky } from './sky'
+import { CANOE } from '../art/figures'
+import { flame, flags, WATER_LEVEL } from './life'
+import { addGarlands, addLamps, addSky } from './sky'
 import type { World } from './world'
 
 /** How much forest is in view on each side of a village: three hexagons. */
@@ -42,7 +43,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
   const valley: Valley = { layout, sites: [], centre: all.getCenter(new THREE.Vector3()).setY(0), width: Math.max(SMALLEST_VIEW, all.max.x - all.min.x) }
 
   world.keep(() => {
-    layLand(world, layout)
+    const lanterns = layLand(world, layout)
     addSky(world, all)
 
     const buildings = new Crowd(true)
@@ -81,7 +82,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
       buildings.add('tent', tent.clone().add(new THREE.Vector3(-0.15, 0, -0.1)), 0, 1.7)
       buildings.add('building_stage_A', tent.clone().add(new THREE.Vector3(0.5, 0, 0.4)))
       flames.push(world.add(flame(toWorld(village.fire))))
-      const boat = world.add(canoe())
+      const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
 
       const places = boundsOf([village.church, village.mill.spot, village.bridge, ...[...village.departments.values()].map((place) => place.spot)])
@@ -91,7 +92,8 @@ export function buildValley(world: World, projects: Project[]): Valley {
     })
     world.add(buildings.build())
     world.add(flags(colours))
-    addLamps(world, [...lamps, ...layout.villages.map((village) => toWorld(village.church, 0.6))])
+    addLamps(world, [...lamps, ...lanterns, ...layout.villages.map((village) => toWorld(village.church, 0.6))])
+    addGarlands(world, layout.villages.map((village) => toWorld(village.church)))
     world.onFrame((seconds) => {
       for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
     })

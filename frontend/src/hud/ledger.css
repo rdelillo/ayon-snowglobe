@@ -41,7 +41,7 @@
   font-style: italic;
 }
 
-/* A crate: when, what and its status on a first line; where and by whom below. */
+/* A present: when, what and its status on a first line; where and by whom below. */
 #ledger li {
   display: grid;
   grid-template-columns: 3.2em 1fr auto;

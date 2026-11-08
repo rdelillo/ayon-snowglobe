@@ -27,12 +27,13 @@ MODELS = [
     "buildings/blue/building_church_blue",
     "buildings/yellow/building_windmill_yellow",
     *[f"buildings/neutral/building_{name}" for name in ["bridge_A", "grain", "stage_A", "dirt"]],
+    "buildings/neutral/fence_wood_straight",
     *[f"decoration/nature/tree_single_{letter}" for letter in "AB"],
     *[f"decoration/nature/hills_{letter}_trees" for letter in "ABC"],
     *[f"decoration/nature/mountain_{letter}_grass_trees" for letter in "ABC"],
     *[f"decoration/nature/rock_single_{letter}" for letter in "ABCDE"],
     *[f"decoration/nature/{name}" for name in ["cloud_big", "cloud_small"]],
-    *[f"decoration/props/{name}" for name in ["crate_A_big", "tent", "barrel", "sack", "resource_lumber", "crate_B_small", "pallet", "wheelbarrow", "bucket_water"]],
+    *[f"decoration/props/{name}" for name in ["tent", "barrel", "sack", "resource_lumber", "crate_B_small", "pallet", "wheelbarrow", "bucket_water"]],
 ]
 
 

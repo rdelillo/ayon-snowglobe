@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Hex } from '../model/layout'
+import { LANTERN } from './figures'
 import kitUrl from './kit.glb?url'
 
 /**
@@ -28,6 +29,8 @@ export async function loadKit() {
   }
   const { scene } = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), '')
   for (const model of [...scene.children]) models.set(model.name, model)
+  // A figure of ours that is drawn in crowds, like the pack's models.
+  models.set('lantern', LANTERN)
 }
 
 /** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */

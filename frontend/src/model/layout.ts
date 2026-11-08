@@ -105,7 +105,7 @@ export function isWild(land: Land, hex: Hex): boolean {
 /** Something standing beside a road. */
 export interface Place {
   spot: Hex
-  /** The road hexagon at its door: where its crates join the road. */
+  /** The road hexagon at its door: where its presents join the road. */
   gate: Hex
 }
 
@@ -117,7 +117,7 @@ export interface Place {
 export interface VillagePlan {
   church: Hex
   departments: Map<string, Place>
-  /** The campfire, the review tent and the pile of the day's crates, on the plaza. */
+  /** The campfire, the review tent and the pile of the day's presents, on the plaza. */
   fire: Hex
   tent: Hex
   stock: Hex
