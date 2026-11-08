@@ -33,11 +33,13 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
     onChoice(isSnowy)
   }
   // A browser may refuse to remember: the snow is then simply off at the next visit.
+  let remembered = false
   try {
-    choose(localStorage.getItem(SNOW_KEY) === 'true')
+    remembered = localStorage.getItem(SNOW_KEY) === 'true'
   } catch {
-    choose(false)
+    // Not remembered, and that is all.
   }
+  choose(remembered)
   snow.onclick = () => {
     choose(!isSnowy)
     try {

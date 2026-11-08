@@ -157,7 +157,7 @@ export class World {
   // ---------------------------------------------------------- the camera
 
   /** How far the camera is from the point of the map it looks at. */
-  private get distance(): number {
+  get distance(): number {
     return this.camera.position.distanceTo(this.controls.target)
   }
 

@@ -329,7 +329,12 @@ export class Chimneys {
 export class Workers {
   private readonly teams = new Map<string, THREE.Object3D[]>()
 
-  constructor(private readonly world: World) {}
+  constructor(private readonly world: World) {
+    // Each helper hops at its own pace, as if hammering.
+    world.onFrame((seconds) => {
+      for (const team of this.teams.values()) team.forEach((helper, nth) => (helper.position.y = Math.abs(Math.sin(seconds * (4 + nth) + helper.position.x)) * 0.06))
+    })
+  }
 
   /** The workshop named `key` stands at `place`; `isBusy` tells whether it produced lately. */
   set(key: string, place: Place, isBusy: boolean) {
@@ -340,15 +345,13 @@ export class Workers {
       this.teams.delete(key)
       return
     }
-    // One on each side of the door, turned towards each other.
+    // One on each side of the way to the door, out of the building and clear of the queue, turned towards each other.
     const [at, ahead] = [toWorld(place.spot), toWorld(place.gate).sub(toWorld(place.spot)).normalize()]
     const across = new THREE.Vector3(-ahead.z, 0, ahead.x)
     this.teams.set(key, [-1, 1].map((side) => {
       const helper = this.world.add(HELPER.clone())
-      helper.position.copy(at).addScaledVector(ahead, 0.45).addScaledVector(across, side * 0.5)
+      helper.position.copy(at).addScaledVector(ahead, 0.95).addScaledVector(across, side * 0.8)
       helper.rotation.y = Math.atan2(-side * across.x, -side * across.z)
-      // Each hops at its own pace, as if hammering.
-      this.world.onFrame((seconds) => (helper.position.y = Math.abs(Math.sin(seconds * (4 + side) + at.x)) * 0.06))
       return helper
     }))
   }

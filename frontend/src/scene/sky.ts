@@ -12,6 +12,8 @@ const [GROUND_PER_FIREFLY, MOST_FIREFLIES] = [30, 600]
 
 /** Snow falls around where the player looks: this many flakes, in a box this wide and this high, at this speed. */
 const [FLAKES, SNOW_WIDTH, SNOW_HEIGHT, SNOW_SPEED] = [1500, 70, 22, 1.6]
+/** From further than this, flakes are too small to see: none are drawn. */
+const SNOW_WITHIN = 120
 
 /** The wind blows eastwards, in gusts: from 0 (still air) to 1. */
 export function windAt(seconds: number): number {
@@ -39,8 +41,9 @@ function glow(color: string): THREE.Texture {
 const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97'), size: 9.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
 const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false })
 
-/** The bulbs of a garland are white lights, each tinted with its own colour; they show by day and shine at night. */
 const flakeMaterial = new THREE.PointsMaterial({ map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
+
+/** The bulbs of a garland are white lights, each tinted with its own colour; they show by day and shine at night. */
 const BULB_SIZE = 1.1
 const bulbMaterial = new THREE.PointsMaterial({ map: glow('255, 255, 255'), size: BULB_SIZE, vertexColors: true, transparent: true, depthWrite: false })
 const BULB_COLORS = [0xff4d3d, 0xffd23d, 0x4dd06a, 0x4d9dff].map((color) => new THREE.Color(color))
@@ -88,17 +91,19 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
   const spots = Array.from({ length: swarm }, (_, index) => spread(index, 0.3 + ((index * 0.27) % 1)))
   const fireflies = world.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(spots), fireflyMaterial))
 
-  // Flakes fill a box twice as high as what is shown: it slides down by its shown height, then starts again unseen.
+  // The same box of flakes twice, one above the other: both slide down by one box, then start again, and nothing shows.
   const noise = (index: number, salt: number) => (Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1
   const flakes = Array.from({ length: FLAKES }, (_, index) => {
-    return new THREE.Vector3(noise(index, 1) * SNOW_WIDTH / 2, (Math.abs(noise(index, 2)) * 2) * SNOW_HEIGHT, noise(index, 3) * SNOW_WIDTH / 2)
+    return new THREE.Vector3((noise(index, 1) * SNOW_WIDTH) / 2, Math.abs(noise(index, 2)) * SNOW_HEIGHT, (noise(index, 3) * SNOW_WIDTH) / 2)
   })
-  const snow = world.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(flakes), flakeMaterial))
-  snow.frustumCulled = false
+  const box = new THREE.BufferGeometry().setFromPoints(flakes)
+  const [lower, upper] = [new THREE.Points(box, flakeMaterial), new THREE.Points(box, flakeMaterial)]
+  upper.position.y = SNOW_HEIGHT
+  const snow = world.add(new THREE.Group().add(lower, upper))
 
   world.onFrame((seconds, delta) => {
     const wind = windAt(seconds)
-    snow.visible = world.isSnowing
+    snow.visible = world.isSnowing && world.distance < SNOW_WITHIN
     snow.position.copy(world.lookedAt).setY(-((seconds * SNOW_SPEED) % SNOW_HEIGHT))
     sway.uTime.value = seconds
     sway.uWind.value = wind

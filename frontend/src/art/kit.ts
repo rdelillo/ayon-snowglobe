@@ -129,9 +129,10 @@ function underSnow(summer: THREE.Texture): THREE.Texture {
   const context = canvas.getContext('2d')!
   context.drawImage(summer.image as ImageBitmap, 0, 0)
   const picture = context.getImageData(0, 0, width, height)
-  for (let at = 0; at < picture.data.length; at += 4) {
-    const [red, green, blue] = picture.data.slice(at, at + 3)
-    if (green <= red * 1.03 || green <= blue * 1.1) continue
+  // The bottom quarter of the picture holds the colours of the four teams: a green workshop keeps its green roof.
+  for (let at = 0; at < (picture.data.length * 3) / 4; at += 4) {
+    const [red, green, blue] = [picture.data[at], picture.data[at + 1], picture.data[at + 2]]
+    if (green <= red || green <= blue * 1.1) continue
     // Snow keeps the shading of what it covers: lighter greens make whiter snow.
     const shade = 222 + (33 * (red + green + blue)) / 765
     picture.data.set([shade, shade, Math.min(255, shade + 6)], at)
@@ -145,6 +146,8 @@ function underSnow(summer: THREE.Texture): THREE.Texture {
 
 /** Cover the land with snow, or uncover it. */
 export function setSnow(isSnowy: boolean) {
+  // The snowy picture is only made the first time snow is asked for.
+  if (!isSnowy && !seasons) return
   const summer = seasons?.summer ?? shared().map!
   seasons ??= { summer, winter: underSnow(summer) }
   for (const material of [shared(), ...copies]) material.map = isSnowy ? seasons.winter : seasons.summer
