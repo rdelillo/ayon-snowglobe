@@ -57,6 +57,8 @@ export class World {
   private tags: { element: HTMLElement; position: THREE.Vector3; kind: 'place' | 'person'; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
+  /** Take away the hint and the ring of what the pointer was over. */
+  private forgetPointer = () => {}
   private framedCentre = new THREE.Vector3()
 
   constructor(parent: HTMLElement) {
@@ -188,6 +190,8 @@ export class World {
     const to = { centre, distance: this.distanceFor(width) }
     let start: number | undefined
     this.controls.enabled = false
+    // Whatever was pointed at is left behind.
+    this.forgetPointer()
     const stop = this.onFrame((seconds) => {
       // By the clock, not by the pictures drawn: a slow screen shortens no journey and lengthens none.
       start ??= seconds
@@ -244,7 +248,9 @@ export class World {
     let pressedAt = { x: 0, y: 0 }
 
     // A golden ring lies on the ground around what the pointer is over.
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.04, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.85, depthTest: false }))
+    // Flat on the ground, turned to fit a hexagon.
+    const shape = new THREE.RingGeometry(0.88, 1.04, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6)
+    const ring = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.85, depthTest: false }))
     ring.visible = false
     ring.renderOrder = 1
     this.scene.add(ring)
@@ -280,12 +286,11 @@ export class World {
       hint.style.transform = `translate(-50%, -100%) translate(${event.offsetX}px, ${event.offsetY - 14}px)`
     })
     // Leaving, or zooming, changes what is under the pointer: the hint goes until the pointer moves again.
-    for (const gone of ['pointerleave', 'wheel']) {
-      canvas.addEventListener(gone, () => {
-        hint.hidden = true
-        ring.visible = false
-      })
+    this.forgetPointer = () => {
+      hint.hidden = true
+      ring.visible = false
     }
+    for (const gone of ['pointerleave', 'wheel']) canvas.addEventListener(gone, this.forgetPointer)
     canvas.addEventListener('pointerdown', () => {
       hint.hidden = true
     })

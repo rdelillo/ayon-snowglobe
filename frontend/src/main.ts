@@ -28,7 +28,6 @@ async function start() {
   const [projects] = await Promise.all([fetchActiveProjects(session), loadKit()])
   const world = new World(document.getElementById('game')!)
   const valley = buildValley(world, projects)
-  document.getElementById('loading')!.remove()
 
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
@@ -55,6 +54,8 @@ async function start() {
     setSnow(isSnowy)
     world.isSnowing = isSnowy
   })
+  // Only once everything is there: until then, this is also where a failure is told.
+  document.getElementById('loading')!.remove()
 }
 
 start().catch((error: Error) => {

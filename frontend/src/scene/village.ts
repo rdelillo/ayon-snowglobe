@@ -75,7 +75,7 @@ export class VillageLife {
   private folder = ''
   /** Presents of the day that are still waiting for their turn in the replay. */
   private replaying = 0
-  /** The open ledger, if any: the building it belongs to and the presents that building holds. */
+  /** The open ledger, if any: whose it is (a building, an artist) and the presents it lists. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore()]
@@ -98,6 +98,15 @@ export class VillageLife {
     const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
     this.setting = { world, land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
+    // Escape closes the open ledger, or takes the player back to the valley: once per press, and never over a comment being written.
+    const onKey = (event: KeyboardEvent) => {
+      const isWriting = event.target instanceof HTMLTextAreaElement && event.target.value !== ''
+      if (event.key !== 'Escape' || event.repeat || isWriting) return
+      if (this.ledger) dismissLedger()
+      else this.wayBack().onClick()
+    }
+    window.addEventListener('keydown', onKey)
+    this.undo.push(() => window.removeEventListener('keydown', onKey))
     void this.open()
   }
 
@@ -142,6 +151,8 @@ export class VillageLife {
     ])
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
+      // Levels are those of the folder in view: changing it is no reason to celebrate.
+      this.levels.clear()
       this.updateHud()
       this.showLife()
     })
@@ -192,15 +203,6 @@ export class VillageLife {
       })
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
-
-    // Escape closes the open ledger, or takes the player back to the valley.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (this.ledger) dismissLedger()
-      else this.wayBack().onClick()
-    }
-    window.addEventListener('keydown', onKey)
-    this.undo.push(() => window.removeEventListener('keydown', onKey))
 
     // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
