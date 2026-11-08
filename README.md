@@ -11,7 +11,8 @@ from close.
 
 | In AYON | In the village |
 | --- | --- |
-| A version is published | A crate leaves its department and travels the road to the church |
+| A version is published | A porter carries a crate out of its department and along the road to the church, where the day's crates pile up |
+| ...made from the work of other departments (AYON links) | First, a crate slides down a zipline from each of them: the production line |
 | ...from an ingest task | The crate comes down under a parachute |
 | ...from the render farm | A golden crate comes in from the mill, by the wheat fields |
 | A version is delivered | A crate goes down the lane to the bridge and the canoe paddles away |
@@ -37,8 +38,8 @@ with the connected user's own session, so everyone sees only the projects they m
   in one file of 5 MB.
   Over HTTPS (or on localhost) the page keeps that file in the browser and asks for it again
   only when the addon is updated; over plain HTTP the browser fetches it again on most visits.
-- Entering a village: 2 requests.
-- Live: one small request per batch of publishes, at most every two seconds per open tab.
+- Entering a village: 3 requests, 4 when publishes are linked through their workfiles.
+- Live: two or three small requests per batch of publishes, at most every two seconds per open tab.
 - When AYON does not answer: one request every five seconds per open tab, until it does.
 - Reading a ledger: nothing. Sending a comment: 1 request.
 

@@ -28,6 +28,7 @@ function publish(overrides: Partial<Publish> = {}): Publish {
     publishedAt: 0,
     machine: null,
     inReview: false,
+    inputs: [],
     ...overrides,
   }
 }

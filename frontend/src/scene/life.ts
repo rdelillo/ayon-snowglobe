@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
+import type { Publish } from '../model/village'
 import { play } from '../sound'
 import { windAt } from './sky'
 import type { Site } from './valley'
@@ -15,8 +16,10 @@ export interface Setting {
   site: Site
 }
 
-/** How far a crate travels in a second along a road: a hexagon is 2 wide. */
-const CRATE_SPEED = 1.3
+/** How far a porter walks in a second, and a crate slides down a zipline: a hexagon is 2 wide. */
+const [PORTER_SPEED, ZIPLINE_SPEED] = [1.3, 2.2]
+/** The pile of the day's crates is this many crates wide and deep, and this many high. */
+const [STOCK_SIDE, STOCK_LAYERS] = [4, 4]
 const CRATE_SIZE = 1.6
 /** No two crates take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
@@ -70,6 +73,23 @@ const TRAPPER = figure([
 // Larger than life, to be seen from above the roofs.
 TRAPPER.scale.setScalar(1.5)
 
+/** A porter, facing south: one of the village's helpers, in a green coat and a pointed red cap, arms up to carry. */
+const PORTER = figure([
+  [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, -0.03, 0.05],
+  [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, 0.03, 0.05],
+  [new THREE.CylinderGeometry(0.055, 0.085, 0.15, 8), 0x3f8f4a, 0, 0.17],
+  [new THREE.BoxGeometry(0.035, 0.16, 0.04), 0x3f8f4a, -0.085, 0.3],
+  [new THREE.BoxGeometry(0.035, 0.16, 0.04), 0x3f8f4a, 0.085, 0.3],
+  [new THREE.SphereGeometry(0.06, 12, 10), SKIN, 0, 0.29],
+  [new THREE.ConeGeometry(0.06, 0.1, 8), COAT, 0, 0.38],
+])
+PORTER.scale.setScalar(1.5)
+/** Where a porter holds a crate: above the cap. */
+const PORTER_HEIGHT = 0.62
+const ROPE = new THREE.MeshStandardMaterial({ color: LEATHER })
+/** No rope hangs lower than this, however long. */
+const LOWEST_ROPE = 0.55
+
 /** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
 const CANOE = figure([
   [new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.11, 0.15), BARK, 0, 0.03],
@@ -89,8 +109,11 @@ function tint(color: number): THREE.Material {
   return tinted.get(color)!
 }
 
-/** Move an object along a line at a steady speed, hopping a little, then call `onArrival`. */
-function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onArrival?: () => void) {
+/**
+ * Move an object along a line at a steady speed, then call `onArrival`.
+ * `onFoot`, it hops a little and faces where it goes.
+ */
+function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onFoot: boolean, onArrival?: () => void) {
   const length = Math.max(0.01, line.getLength())
   let done = 0
   object.position.copy(line.getPointAt(0))
@@ -102,35 +125,115 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
       return
     }
     line.getPointAt(done / length, object.position)
-    object.position.y += Math.abs(Math.sin(seconds * 5)) * 0.04
+    if (!onFoot) return
+    const heading = line.getTangentAt(done / length)
+    object.rotation.y = Math.atan2(heading.x, heading.z)
+    object.position.y += Math.abs(Math.sin(seconds * 6 + length)) * 0.035
   })
 }
 
-/** Carry a crate out of a building, along the roads, into another, then let it go. */
-function carry({ world, land }: Setting, from: Place, to: Place, color?: number, onArrival?: () => void) {
-  const crate = world.add(copyOf('crate_A_big')) as THREE.Mesh
-  crate.scale.setScalar(CRATE_SIZE)
+/** A crate, in another colour and of another size if given. */
+function crateOf(color?: number, size = CRATE_SIZE): THREE.Mesh {
+  const crate = copyOf('crate_A_big') as THREE.Mesh
+  crate.scale.setScalar(size)
   if (color) crate.material = tint(color)
+  return crate
+}
+
+/** A porter carries a crate out of a building, along the roads, into another, then both go. */
+function carry({ world, land }: Setting, from: Place, to: Place, color?: number, onArrival?: () => void) {
+  // The crate is carried overhead.
+  const crate = crateOf(color)
+  crate.position.y = PORTER_HEIGHT
+  const porter = world.add(new THREE.Group().add(PORTER.clone(), crate))
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
-  moveAlong(world, crate, new THREE.CatmullRomCurve3(way, false, 'centripetal'), CRATE_SPEED, () => {
-    world.remove(crate)
+  moveAlong(world, porter, new THREE.CatmullRomCurve3(way, false, 'centripetal'), PORTER_SPEED, true, () => {
+    world.remove(porter)
     onArrival?.()
   })
 }
 
 /**
- * A new version reaches the church: out of its department and along the road, under a parachute
- * for an ingest, or in gold from the mill for a render from the farm.
+ * The production lines of the village: a rope from the roof of one department to the roof of another,
+ * strung the first time work goes that way, down which what one makes slides to the other.
  */
-export function showArrival(setting: Setting, arrival: Arrival, taskType: string | null) {
+export class Ziplines {
+  private readonly ropes = new Map<string, THREE.Curve<THREE.Vector3>>()
+
+  constructor(
+    private readonly world: World,
+    /** The top of each department's building. */
+    private readonly roofs: Map<string, THREE.Vector3>,
+  ) {}
+
+  /** Slide a crate from a department to another. Returns how long the ride takes, in milliseconds: 0 when there is none. */
+  send(from: string, to: string): number {
+    const [start, end] = [this.roofs.get(from), this.roofs.get(to)]
+    if (!start || !end || from === to) return 0
+    const rope = this.ropes.get(`${from}>${to}`) ?? this.string(from, to, start, end)
+    const crate = this.world.add(crateOf(undefined, CRATE_SIZE * 0.8))
+    moveAlong(this.world, crate, rope, ZIPLINE_SPEED, false, () => this.world.remove(crate))
+    return (rope.getLength() / ZIPLINE_SPEED) * 1000
+  }
+
+  /** A rope hangs from just under one roof to just under the other, sagging with its length but never down to the ground. */
+  private string(from: string, to: string, start: THREE.Vector3, end: THREE.Vector3) {
+    const [a, b] = [start.clone().setY(start.y - 0.25), end.clone().setY(end.y - 0.25)]
+    const middle = a.clone().lerp(b, 0.5).setY(Math.max(LOWEST_ROPE, Math.min(a.y, b.y) - 0.05 * a.distanceTo(b)))
+    const rope = new THREE.QuadraticBezierCurve3(a, middle, b)
+    const shape = new THREE.TubeGeometry(rope, 24, 0.014, 5)
+    shape.userData.isOwn = true
+    this.world.add(new THREE.Mesh(shape, ROPE))
+    this.ropes.set(`${from}>${to}`, rope)
+    return rope
+  }
+}
+
+/** The day's crates, piled beside the church: the pile grows with each crate that comes in. */
+export class Stock {
+  private readonly pile: THREE.InstancedMesh
+
+  constructor(world: World, spot: Hex) {
+    const crate = copyOf('crate_A_big') as THREE.Mesh
+    this.pile = world.add(new THREE.InstancedMesh(crate.geometry, crate.material, STOCK_SIDE * STOCK_SIDE * STOCK_LAYERS))
+    this.pile.castShadow = true
+    const at = toWorld(spot)
+    for (let nth = 0; nth < this.pile.count; nth++) {
+      // Layer by layer, each a square, each crate a little askew.
+      const [column, row, layer] = [nth % STOCK_SIDE, Math.floor(nth / STOCK_SIDE) % STOCK_SIDE, Math.floor(nth / STOCK_SIDE ** 2)]
+      const place = new THREE.Matrix4().compose(
+        new THREE.Vector3(at.x + (column - (STOCK_SIDE - 1) / 2) * 0.3, layer * 0.2, at.z + (row - (STOCK_SIDE - 1) / 2) * 0.3),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (((nth * 7) % 5) - 2) * 0.12),
+        new THREE.Vector3(CRATE_SIZE, CRATE_SIZE, CRATE_SIZE).multiplyScalar(0.85),
+      )
+      this.pile.setMatrixAt(nth, place)
+    }
+    // Measured while every crate is there: an empty pile has no size, and would never be drawn again.
+    this.pile.computeBoundingSphere()
+    this.set(0)
+  }
+
+  /** Show `count` crates, or as many as the pile can hold. */
+  set(count: number) {
+    this.pile.count = Math.min(count, STOCK_SIDE * STOCK_SIDE * STOCK_LAYERS)
+  }
+}
+
+/**
+ * A new version reaches the church. What it was made from first slides down the ziplines from
+ * the departments it came from; then a porter carries the crate out of its department and along
+ * the road. An ingest comes under a parachute, a render from the farm in gold from the mill.
+ */
+export function showArrival(setting: Setting, ziplines: Ziplines, arrival: Arrival, { taskType, inputs }: Pick<Publish, 'taskType' | 'inputs'>, onArrival: () => void) {
   const { world, site } = setting
   const { village, church } = site
   const door = { spot: village.church, gate: village.church }
   // The church takes the crate in with a knock and a little bounce.
   const bounce = () => {
     play('arrival')
+    onArrival()
     let age = 0
     const stop = world.onFrame((_seconds, delta) => {
       age += delta
@@ -140,25 +243,26 @@ export function showArrival(setting: Setting, arrival: Arrival, taskType: string
   }
   const department = village.departments.get(taskType ?? '')
 
-  if (arrival === 'harvest') {
-    carry(setting, village.mill, door, HARVEST_GOLD, bounce)
-  } else if (arrival === 'parachute' || !department) {
+  if (arrival === 'parachute' || !department) {
     // A version without a department of its own also comes from the sky, onto the plaza.
     parachute(world, toWorld(village.dock.gate).lerp(toWorld(village.church), 0.6), bounce)
-  } else {
-    carry(setting, department, door, undefined, bounce)
+    return
   }
+  // The work only leaves once everything it is made from has come in to its department.
+  const wait = Math.max(0, ...inputs.map((input) => ziplines.send(input, taskType!)))
+  world.after(wait, () => {
+    if (arrival === 'harvest') carry(setting, village.mill, door, HARVEST_GOLD, bounce)
+    else carry(setting, department, door, undefined, bounce)
+  })
 }
 
 /** A crate comes down under its parachute, then both go. */
 function parachute(world: World, to: THREE.Vector3, onArrival: () => void) {
   const drop = world.add(new THREE.Group())
-  const crate = copyOf('crate_A_big')
-  crate.scale.setScalar(CRATE_SIZE)
   const canopy = SHAPES.canopy.clone()
   canopy.position.y = 0.55
-  drop.add(crate, canopy)
-  moveAlong(world, drop, new THREE.LineCurve3(to.clone().setY(SKY), to), SKY / FALL_S, () => {
+  drop.add(crateOf(), canopy)
+  moveAlong(world, drop, new THREE.LineCurve3(to.clone().setY(SKY), to), SKY / FALL_S, false, () => {
     world.remove(drop)
     onArrival()
   })

@@ -27,6 +27,8 @@ export interface Publish {
   machine: string | null
   /** Whether the version is part of a review session. */
   inReview: boolean
+  /** The other task types whose work was loaded to make this version, as AYON's links tell. */
+  inputs: string[]
 }
 
 /**

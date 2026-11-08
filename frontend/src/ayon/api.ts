@@ -123,6 +123,8 @@ async function fetchPublishes(session: Session, project: string, selection: obje
   )
   // Hero versions (negative numbers) are copies of a version already counted.
   const versions = data.project.versions.edges.map((edge) => edge.node).filter((node) => node.version > 0)
+  // What a version was made from is a bonus: without it, crates still travel.
+  const inputs = await fetchInputs(session, project, versions).catch(() => new Map<string, string[]>())
   return versions.map((node) => ({
     id: node.id,
     name: `${node.product.name} ${node.name}`,
@@ -133,5 +135,58 @@ async function fetchPublishes(session: Session, project: string, selection: obje
     publishedAt: Date.parse(node.createdAt),
     machine: node.attrib.machine ?? null,
     inReview: node.reviewSessions.length > 0,
+    inputs: inputs.get(node.id) ?? [],
   }))
+}
+
+/** The most links read in one request. */
+const MOST_LINKS = 1000
+
+/** A link from a version (`inputId`, published for a task of `taskType`) to a version made from it. */
+interface Link {
+  outputId: string
+  inputId: string
+  taskType: string | undefined
+}
+
+/** The links that lead to the given versions: one request, which reads no more than the links themselves. */
+async function fetchLinks(session: Session, project: string, versionIds: string[]): Promise<Link[]> {
+  type Edge = { outputId: string; inputId: string; inputNode: { task: { taskType: string } | null } | null }
+  const data = await query<{ project: { links: { edges: Edge[] } } }>(
+    session,
+    `query ($project: String!, $ids: [String!]) {
+      project(name: $project) {
+        links(outputIds: $ids, inputTypes: ["version"], outputTypes: ["version"], first: ${MOST_LINKS}) {
+          edges { outputId inputId inputNode { ... on VersionNode { task { taskType } } } }
+        }
+      }
+    }`,
+    { project, ids: versionIds },
+  )
+  return data.project.links.edges.map((edge) => ({ outputId: edge.outputId, inputId: edge.inputId, taskType: edge.inputNode?.task?.taskType }))
+}
+
+/**
+ * The other task types whose work each version was made from: one request, or two.
+ * A version is linked to what its workfile loaded through that workfile, a version of its own task:
+ * only such links are followed a second time.
+ */
+async function fetchInputs(session: Session, project: string, versions: VersionNode[]): Promise<Map<string, string[]>> {
+  const inputs = new Map<string, Set<string>>()
+  if (!versions.length) return new Map()
+  const ownTaskType = new Map(versions.map((version) => [version.id, version.task?.taskType]))
+  const note = (versionId: string, taskType: string | undefined) => {
+    if (taskType && taskType !== ownTaskType.get(versionId)) inputs.set(versionId, (inputs.get(versionId) ?? new Set()).add(taskType))
+  }
+
+  const direct = await fetchLinks(session, project, [...ownTaskType.keys()])
+  for (const link of direct) note(link.outputId, link.taskType)
+  const own = direct.filter((link) => link.taskType && link.taskType === ownTaskType.get(link.outputId))
+  if (own.length) {
+    const beyond = await fetchLinks(session, project, [...new Set(own.map((link) => link.inputId))])
+    for (const link of own) {
+      for (const further of beyond) if (further.outputId === link.inputId) note(link.outputId, further.taskType)
+    }
+  }
+  return new Map([...inputs].map(([versionId, taskTypes]) => [versionId, [...taskTypes]]))
 }

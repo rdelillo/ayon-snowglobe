@@ -9,7 +9,7 @@ import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import { activeFolders, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Villagers, type Setting } from './life'
+import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, Ziplines, type Setting } from './life'
 import type { Site } from './valley'
 import type { World } from './world'
 
@@ -36,6 +36,10 @@ export class VillageLife {
   private readonly setting: Setting
   private rules!: Rules
   private chimneys!: Chimneys
+  private ziplines!: Ziplines
+  private stock?: Stock
+  /** The crates of the day that have reached the church. */
+  private readonly stocked = new Set<string>()
   private villagers!: Villagers
   private tent!: ReviewTent
   private harbour!: Harbour
@@ -144,7 +148,15 @@ export class VillageLife {
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
     this.tent = new ReviewTent(world, place.tent)
     this.chimneys = new Chimneys(world)
+    this.ziplines = new Ziplines(world, this.roofs)
+    this.stock = new Stock(world, place.stock)
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType))
+  }
+
+  /** A crate has come in: the pile shows those of the day, in the folder the view is narrowed to. */
+  private stockUp(publish?: Publish) {
+    if (publish) this.stocked.add(publish.id)
+    this.stock?.set(narrowTo(this.village, this.folder).publishes.filter(({ id }) => this.stocked.has(id)).length)
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -152,6 +164,7 @@ export class VillageLife {
     const now = Date.now()
     const village = narrowTo(this.village, this.folder)
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
+    this.stockUp()
     this.tent.refresh()
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
@@ -185,7 +198,9 @@ export class VillageLife {
         if (isReplayed && --this.replaying === 0) this.updateHud()
         // A hidden tab only keeps count: crates would pile up and all leave at once on return.
         if (!document.hidden && inFolder(publish, this.folder)) {
-          showArrival(this.setting, arrivalOf(publish, this.rules), publish.taskType)
+          showArrival(this.setting, this.ziplines, arrivalOf(publish, this.rules), publish, () => this.stockUp(publish))
+        } else {
+          this.stockUp(publish)
         }
       })
     })

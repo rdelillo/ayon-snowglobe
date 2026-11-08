@@ -117,9 +117,10 @@ export interface Place {
 export interface VillagePlan {
   church: Hex
   departments: Map<string, Place>
-  /** The campfire and the review tent, on the plaza. */
+  /** The campfire, the review tent and the pile of the day's crates, on the plaza. */
   fire: Hex
   tent: Hex
+  stock: Hex
   /** The mill, by the wheat fields at the west end of the street. */
   mill: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
@@ -183,6 +184,7 @@ function layVillage(land: Land, taskTypes: string[]): VillagePlan {
     departments,
     fire: ring[NORTH_EAST],
     tent: ring[NORTH_WEST],
+    stock: ring[SOUTH_EAST],
     mill,
     dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) },
     bridge,
@@ -235,6 +237,7 @@ export function layoutValley(villages: string[][]): ValleyLayout {
       departments: new Map([...village.departments].map(([taskType, place]) => [taskType, moved(place, by)])),
       fire: add(village.fire, by),
       tent: add(village.tent, by),
+      stock: add(village.stock, by),
       mill: moved(village.mill, by),
       dock: moved(village.dock, by),
       bridge: add(village.bridge, by),

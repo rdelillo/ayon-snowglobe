@@ -117,8 +117,21 @@ def run(interval: float) -> None:
         time.sleep(random.uniform(0.5, 1.5) * interval)
 
 
+# What each department loads to do its work: the pipeline, as links between versions.
+UPSTREAM = {
+    "Rigging": ["Modeling"],
+    "Lookdev": ["Modeling"],
+    "Layout": ["Modeling", "Edit"],
+    "Animation": ["Rigging", "Layout"],
+    "Lighting": ["Animation", "Lookdev"],
+    "Compositing": ["Lighting"],
+}
+# The latest version each department of each project published, to be loaded downstream.
+latest: dict[tuple[str, str], str] = {}
+
+
 def publish(project: str, task: dict) -> str:
-    """Publish the next version of the task's product, as the assigned artist."""
+    """Publish the next version of the task's product, as the assigned artist, linked to what it loaded."""
     artist = task["assignees"][0]
     product_type = PRODUCT_TYPES[task["taskType"]]
     name = f"{product_type}{task['name'].title()}"
@@ -137,6 +150,10 @@ def publish(project: str, task: dict) -> str:
         )
         api.update_task(project, task["id"], status="In progress")
 
+    for upstream in UPSTREAM.get(task["taskType"], []):
+        if (project, upstream) in latest:
+            api.create_link(project, "reference", latest[project, upstream], "version", version_id, "version")
+    latest[project, task["taskType"]] = version_id
     print(f"{artist} published {project}/{name} v{number:03}")
     return version_id
 

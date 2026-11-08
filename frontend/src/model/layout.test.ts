@@ -22,12 +22,14 @@ describe('a village', () => {
     expect(route(land, empty.mill.gate, empty.dock.gate).length).toBeGreaterThan(2)
   })
 
-  it('has its church in the middle of a plaza, with the fire and the tent', () => {
-    const { land, village: { church, fire, tent } } = village(4)
+  it('has its church in the middle of a plaza, with the fire, the tent and the stock', () => {
+    const { land, village: { church, fire, tent, stock } } = village(4)
     expect(groundAt(land, church)).toBe('plaza')
     for (const step of DIRECTIONS) expect(groundAt(land, { q: church.q + step.q, r: church.r + step.r })).toBe('plaza')
     expect(areNeighbours(fire, church)).toBe(true)
     expect(areNeighbours(tent, church)).toBe(true)
+    expect(areNeighbours(stock, church)).toBe(true)
+    expect(new Set([fire, tent, stock].map(keyOf)).size).toBe(3)
   })
 
   it.each([1, 2, 8, 16, 30, 40])('gives each of %i departments its own ground, beside its gate', (count) => {

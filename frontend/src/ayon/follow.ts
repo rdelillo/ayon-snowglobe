@@ -14,8 +14,8 @@ const MOMENTS: Record<string, Change['kind'] | undefined> = {
   [ACTIVITY]: 'commented',
 }
 
-/** A lone publish shows up this fast... */
-const BATCH_MS = 250
+/** A lone publish shows up this fast: long enough for AYON to have been told what it was made from... */
+const BATCH_MS = 1500
 /** ...but during a burst, a tab asks the server at most once per this delay. */
 const COOLDOWN_MS = 2000
 /** After a failed request, a tab leaves the server alone for this long, then asks once for the whole day. */

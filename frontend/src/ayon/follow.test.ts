@@ -18,6 +18,7 @@ const anna: Publish = {
   publishedAt: 10,
   machine: null,
   inReview: false,
+  inputs: [],
 }
 
 /** Start following a village and hand back what a test needs to play AYON's part. */

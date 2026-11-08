@@ -133,6 +133,12 @@ export class World {
 
   /** Take away everything that was added without being kept. */
   clear() {
+    // Shapes made for this view alone are freed with it; the models and the shapes shared between views stay.
+    this.view.group.traverse((object) => {
+      const shape = (object as THREE.Mesh).geometry
+      if (shape?.userData.isOwn) shape.dispose()
+      if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose()
+    })
     this.scene.remove(this.view.group)
     for (const timer of this.view.timers) clearTimeout(timer)
     this.view = { group: new THREE.Group(), frames: new Set(), timers: new Set() }
