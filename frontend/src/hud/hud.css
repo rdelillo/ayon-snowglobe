@@ -27,6 +27,12 @@
   font-size: 11px;
 }
 
+/* A name that answers a click. */
+.label.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 /* What the pointer is over: a small plaque beside it. */
 .label.hint {
   padding: 3px 10px;

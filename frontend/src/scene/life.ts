@@ -368,6 +368,8 @@ export class Villagers {
   constructor(
     private readonly world: World,
     private readonly placeOf: (taskType: string) => Place | undefined,
+    /** What a click on someone's name does. */
+    private readonly onPick: (name: string) => void,
   ) {}
 
   /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. `titleOf` is what each one's tag says. */
@@ -409,7 +411,10 @@ export class Villagers {
       body.position.copy(spot)
       body.rotation.y = Math.atan2(towards.x, towards.z)
       // The name tag follows the body: it is given the body's own position.
-      this.people.set(name, { body, tag: this.world.label(name, body.position, 'person') })
+      const tag = this.world.label(name, body.position, 'person')
+      tag.classList.add('clickable')
+      tag.onclick = () => this.onPick(name)
+      this.people.set(name, { body, tag })
     } else if (person.body.position.distanceTo(spot) > 0.01) {
       const from = person.body.position.clone()
       let age = 0

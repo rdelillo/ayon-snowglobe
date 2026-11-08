@@ -212,7 +212,8 @@ export class VillageLife {
     this.chimneys = new Chimneys(world)
     this.workers = new Workers(world)
     this.stock = new Stock(world, place.stock)
-    this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType))
+    // A click on an artist's name lists what they made today.
+    this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name))
   }
 
   /** A present has come in: the pile shows those of the day, in the folder the view is narrowed to. */
@@ -231,7 +232,9 @@ export class VillageLife {
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS), (name) => `${name} ${stars(levelOf(byArtist.get(name) ?? 0))}`)
     for (const [taskType, sign] of this.signs) {
       const level = levelOf(byDepartment.get(taskType) ?? 0)
-      sign.textContent = `${taskType} ${stars(level)}`
+      // Bad news shows discreetly: how many of its presents were sent back.
+      const sentBack = village.publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
+      sign.textContent = `${taskType} ${stars(level)}${sentBack ? ` ↩${sentBack}` : ''}`
       // A workshop that earns a level while the player watches celebrates it.
       const before = this.levels.get(taskType)
       if (before !== undefined && level > before && !this.replaying && !document.hidden) {
