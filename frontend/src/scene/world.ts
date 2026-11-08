@@ -28,6 +28,12 @@ export class World {
   readonly camera = new THREE.PerspectiveCamera(28, 1, 1, 4000)
   /** 0 by day, 1 in the middle of the night. */
   darkness = 0
+  /** Whether snow is falling. */
+  isSnowing = false
+  /** The point of the map the camera looks at. */
+  get lookedAt(): THREE.Vector3 {
+    return this.controls.target
+  }
   /** What a click on a point of the map does: set by whoever is in charge of the map at the moment. */
   pick: Pick = () => undefined
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true })

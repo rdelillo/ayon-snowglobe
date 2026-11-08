@@ -9,7 +9,7 @@ import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
 import { activeFolders, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, type Setting } from './life'
+import { Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, Workers, type Setting } from './life'
 import type { Site } from './valley'
 import type { World } from './world'
 
@@ -38,6 +38,7 @@ export class VillageLife {
   private readonly setting: Setting
   private rules!: Rules
   private chimneys!: Chimneys
+  private workers!: Workers
   private stock?: Stock
   /** The presents of the day that have reached the church. */
   private readonly stocked = new Set<string>()
@@ -150,6 +151,7 @@ export class VillageLife {
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
     this.tent = new ReviewTent(world, place.tent)
     this.chimneys = new Chimneys(world)
+    this.workers = new Workers(world)
     this.stock = new Stock(world, place.stock)
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType))
   }
@@ -171,6 +173,7 @@ export class VillageLife {
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
+      this.workers.set(taskType, this.setting.site.village.departments.get(taskType)!, counts.has(taskType))
     }
   }
 

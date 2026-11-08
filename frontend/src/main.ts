@@ -1,7 +1,7 @@
-import { loadKit } from './art/kit'
+import { loadKit, setSnow } from './art/kit'
 import { fetchActiveProjects } from './ayon/api'
 import { waitForSession } from './ayon/session'
-import { showPlaque } from './hud/hud'
+import { offerSnow, showPlaque } from './hud/hud'
 import { darkness } from './model/time'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
@@ -50,6 +50,10 @@ async function start() {
   overValley()
   reloadTomorrow()
   followDaylight(world)
+  offerSnow((isSnowy) => {
+    setSnow(isSnowy)
+    world.isSnowing = isSnowy
+  })
 }
 
 start().catch((error: Error) => {

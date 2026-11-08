@@ -24,7 +24,8 @@ from close.
 Entering a village replays the day so far in thirty seconds, then goes live. Night falls with
 the real time of day, lanterns and garlands light up, and the wind blows through the trees and
 turns the mill.
-A choice in the plaque narrows the view to one folder. Sound is off until you turn it on.
+A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
+is the snow, which turns the valley into a winter village.
 
 Click a building to read its ledger: the presents it sent today, latest first. The church holds
 them all. Pick a present to open it in AYON or to comment on it, as yourself: AYON refuses what

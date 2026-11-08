@@ -1,13 +1,14 @@
 import './hud.css'
 import { setSound } from '../sound'
 
-// The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound.
+// The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
 const folders = document.createElement('select')
 const sound = document.createElement('button')
+const snow = document.createElement('button')
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, folders, sound)
+document.getElementById('hud')!.append(back, title, folders, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
@@ -16,6 +17,35 @@ sound.onclick = () => {
   isSoundOn = !isSoundOn
   sound.textContent = isSoundOn ? 'Sound: on' : 'Sound: off'
   setSound(isSoundOn)
+}
+
+const SNOW_KEY = 'village-snow'
+
+/**
+ * Offer the snow: off until asked for, and remembered by this browser for the next visit.
+ * `onChoice` is told the choice now and each time it changes.
+ */
+export function offerSnow(onChoice: (isSnowy: boolean) => void) {
+  let isSnowy = false
+  const choose = (choice: boolean) => {
+    isSnowy = choice
+    snow.textContent = isSnowy ? 'Snow: on' : 'Snow: off'
+    onChoice(isSnowy)
+  }
+  // A browser may refuse to remember: the snow is then simply off at the next visit.
+  try {
+    choose(localStorage.getItem(SNOW_KEY) === 'true')
+  } catch {
+    choose(false)
+  }
+  snow.onclick = () => {
+    choose(!isSnowy)
+    try {
+      localStorage.setItem(SNOW_KEY, String(isSnowy))
+    } catch {
+      // Not remembered, and that is all.
+    }
+  }
 }
 
 /** Say where we are, with the way back if there is one. */

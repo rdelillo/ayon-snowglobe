@@ -325,6 +325,35 @@ export class Chimneys {
   }
 }
 
+/** Two helpers busy themselves in the yard of each workshop that produced lately, and go when it falls quiet. */
+export class Workers {
+  private readonly teams = new Map<string, THREE.Object3D[]>()
+
+  constructor(private readonly world: World) {}
+
+  /** The workshop named `key` stands at `place`; `isBusy` tells whether it produced lately. */
+  set(key: string, place: Place, isBusy: boolean) {
+    const team = this.teams.get(key)
+    if (isBusy === !!team) return
+    if (team) {
+      for (const helper of team) this.world.remove(helper)
+      this.teams.delete(key)
+      return
+    }
+    // One on each side of the door, turned towards each other.
+    const [at, ahead] = [toWorld(place.spot), toWorld(place.gate).sub(toWorld(place.spot)).normalize()]
+    const across = new THREE.Vector3(-ahead.z, 0, ahead.x)
+    this.teams.set(key, [-1, 1].map((side) => {
+      const helper = this.world.add(HELPER.clone())
+      helper.position.copy(at).addScaledVector(ahead, 0.45).addScaledVector(across, side * 0.5)
+      helper.rotation.y = Math.atan2(-side * across.x, -side * across.z)
+      // Each hops at its own pace, as if hammering.
+      this.world.onFrame((seconds) => (helper.position.y = Math.abs(Math.sin(seconds * (4 + side) + at.x)) * 0.06))
+      return helper
+    }))
+  }
+}
+
 /** The artists who published lately, each standing in front of their department. */
 export class Villagers {
   private readonly people = new Map<string, { body: THREE.Object3D; tag: HTMLElement }>()

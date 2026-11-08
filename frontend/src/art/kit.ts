@@ -107,9 +107,47 @@ export class Crowd {
   }
 }
 
-/** The material every model shares; a copy of it can be recoloured or made to sway. */
+/** The material every model shares. */
+const shared = () => (models.get('hex_grass') as THREE.Mesh).material as THREE.MeshStandardMaterial
+/** Its copies, which must follow it when the snow comes or goes. */
+const copies: THREE.MeshStandardMaterial[] = []
+
+/** A copy of the material every model shares, which can be recoloured or made to sway. */
 export function kitMaterial(): THREE.MeshStandardMaterial {
-  return ((models.get('hex_grass') as THREE.Mesh).material as THREE.MeshStandardMaterial).clone()
+  copies.push(shared().clone())
+  return copies.at(-1)!
+}
+
+/** The pack's colours, in summer and under the snow. */
+let seasons: { summer: THREE.Texture; winter: THREE.Texture } | undefined
+
+/** The pack's picture of colours with everything green turned to snow: grass, leaves and needles. */
+function underSnow(summer: THREE.Texture): THREE.Texture {
+  const canvas = document.createElement('canvas')
+  const { width, height } = summer.image as ImageBitmap
+  Object.assign(canvas, { width, height })
+  const context = canvas.getContext('2d')!
+  context.drawImage(summer.image as ImageBitmap, 0, 0)
+  const picture = context.getImageData(0, 0, width, height)
+  for (let at = 0; at < picture.data.length; at += 4) {
+    const [red, green, blue] = picture.data.slice(at, at + 3)
+    if (green <= red * 1.03 || green <= blue * 1.1) continue
+    // Snow keeps the shading of what it covers: lighter greens make whiter snow.
+    const shade = 222 + (33 * (red + green + blue)) / 765
+    picture.data.set([shade, shade, Math.min(255, shade + 6)], at)
+  }
+  context.putImageData(picture, 0, 0)
+  const winter = new THREE.CanvasTexture(canvas)
+  // Read the same way as the pack's own picture.
+  Object.assign(winter, { flipY: summer.flipY, colorSpace: summer.colorSpace, wrapS: summer.wrapS, wrapT: summer.wrapT })
+  return winter
+}
+
+/** Cover the land with snow, or uncover it. */
+export function setSnow(isSnowy: boolean) {
+  const summer = seasons?.summer ?? shared().map!
+  seasons ??= { summer, winter: underSnow(summer) }
+  for (const material of [shared(), ...copies]) material.map = isSnowy ? seasons.winter : seasons.summer
 }
 
 // ------------------------------------------------------------ which model
