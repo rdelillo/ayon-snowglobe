@@ -1,5 +1,6 @@
 import './hud.css'
 import { setSound } from '../sound'
+import { announce } from './feed'
 
 // The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound, the snow.
 const back = document.createElement('button')
@@ -69,6 +70,8 @@ export function showScore(counters: { icon: string; count: number; about: string
       const counter = document.createElement('span')
       counter.textContent = `${icon} ${count}`
       counter.title = about
+      // On a tablet nothing hovers: a tap says it in the news.
+      counter.onclick = () => announce(`${about}: ${count}`)
       return counter
     }),
   )

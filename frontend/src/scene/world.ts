@@ -59,6 +59,8 @@ export class World {
   private tags: { element: HTMLElement; position: THREE.Vector3; kind: 'place' | 'person'; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
+  /** From where the camera looks at the map: at first from the south, tilted down. */
+  private readonly bearing = new THREE.Vector3(0, Math.cos(TILT), Math.sin(TILT))
   /** Take away the hint and the ring of what the pointer was over. */
   private forgetPointer = () => {}
   private framedCentre = new THREE.Vector3()
@@ -96,6 +98,8 @@ export class World {
     resize()
     new ResizeObserver(resize).observe(parent)
     this.listenToClicks()
+    // A name over the map must not stop the wheel from zooming.
+    this.labels.addEventListener('wheel', (event) => renderer.domElement.dispatchEvent(new WheelEvent('wheel', event)))
 
     let last = 0
     renderer.setAnimationLoop((time) => {
@@ -195,6 +199,8 @@ export class World {
   travelTo(centre: THREE.Vector3, width: number) {
     const from = { centre: this.controls.target.clone(), distance: this.distance }
     const to = { centre, distance: this.distanceFor(width) }
+    // The player keeps the side they chose to look from.
+    if (from.distance > 0) this.bearing.copy(this.camera.position).sub(this.controls.target).normalize()
     let start: number | undefined
     this.controls.enabled = false
     // Whatever was pointed at is left behind.
@@ -226,7 +232,7 @@ export class World {
 
   private lookAt(centre: THREE.Vector3, distance: number) {
     this.controls.target.copy(centre)
-    this.camera.position.set(centre.x, centre.y + distance * Math.cos(TILT), centre.z + distance * Math.sin(TILT))
+    this.camera.position.copy(centre).addScaledVector(this.bearing, distance)
     this.camera.lookAt(centre)
   }
 
