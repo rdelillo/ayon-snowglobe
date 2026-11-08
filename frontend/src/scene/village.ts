@@ -4,7 +4,7 @@ import { fetchRules, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
-import { offerFolders, showPlaque } from '../hud/hud'
+import { offerFolders, showPlaque, showScore } from '../hud/hud'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
@@ -78,7 +78,7 @@ export class VillageLife {
   /** The open ledger, if any: the building it belongs to and the presents that building holds. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
-  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed]
+  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore()]
   /** The level each department had at the last look, to tell when one earns the next. */
   private readonly levels = new Map<string, number>()
   /** The name over each department's building. */
@@ -133,7 +133,13 @@ export class VillageLife {
     const replay = this.replaying ? ' · replaying the day' : ''
     // The score of the day; before the rules are known, only what was made.
     const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
-    showPlaque(`${project} · today: ${made} presents · ${inReview} in review · ${sentBack} sent back · ${delivered} delivered${replay}`, this.wayBack())
+    showPlaque(`${project}${replay}`, this.wayBack())
+    showScore([
+      { icon: '🎁', count: made, about: 'Presents made today' },
+      { icon: '👀', count: inReview, about: 'In a review session' },
+      { icon: '↩', count: sentBack, about: 'Sent back to their workshop' },
+      { icon: '🛶', count: delivered, about: 'Delivered' },
+    ])
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
       this.updateHud()

@@ -77,6 +77,23 @@
   display: none;
 }
 
+/* The day's score: a row of counters, each on its own little plate. */
+#hud .score {
+  display: flex;
+  gap: 6px;
+}
+
+#hud .score span {
+  padding: 3px 9px;
+  font-size: 16px;
+  font-weight: bold;
+  color: #3d2a1a;
+  background: #f1e2b8;
+  border: 2px solid #3d2a1a;
+  border-radius: 8px;
+  cursor: help;
+}
+
 #hud button,
 #hud select,
 #ledger button {

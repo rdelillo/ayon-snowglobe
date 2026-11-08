@@ -4,11 +4,13 @@ import { setSound } from '../sound'
 // The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
+const score = document.createElement('div')
+score.className = 'score'
 const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, folders, sound, snow)
+document.getElementById('hud')!.append(back, title, score, folders, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
@@ -48,6 +50,19 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
       // Not remembered, and that is all.
     }
   }
+}
+
+/** The day's score: a small counter for each thing counted, with a word about it when pointed at. None over the valley. */
+export function showScore(counters: { icon: string; count: number; about: string }[] = []) {
+  score.hidden = counters.length === 0
+  score.replaceChildren(
+    ...counters.map(({ icon, count, about }) => {
+      const counter = document.createElement('span')
+      counter.textContent = `${icon} ${count}`
+      counter.title = about
+      return counter
+    }),
+  )
 }
 
 /** Say where we are, with the way back if there is one. */
