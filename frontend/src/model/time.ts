@@ -6,24 +6,51 @@
  */
 const LIVE_MS = 60_000
 
+/** In a replay, a stretch without any publish longer than this is cut down to it: nobody watches an empty hour. */
+const MOST_GAP_MS = 15 * 60_000
+
+/**
+ * The course of a replay: the moments it goes through, from the first publish replayed to now,
+ * and how far along the replay each one lies, in milliseconds of the day, once the long gaps are cut.
+ */
+export interface Course {
+  times: number[]
+  marks: number[]
+}
+
+export function courseOf(replayed: number[], now: number): Course {
+  const times = [...replayed.filter((time) => time < now).sort((a, b) => a - b), now]
+  const marks = [0]
+  for (let nth = 1; nth < times.length; nth++) marks.push(marks[nth - 1] + Math.min(MOST_GAP_MS, times[nth] - times[nth - 1]))
+  return { times, marks }
+}
+
+/** The last moment of a course that lies at or before `where`: `where` is a time of day, or a mark along the replay. */
+const reached = (moments: number[], where: number) => Math.max(0, moments.filter((moment) => moment <= where).length - 1)
+
 /**
  * How long to wait before showing each publish, given when it was made.
- * Live publishes show at once. Older ones are replayed in order, squeezed into `replayMs`.
+ * Live publishes show at once. Older ones are replayed in order, squeezed into `replayMs`, long gaps cut.
  * When the day is seen again on request, `isAllReplayed`: the publishes of this very minute too.
  */
 export function showDelays(publishedAt: number[], now: number, replayMs: number, isAllReplayed = false): number[] {
   const isReplayed = (time: number) => isAllReplayed || !isLive(time, now)
-  const start = Math.min(...publishedAt.filter(isReplayed))
-  // Never longer than the replay, even for a publish stamped by a clock ahead of this one.
-  return publishedAt.map((time) => (isReplayed(time) ? Math.min(replayMs, ((time - start) / (now - start || 1)) * replayMs) : 0))
+  const { times, marks } = courseOf(publishedAt.filter(isReplayed), now)
+  const length = marks[marks.length - 1] || 1
+  // A publish stamped by a clock ahead of this one comes last, with the end of the replay.
+  return publishedAt.map((time) => (isReplayed(time) ? (marks[reached(times, time)] / length) * replayMs : 0))
 }
 
 /**
- * The moment of the day a replay has reached, `elapsedMs` after it began: the replay runs
- * from the first publish it shows, at `start`, to `now`, in `replayMs`. The other way round of `showDelays`.
+ * The moment of the day a replay has reached, `elapsedMs` after it began. The other way round of `showDelays`:
+ * the clock runs on from each publish, and where a long gap was cut, jumps to the next one.
  */
-export function replayedTime(start: number, now: number, elapsedMs: number, replayMs: number): number {
-  return Math.min(now, start + (elapsedMs / replayMs) * (now - start))
+export function replayedTime({ times, marks }: Course, elapsedMs: number, replayMs: number): number {
+  const length = marks[marks.length - 1]
+  const mark = Math.min(length, (elapsedMs / replayMs) * length)
+  const last = reached(marks, mark)
+  if (last === times.length - 1) return times[last]
+  return Math.min(times[last + 1], times[last] + (mark - marks[last]))
 }
 
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */

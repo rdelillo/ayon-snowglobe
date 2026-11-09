@@ -84,17 +84,20 @@ export function offerReplay(onAsk?: () => void, isReplaying = false) {
   replay.onclick = onAsk ?? null
 }
 
-/** The day's score: a small counter for each thing counted, named in a word, with more about it when pointed at. None over the valley. */
-export function showScore(counters: { name: string; count: number; about: string }[] = []) {
+/**
+ * The day's score: a small counter for each thing counted, named in a word, with more about it when pointed at.
+ * A click on one does its `onClick`, or says in the news what it counts. None over the valley.
+ */
+export function showScore(counters: { name: string; count: number; about: string; onClick?: () => void }[] = []) {
   score.hidden = counters.length === 0
   score.replaceChildren(
-    ...counters.map(({ name, count, about }) => {
+    ...counters.map(({ name, count, about, onClick }) => {
       const [counter, caption] = [document.createElement('span'), document.createElement('small')]
       caption.textContent = name
       counter.append(String(count), caption)
       counter.title = about
-      // On a tablet nothing hovers: a tap says it in the news.
-      counter.onclick = () => announce(`${about}: ${count}`)
+      // On a tablet nothing hovers: a tap that leads nowhere says it in the news.
+      counter.onclick = onClick ?? (() => announce(`${about}: ${count}`))
       return counter
     }),
   )

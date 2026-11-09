@@ -278,3 +278,14 @@
   pointer-events: none;
   box-shadow: inset 0 0 18vmin rgba(40, 25, 60, 0.28);
 }
+
+/* The pile's plate is a goal: it fills from the left as the cartload does. */
+.label.sign.goal {
+  background: linear-gradient(to right, #b0763a var(--share), #6b4a2f 0);
+}
+
+/* Nothing floating over the game can make the page scroll. */
+body,
+#game {
+  overflow: clip;
+}

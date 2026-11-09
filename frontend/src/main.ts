@@ -53,7 +53,7 @@ async function start() {
     for (const site of valley.sites) {
       const { name } = site.project
       const [then, news] = [seen[name], created.get(site)?.count]
-      site.sign.textContent = [name, then && `${then.made} at ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
+      site.sign.textContent = [name, then && `${presents(then.made)} · seen ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
       // Where signs would cover one another, the busier village shows.
       site.sign.dataset.rank = String(news ?? 0)
     }

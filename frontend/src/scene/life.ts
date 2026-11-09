@@ -3,8 +3,8 @@ import { BLANK_PRESENT, HELPER, IDLE_HELPER, OVERHEAD, present, TRAPPER } from '
 import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
-import { cartloads, PILE_SIDE, type Publish } from '../model/village'
-import { presents, writePlate } from '../hud/sign'
+import { CARTLOAD, cartloads, PILE_SIDE, type Publish } from '../model/village'
+import { writePlate } from '../hud/sign'
 import { play } from '../sound'
 import { sway } from './ground'
 import { windAt } from './sky'
@@ -393,7 +393,7 @@ export class Stock {
   /**
    * Show the presents that came in, one of each of the colours: each full cartload as a crate,
    * and the latest presents, those of the cartload being filled, in the pile, the first at the bottom.
-   * `made` is how many presents the day counts, arrived or on their way.
+   * `made` is how many presents the day counts, arrived or on their way: without any, the pile has no plate.
    */
   show(colors: string[], made: number) {
     const { full, loose } = cartloads(colors.length)
@@ -410,11 +410,11 @@ export class Stock {
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
     this.pile.count = loose
     this.count.hidden = made === 0
-    // While presents are on their way, the pile says how far it is; then, how many cartloads the day has filled.
+    // The plate is the goal in sight: the cartload being filled, and how far it is, as a bar that fills.
     // It always shows: no sign stands for more.
-    const day = cartloads(made)
-    const filled = day.full ? ` · ${day.full} cartload${day.full === 1 ? '' : 's'} + ${day.loose}` : ''
-    writePlate(this.count, colors.length < made ? `${colors.length} / ${presents(made)}` : `${presents(made)} today${filled}`, FIRST)
+    writePlate(this.count, `Cartload ${full + 1} · ${loose} / ${CARTLOAD}`, FIRST)
+    this.count.classList.add('goal')
+    this.count.style.setProperty('--share', `${Math.round((loose / CARTLOAD) * 100)}%`)
   }
 }
 

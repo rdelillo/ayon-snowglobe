@@ -12,6 +12,8 @@ const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x6f86d
 const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x2c3a66)]
 /** The sun stands to the west: seen from the south, as at first, shadows fall across the picture, to the east. */
 const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
+/** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
+const UNDER_PX = 46
 /** What a label names: places and people give way to one another, a reward passes over them. */
 type Kind = 'place' | 'person' | 'reward'
 /** The lake around the valley is this wide: far beyond any map. */
@@ -102,12 +104,10 @@ export class World {
 
     const resize = () => {
       renderer.setSize(parent.clientWidth, parent.clientHeight)
-      // A page opened out of sight has no size yet: the view is framed again when it gets one.
-      const hadNoSize = !(camera.aspect > 0)
       camera.aspect = parent.clientWidth / Math.max(1, parent.clientHeight)
       camera.updateProjectionMatrix()
-      if (hadNoSize && camera.aspect > 0) this.frame(this.framedCentre, this.framedWidth, this.room)
-      else this.limitZoom()
+      // The view is framed again for its new size: a page opened out of sight gets its first one, a tablet is turned.
+      this.frame(this.framedCentre, this.framedWidth, this.room)
     }
     resize()
     new ResizeObserver(resize).observe(parent)
@@ -389,13 +389,14 @@ export class World {
       const isBehind = point.z > 1
       // Nor does a name float over the haze.
       const isInHaze = position.distanceTo(this.camera.position) > haze
-      const isCovered = kind !== 'reward' && shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height))
-      const isHidden = isBehind || isInHaze || isCovered
+      const isCoveredAt = (y: number) => shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height))
+      // A name whose place is taken tries under what it names, before giving way. A reward passes over the names, and hides none.
+      const place = kind === 'reward' ? y : [y, y + height + UNDER_PX].find((each) => !isCoveredAt(each))
+      const isHidden = isBehind || isInHaze || place === undefined
       element.style.visibility = isHidden ? 'hidden' : ''
       if (isHidden) continue
-      // A reward passes over the names, and hides none.
-      if (kind !== 'reward') shown.push({ x, y, halfWidth, height })
-      element.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`
+      if (kind !== 'reward') shown.push({ x, y: place, halfWidth, height })
+      element.style.transform = `translate(-50%, -100%) translate(${x}px, ${place}px)`
     }
   }
 }

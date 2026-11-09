@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byHour, clockOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun } from './time'
+import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -10,8 +10,13 @@ describe('showDelays', () => {
   })
 
   it('replays older publishes in order, squeezed into the replay time', () => {
-    const morning = [NOON - 240 * MINUTE, NOON - 120 * MINUTE, NOON - 60 * MINUTE]
+    const morning = [NOON - 20 * MINUTE, NOON - 10 * MINUTE, NOON - 5 * MINUTE]
     expect(showDelays(morning, NOON, 16_000)).toEqual([0, 8000, 12_000])
+  })
+
+  it('cuts a long stretch without a publish down to a quarter of an hour', () => {
+    // Three hours of nothing between the two, then ten minutes to now: 15 + 10 minutes of replay.
+    expect(showDelays([NOON - 190 * MINUTE, NOON - 10 * MINUTE], NOON, 25_000)).toEqual([0, 15_000])
   })
 
   it('keeps the order whatever the order of arrival', () => {
@@ -48,7 +53,8 @@ describe('showDelays, when the day is seen again on request', () => {
   it('replays the publishes of this very minute in their turn, at the end', () => {
     const day = [NOON - 120 * MINUTE, NOON - 60 * MINUTE, NOON - 1000]
     const [first, second, last] = showDelays(day, NOON, 12_000, true)
-    expect([first, second]).toEqual([0, 6000])
+    expect(first).toBe(0)
+    expect(second).toBeCloseTo(6000, -1)
     expect(last).toBeGreaterThan(11_000)
   })
 })
@@ -77,11 +83,17 @@ describe('replayedTime', () => {
   it('reaches each publish when its delay has passed', () => {
     const morning = [NOON - 240 * MINUTE, NOON - 120 * MINUTE, NOON - 60 * MINUTE]
     const delays = showDelays(morning, NOON, 16_000)
-    morning.forEach((time, index) => expect(replayedTime(morning[0], NOON, delays[index], 16_000)).toBeCloseTo(time))
+    morning.forEach((time, index) => expect(replayedTime(courseOf(morning, NOON), delays[index], 16_000)).toBeCloseTo(time))
+  })
+
+  it('runs on from a publish for a quarter of an hour, then jumps to the next', () => {
+    const course = courseOf([NOON - 190 * MINUTE, NOON - 10 * MINUTE], NOON)
+    expect(replayedTime(course, 14_000, 25_000)).toBe(NOON - 176 * MINUTE)
+    expect(replayedTime(course, 15_000, 25_000)).toBe(NOON - 10 * MINUTE)
   })
 
   it('never goes past now', () => {
-    expect(replayedTime(NOON - 60 * MINUTE, NOON, 99_000, 16_000)).toBe(NOON)
+    expect(replayedTime(courseOf([NOON - 60 * MINUTE], NOON), 99_000, 16_000)).toBe(NOON)
   })
 })
 

@@ -37,3 +37,8 @@
   cursor: pointer;
   text-decoration: underline dotted;
 }
+
+/* The latest piece of news stays until another comes. */
+#feed p:first-child {
+  animation: none;
+}
