@@ -8,7 +8,7 @@ import { flame, flags, WATER_LEVEL } from './life'
 import { addGarlands, addLamps, addSky, windAt } from './sky'
 import type { World } from './world'
 
-/** How much forest is in view on each side of a village: three hexagons. */
+/** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
 const CANOE_SCALE = 2
 /** The valley is never seen from closer than this, however few its villages. */

@@ -5,7 +5,7 @@ import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, offerReplay, pulseScore, showPlaque, showScore } from '../hud/hud'
-import { writePlate, writeSign } from '../hud/sign'
+import { presents, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { downriver, keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
@@ -162,8 +162,8 @@ export class VillageLife {
       this.showLife()
     })
     if (this.ledger) {
-      const presents = publishes.filter(this.ledger.holds).reverse()
-      fillLedger(`${this.ledger.building} · ${presents.length} present${presents.length === 1 ? '' : 's'} today`, presents)
+      const listed = publishes.filter(this.ledger.holds).reverse()
+      fillLedger(`${this.ledger.building} · ${presents(listed.length)} today`, listed)
     }
   }
 
@@ -199,10 +199,10 @@ export class VillageLife {
     const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string) => {
       targets.set(keyOf(hex), () => ({ hint: `${say(today().publishes.filter(holds).length)} · click to list`, at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · all ${count} presents of today`)
-    offer(place.stock, 'Pile', () => true, (count) => `Pile · ${count} presents today`)
-    offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${count} presents in a review session`)
-    offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${count} presents rendered on the farm`)
+    offer(place.church, 'Church', () => true, (count) => `Church · all of today: ${presents(count)}`)
+    offer(place.stock, 'Pile', () => true, (count) => `Pile · ${presents(count)} today`)
+    offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${presents(count)} in a review session`)
+    offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${presents(count)} rendered on the farm`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
     this.plates = { tent: world.label('', toWorld(place.tent, 1.5)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
     this.project.departments.forEach(({ taskType, color }, nth) => {
@@ -213,7 +213,7 @@ export class VillageLife {
       offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
         const level = `level ${levelOf(made)}, ${toNextLevel(made)} more to level ${levelOf(made) + 1}`
-        return [`${taskType} workshop`, `${made} presents today`, level, ...(artists.length ? [`here now: ${artists.join(', ')}`] : [])].join(' · ')
+        return [`${taskType} workshop`, `${presents(made)} today`, level, ...(artists.length ? [`here now: ${artists.join(', ')}`] : [])].join(' · ')
       })
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()

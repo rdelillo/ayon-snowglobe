@@ -124,9 +124,9 @@ export function kitMaterial(): THREE.MeshStandardMaterial {
   return copies.at(-1)!
 }
 
-/** The pack's colours, in summer and under the snow. */
 /** The pack's own picture: both seasons are painted from it. */
 let pack: THREE.Texture
+/** The pack's colours, in summer and under the snow. */
 let seasons: { summer: THREE.Texture; winter: THREE.Texture } | undefined
 
 /**

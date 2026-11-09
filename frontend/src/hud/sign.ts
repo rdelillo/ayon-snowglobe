@@ -1,7 +1,7 @@
 import { levelProgress } from '../model/village'
 
 /** What the sign over a workshop says. */
-export interface Standing {
+interface Standing {
   name: string
   /** The colour of the department. */
   color: string
@@ -10,6 +10,9 @@ export interface Standing {
   /** How many of its presents were sent back today. */
   sentBack: number
 }
+
+/** A count of presents, in words: '1 present', '12 presents'. */
+export const presents = (count: number) => `${count} present${count === 1 ? '' : 's'}`
 
 /**
  * Write a wooden plate over a place: what it says, and the count it stands for.

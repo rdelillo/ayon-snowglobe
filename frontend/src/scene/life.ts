@@ -4,7 +4,7 @@ import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
-import { writePlate } from '../hud/sign'
+import { presents, writePlate } from '../hud/sign'
 import { play } from '../sound'
 import { sway } from './ground'
 import { windAt } from './sky'
@@ -51,7 +51,6 @@ const [SPARKS, SPARKS_S] = [12, 0.8]
 /** The church ducks for this long before it springs. */
 const DUCK_S = 0.08
 
-// The few plain shapes that are neither in the pack nor figures. Each is made once and shared.
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 
 /** A parachute: a dome of eight gores, red and cream in turn, and four cords down to what hangs under it. */
@@ -69,6 +68,7 @@ function canopy(): THREE.Object3D {
   dome.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   const cloth = new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }))
   cloth.position.y = height
+  cloth.castShadow = true
   const ends = [0, 1, 2, 3].flatMap((nth) => {
     const [x, z] = [Math.cos((nth + 0.5) * (Math.PI / 2)), Math.sin((nth + 0.5) * (Math.PI / 2))]
     return [new THREE.Vector3(x * radius, height, z * radius), new THREE.Vector3(x * 0.15, 0.3, z * 0.15)]
@@ -76,6 +76,7 @@ function canopy(): THREE.Object3D {
   const cords = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: 0x3d2a1a }))
   return new THREE.Group().add(cloth, cords)
 }
+// The few plain shapes that are neither in the pack nor figures. Each is made once and shared.
 const SHAPES = {
   canopy: canopy(),
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
@@ -104,18 +105,18 @@ function sack(color: string): THREE.Object3D {
 }
 
 /**
- * Move an object along a line, then call `onArrival`.
- * `onFoot`, it sets off and arrives slowly, hops a little and faces where it goes.
+ * Walk someone along a line, then call `onArrival`.
+ * They set off and arrive slowly, hop at each step and face where they go.
  */
-function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onFoot: boolean, onArrival?: () => void) {
+function walkAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onArrival?: () => void) {
   const length = Math.max(0.01, line.getLength())
   let done = 0
   object.position.copy(line.getPointAt(0))
   // A walker turns where it goes first, then leans and rocks about itself.
-  if (onFoot) object.rotation.order = 'YXZ'
+  object.rotation.order = 'YXZ'
   const stop = world.onFrame((_seconds, delta) => {
     // A walker sets off and arrives slowly.
-    const pace = onFoot ? THREE.MathUtils.clamp(Math.min(done, length - done) / DOORSTEP, 0.3, 1) : 1
+    const pace = THREE.MathUtils.clamp(Math.min(done, length - done) / DOORSTEP, 0.3, 1)
     done += speed * pace * delta
     if (done >= length) {
       stop()
@@ -123,7 +124,6 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
       return
     }
     line.getPointAt(done / length, object.position)
-    if (!onFoot) return
     // Walkers grow out of the door they leave and shrink into the one they reach.
     const size = Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP))
     const heading = line.getTangentAt(done / length)
@@ -151,12 +151,12 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
   const there = new THREE.CatmullRomCurve3(way, false, 'centripetal')
   const speed = inHaste ? HASTE : STROLL
-  moveAlong(world, helper, there, speed, true, () => {
+  walkAlong(world, helper, there, speed, () => {
     helper.remove(load)
     onArrival?.()
     if (inHaste) return world.remove(helper)
     const back = new THREE.CatmullRomCurve3([...way].reverse(), false, 'centripetal')
-    moveAlong(world, helper, back, speed, true, () => world.remove(helper))
+    walkAlong(world, helper, back, speed, () => world.remove(helper))
   })
 }
 
@@ -308,6 +308,8 @@ export class Harbour {
     this.load = board(present(color), 0.25)
     this.rower = board(HELPER.clone(), -0.25)
     // The rower looks where the canoe goes: it is drawn lying west to east, and leaves by its eastern end.
+    // Turned that way first, the rower then leans forward and back.
+    this.rower.rotation.order = 'YXZ'
     this.rower.rotation.y = Math.PI / 2
     let age = 0
     const stop = this.world.onFrame((seconds, delta) => {
@@ -387,7 +389,7 @@ export class Stock {
     this.pile.count = latest.length
     this.count.hidden = made === 0
     // While presents are on their way, the pile says how far it is. It always shows: no sign stands for more.
-    writePlate(this.count, colors.length < made ? `${colors.length} / ${made} presents` : `${made} presents today`, FIRST)
+    writePlate(this.count, colors.length < made ? `${colors.length} / ${presents(made)}` : `${presents(made)} today`, FIRST)
   }
 }
 
@@ -539,7 +541,6 @@ export class Villagers {
   }
 }
 
-/** Flags on their poles, each in the exact colour of a department: all drawn together. */
 /** The cloth of the flags: a wave runs along it, wider towards its free end and in a gust. Each flag flies in its own time. */
 function waving(): THREE.Material {
   const material = solid(0xffffff)
@@ -554,6 +555,7 @@ function waving(): THREE.Material {
   return material
 }
 
+/** Flags on their poles, each in the exact colour of a department: all drawn together. */
 export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group {
   const poles = new THREE.InstancedMesh(SHAPES.pole, solid(0x6b4a2f), all.length)
   const cloths = new THREE.InstancedMesh(SHAPES.cloth, waving(), all.length)
@@ -563,6 +565,7 @@ export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group 
     cloths.setMatrixAt(index, place)
     cloths.setColorAt(index, new THREE.Color(color))
   })
-  poles.castShadow = cloths.castShadow = true
+  // The shadow of a waving cloth would stand still: only the pole casts one.
+  poles.castShadow = true
   return new THREE.Group().add(poles, cloths)
 }

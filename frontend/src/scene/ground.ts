@@ -6,7 +6,7 @@ import type { World } from './world'
 
 /** Trees are planted one by one: this many on a wild hexagon, fewer when the whole map would hold more than the limit. */
 const [TREES_PER_HEX, MOST_TREES] = [6, 45_000]
-/** Share of the wild hexagons that carry a hill instead of trees, then a rock among the trees. */
+/** Up to the first share, a wild hexagon carries a hill instead of trees; from there up to the second, a rock among its trees. */
 const [HILLS, ROCKS] = [0.05, 0.12]
 /** Mountains close the map to the north: on its first rows, this share of the wild hexagons. */
 const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
@@ -17,7 +17,7 @@ const TREE_REACH = 0.8
 export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 
 /** What tints a tree's own green: most stay as they are, some turn yellower, bluer or warmer. */
-const TREE_TINTS = [0xffffff, 0xffffff, 0xe6ffcf, 0xcfeeff, 0xfff0c0].map((tint) => new THREE.Color(tint))
+const TREE_TINTS = [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0].map((tint) => new THREE.Color(tint))
 
 /** The material of the trees, made once: the higher a point of a tree, the more the wind pushes it. */
 let swayingMaterial: THREE.Material | undefined
@@ -126,7 +126,7 @@ function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number) {
     const [bearing, reach] = [noise(hex, salt) * Math.PI * 2, TREE_REACH * Math.sqrt(noise(hex, salt + 1))]
     const spot = new THREE.Vector3(at.x + Math.cos(bearing) * reach, 0, at.z + Math.sin(bearing) * reach)
     // No two trees are quite the same green, nor as bright.
-    const tint = TREE_TINTS[Math.floor(noise(hex, salt + 5) * TREE_TINTS.length)].clone().multiplyScalar(0.85 + 0.25 * noise(hex, salt + 6))
+    const tint = TREE_TINTS[Math.floor(noise(hex, salt + 5) * TREE_TINTS.length)].clone().multiplyScalar(0.88 + 0.2 * noise(hex, salt + 6))
     trees.add(noise(hex, salt + 2) < 0.6 ? 'tree_single_A' : 'tree_single_B', spot, noise(hex, salt + 3) * 6, 0.8 + 0.7 * noise(hex, salt + 4), tint)
   }
 }

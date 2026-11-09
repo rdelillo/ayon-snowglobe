@@ -30,5 +30,5 @@ class VillageSettings(BaseSettingsModel):
         title="Render farm machines",
         description="Regular expression matching the names of the render farm "
         "machines, for example ^render. A version published from one of them "
-        "arrives as a harvest. Leave empty if there is no farm.",
+        "arrives as a golden present from the mill. Leave empty if there is no farm.",
     )

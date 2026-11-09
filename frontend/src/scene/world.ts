@@ -190,10 +190,8 @@ export class World {
 
   /** Take away everything that was added without being kept. */
   clear() {
-    // Shapes made for this view alone are freed with it; the models and the shapes shared between views stay.
+    // Only the crowds drawn for this view are freed with it: models and shapes are shared, and stay.
     this.view.group.traverse((object) => {
-      const shape = (object as THREE.Mesh).geometry
-      if (shape?.userData.isOwn) shape.dispose()
       if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose()
     })
     this.scene.remove(this.view.group)
@@ -384,8 +382,12 @@ export class World {
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
       // Reading their sizes is cheap: moving a name does not lay the page out again.
       const [halfWidth, height] = [element.offsetWidth / 2, element.offsetHeight]
-      // Beyond the far plane means behind the camera: the name would show mirrored, in the sky. Nor does a name float over the haze.
-      const isHidden = point.z > 1 || position.distanceTo(this.camera.position) > haze || (kind !== 'reward' && shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height)))
+      // Beyond the far plane means behind the camera: the name would show mirrored, in the sky.
+      const isBehind = point.z > 1
+      // Nor does a name float over the haze.
+      const isInHaze = position.distanceTo(this.camera.position) > haze
+      const isCovered = kind !== 'reward' && shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height))
+      const isHidden = isBehind || isInHaze || isCovered
       element.style.visibility = isHidden ? 'hidden' : ''
       if (isHidden) continue
       // A reward passes over the names, and hides none.
