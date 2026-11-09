@@ -21,9 +21,12 @@ from close.
 | An artist published in the last four hours | Their trapper stands in front of that department |
 | A department published in the last hour | Its chimney smokes |
 
-Entering a village replays the day so far in thirty seconds, then goes live. Night falls with
-the real time of day, lanterns and garlands light up, and the wind blows through the trees and
-turns the mill.
+Entering a village replays the day so far in thirty seconds, as a timelapse: the plaque shows the
+hour being replayed and counts what was published by then, and the light is that hour's. When the
+last present is in, a red present goes back to each workshop that had some sent back, and the
+canoe leaves with the day's deliveries. Then the village goes live, and "Replay the day" shows it
+all again. Night falls with the real time of day, lanterns and garlands light up, and the wind
+blows through the trees and turns the mill.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
 is the snow, which turns the valley into a winter village.
 

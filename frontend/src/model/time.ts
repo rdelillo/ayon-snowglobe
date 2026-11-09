@@ -9,11 +9,12 @@ const LIVE_MS = 60_000
 /**
  * How long to wait before showing each publish, given when it was made.
  * Live publishes show at once. Older ones are replayed in order, squeezed into `replayMs`.
+ * When the day is seen again on request, `isAllReplayed`: the publishes of this very minute too.
  */
-export function showDelays(publishedAt: number[], now: number, replayMs: number): number[] {
-  const history = publishedAt.filter((time) => !isLive(time, now))
-  const start = Math.min(...history)
-  return publishedAt.map((time) => (isLive(time, now) ? 0 : ((time - start) / (now - start)) * replayMs))
+export function showDelays(publishedAt: number[], now: number, replayMs: number, isAllReplayed = false): number[] {
+  const isReplayed = (time: number) => isAllReplayed || !isLive(time, now)
+  const start = Math.min(...publishedAt.filter(isReplayed))
+  return publishedAt.map((time) => (isReplayed(time) ? ((time - start) / (now - start)) * replayMs : 0))
 }
 
 /**

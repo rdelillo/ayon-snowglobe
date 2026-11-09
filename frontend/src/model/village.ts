@@ -99,12 +99,11 @@ export function whereabouts(village: Village, now: number, idleAfterMs: number):
   return places
 }
 
-/** How many publishes each department, or each artist, made today. */
-export function countBy(village: Village, who: 'taskType' | 'author'): Map<string, number> {
+/** How many publishes each department made today. */
+export function countByDepartment(village: Village): Map<string, number> {
   const counts = new Map<string, number>()
-  for (const publish of village.publishes) {
-    const name = publish[who]
-    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+  for (const { taskType } of village.publishes) {
+    if (taskType) counts.set(taskType, (counts.get(taskType) ?? 0) + 1)
   }
   return counts
 }

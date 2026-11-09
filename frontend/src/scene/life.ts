@@ -492,14 +492,14 @@ export class Villagers {
       const taskType = places.get(name)!
       const department = this.placeOf(taskType)
       if (!department) continue
-      const rank = queues.get(taskType) ?? 0
-      queues.set(taskType, rank + 1)
+      const nth = queues.get(taskType) ?? 0
+      queues.set(taskType, nth + 1)
       // People gather between the building and the street, in loose rows of four.
       const towardsStreet = toWorld(department.gate).sub(toWorld(department.spot)).normalize()
       const sideways = new THREE.Vector3(-towardsStreet.z, 0, towardsStreet.x)
       const spot = toWorld(department.spot)
-        .addScaledVector(towardsStreet, 0.75 + Math.floor(rank / 4) * 0.25 + (rank % 2) * 0.08)
-        .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
+        .addScaledVector(towardsStreet, 0.75 + Math.floor(nth / 4) * 0.25 + (nth % 2) * 0.08)
+        .addScaledVector(sideways, ((nth % 4) - 1.5) * 0.3)
       this.moveTo(name, spot, towardsStreet)
       here.add(name)
     }

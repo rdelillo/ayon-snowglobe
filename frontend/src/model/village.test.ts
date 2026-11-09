@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeFolders,
-  countBy,
+  countByDepartment,
   inFolder,
   levelOf,
   levelProgress,
@@ -139,15 +139,14 @@ describe('whereabouts', () => {
   })
 })
 
-describe('countBy', () => {
+describe('countByDepartment', () => {
   it('counts the publishes of each department, and of each artist', () => {
     const today = village()
     recordPublish(today, publish({ id: 'a', taskType: 'Animation', author: 'anna' }))
     recordPublish(today, publish({ id: 'b', taskType: 'Animation', author: 'boris' }))
     recordPublish(today, publish({ id: 'c', taskType: null, author: 'anna' }))
 
-    expect(countBy(today, 'taskType')).toEqual(new Map([['Animation', 2]]))
-    expect(countBy(today, 'author')).toEqual(new Map([['anna', 2], ['boris', 1]]))
+    expect(countByDepartment(today)).toEqual(new Map([['Animation', 2]]))
   })
 })
 

@@ -44,6 +44,15 @@ describe('darkness', () => {
   })
 })
 
+describe('showDelays, when the day is seen again on request', () => {
+  it('replays the publishes of this very minute in their turn, at the end', () => {
+    const day = [NOON - 120 * MINUTE, NOON - 60 * MINUTE, NOON - 1000]
+    const [first, second, last] = showDelays(day, NOON, 12_000, true)
+    expect([first, second]).toEqual([0, 6000])
+    expect(last).toBeGreaterThan(11_000)
+  })
+})
+
 describe('isLive', () => {
   it('tells a publish of the last minute from one of earlier in the day', () => {
     expect(isLive(NOON - 1000, NOON)).toBe(true)

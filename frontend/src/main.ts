@@ -18,7 +18,7 @@ function reloadTomorrow() {
   setTimeout(() => window.location.reload(), midnight - Date.now() + Math.random() * 300_000)
 }
 
-/** The light follows the real time of day. */
+/** The light follows the real time of day, except while a village replays its day. */
 function followDaylight(world: World) {
   const update = () => {
     if (!world.isLightHeld) world.darkness = darkness(hourOf(Date.now()))
