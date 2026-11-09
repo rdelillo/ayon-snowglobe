@@ -11,9 +11,14 @@ const LIVE_MS = 60_000
  * Live publishes show at once. Older ones are replayed in order, squeezed into `replayMs`.
  */
 export function showDelays(publishedAt: number[], now: number, replayMs: number): number[] {
-  const history = publishedAt.filter((time) => now - time > LIVE_MS)
+  const history = publishedAt.filter((time) => !isLive(time, now))
   const start = Math.min(...history)
-  return publishedAt.map((time) => (now - time > LIVE_MS ? ((time - start) / (now - start)) * replayMs : 0))
+  return publishedAt.map((time) => (isLive(time, now) ? 0 : ((time - start) / (now - start)) * replayMs))
+}
+
+/** Whether a publish was made just now, and not earlier in the day. */
+export function isLive(publishedAt: number, now: number): boolean {
+  return now - publishedAt <= LIVE_MS
 }
 
 const DAWN = [5, 7]

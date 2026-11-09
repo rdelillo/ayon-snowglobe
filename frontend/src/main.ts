@@ -34,15 +34,24 @@ async function start() {
   const world = new World(document.getElementById('game')!)
   const valley = buildValley(world, projects)
 
-  // The valley is alive: every publish of the studio rises from its village. Live events cost AYON no request.
-  const published = new Map<Site, number>()
+  // The valley is alive: every version created in the studio rises from its village. Live events cost AYON no request.
+  const siteOf = new Map(valley.sites.map((site) => [site.project.name, site]))
+  const created = new Map<Site, number>()
+  let since = ''
   let visited: Site | undefined
   listen(session, undefined, [CREATED], {
-    onOpen: () => {},
+    // What happened while the connection was down is unknown: the count starts again, and says since when.
+    onOpen: () => {
+      created.clear()
+      since = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      for (const site of valley.sites) site.sign.textContent = site.project.name
+    },
     onEvent: ({ project }) => {
-      const site = valley.sites[projects.findIndex(({ name }) => name === project)]
+      const site = siteOf.get(project ?? '')
       if (!site) return
-      published.set(site, (published.get(site) ?? 0) + 1)
+      created.set(site, (created.get(site) ?? 0) + 1)
+      // Seen from the sky, a busy village wears its count.
+      site.sign.textContent = `${project} +${created.get(site)}`
       // The village the player is in shows its own presents.
       if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
     },
@@ -50,20 +59,23 @@ async function start() {
 
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
+    // In a village, the plaque says its name: the one floating over it would only be in the way.
+    if (visited) visited.sign.hidden = false
     visited = undefined
     showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
     world.pick = (point) => {
       const site = siteAt(valley, point)
       if (!site) return undefined
-      const news = published.has(site) ? ` · ${published.get(site)} published since you arrived` : ''
-      return { hint: `${projects[valley.sites.indexOf(site)].name}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
+      const news = created.has(site) ? ` · ${created.get(site)} versions created since ${since}` : ''
+      return { hint: `${site.project.name}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
     }
   }
   const enter = (site: Site) => {
     visited = site
+    site.sign.hidden = true
     world.pick = () => undefined
     world.travelTo(site.stage.centre, site.stage.width, site.width)
-    new VillageLife(world, session, projects[valley.sites.indexOf(site)], valley.layout, site, () => {
+    new VillageLife(world, session, site.project, valley.layout, site, () => {
       world.clear()
       world.travelTo(valley.centre, valley.width)
       overValley()

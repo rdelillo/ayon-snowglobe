@@ -30,11 +30,13 @@ const STRAY = 0.28
 const [SKY, FALL_S] = [9, 5]
 const WALK_S = 3
 const SAIL_S = 12
+/** The church swells for this long when a present comes in; its sparks fly from this high. */
+const [GULP_S, CHURCH_TOP] = [0.5, 2.4]
 /** The water of the river lies this far under the grass. */
 export const WATER_LEVEL = -0.12
 /** The pile of the day's presents is this many presents wide and deep, and this many high. */
-const [STOCK_SIDE, STOCK_LAYERS] = [4, 4]
-const STOCK_MOST = STOCK_SIDE * STOCK_SIDE * STOCK_LAYERS
+/** The pile of presents is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. */
+const STOCK_SIDE = 5
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
@@ -149,15 +151,17 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const { world, site, wrappingOf, roofs } = setting
   const { village, church } = site
   const door = { spot: village.church, gate: village.church }
-  // The church takes the present in with a knock and a little bounce.
+  // The church takes the present in with a knock: it swells, and unless in haste, throws sparks.
   const bounce = () => {
     play('arrival')
     onArrival()
+    if (!inHaste) bustle(world, toWorld(village.church, CHURCH_TOP))
     let age = 0
     const stop = world.onFrame((_seconds, delta) => {
       age += delta
-      church.scale.y = 1 + 0.08 * Math.sin(Math.min(1, age / 0.3) * Math.PI)
-      if (age >= 0.3) stop()
+      const swell = Math.sin(Math.min(1, age / GULP_S) * Math.PI)
+      church.scale.set(1 - 0.07 * swell, 1 + 0.2 * swell, 1 - 0.07 * swell)
+      if (age >= GULP_S) stop()
     })
   }
   const department = village.departments.get(taskType ?? '')
@@ -207,7 +211,10 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
 /** The canoe moored by the bridge: deliveries leave the village by the river. */
 export class Harbour {
   private readonly river: THREE.Curve<THREE.Vector3>
+  /** How the canoe lies at its mooring. */
+  private readonly home: number
   private isAway = false
+  /** The present on board and who rows it. */
   private load?: THREE.Object3D
 
   /** `way` is the river from the mooring, downstream. */
@@ -217,6 +224,7 @@ export class Harbour {
     way: THREE.Vector3[],
   ) {
     this.river = new THREE.CatmullRomCurve3(way, false, 'centripetal')
+    this.home = boat.rotation.y
   }
 
   /**
@@ -227,18 +235,25 @@ export class Harbour {
     if (this.isAway) return
     this.isAway = true
     play('delivery')
-    this.load = present(color)
+    const [gift, rower] = [present(color), HELPER.clone()]
+    gift.position.set(0.25, 0.1, 0)
+    rower.position.set(-0.25, 0.1, 0)
+    this.load = new THREE.Group().add(gift, rower)
     // The canoe is drawn larger than life: what it carries is not.
     this.load.scale.setScalar(1 / this.boat.scale.x)
-    this.load.position.y = 0.1
     this.boat.add(this.load)
+    this.world.float('+1', this.boat.position.clone().setY(1.5), color)
     let age = 0
     const stop = this.world.onFrame((seconds, delta) => {
       age = Math.min(2 * SAIL_S, age + delta)
       // Half the time going away, half the time coming back: slowly near the bridge and at the far end.
       const away = (1 - Math.cos((age / SAIL_S) * Math.PI)) / 2
       if (age > SAIL_S) this.unload()
-      this.place(away, age > SAIL_S)
+      // Both ends of a canoe are alike: it comes back the way it went, without turning round.
+      this.river.getPointAt(away, this.boat.position)
+      const heading = this.river.getTangentAt(away)
+      // The canoe is drawn lying west to east.
+      this.boat.rotation.y = Math.atan2(-heading.z, heading.x)
       // It rocks on the water.
       this.boat.rotation.z = Math.sin(seconds * 2.5) * 0.06
       if (age < 2 * SAIL_S) return
@@ -247,20 +262,12 @@ export class Harbour {
     })
   }
 
-  /** Back at the bridge at once and empty: the trip is over, or the player is leaving. */
+  /** Back at the bridge at once, empty, lying as it did: the trip is over, or the player is leaving. */
   moor() {
     this.unload()
-    this.place(0, true)
-    this.boat.rotation.z = 0
+    this.river.getPointAt(0, this.boat.position)
+    this.boat.rotation.set(0, this.home, 0)
     this.isAway = false
-  }
-
-  /** Put the canoe this far down the river, from 0 to 1, its bow where it goes. */
-  private place(away: number, isReturning: boolean) {
-    this.river.getPointAt(away, this.boat.position)
-    const heading = this.river.getTangentAt(away)
-    // The canoe is drawn lying west to east.
-    this.boat.rotation.y = Math.atan2(-heading.z, heading.x) + (isReturning ? Math.PI : 0)
   }
 
   private unload() {
@@ -272,32 +279,42 @@ export class Harbour {
 /** The day's presents, piled beside the church, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
+  private readonly count: HTMLElement
 
   constructor(world: World, spot: Hex) {
-    this.pile = world.add(new THREE.InstancedMesh(BLANK_PRESENT.geometry, BLANK_PRESENT.material, STOCK_MOST))
-    this.pile.castShadow = true
     const at = toWorld(spot)
-    for (let nth = 0; nth < this.pile.count; nth++) {
-      // Layer by layer, each a square, each present a little askew.
-      const [column, row, layer] = [nth % STOCK_SIDE, Math.floor(nth / STOCK_SIDE) % STOCK_SIDE, Math.floor(nth / STOCK_SIDE ** 2)]
-      const place = new THREE.Matrix4().compose(
-        new THREE.Vector3(at.x + (column - (STOCK_SIDE - 1) / 2) * 0.4, layer * 0.37, at.z + (row - (STOCK_SIDE - 1) / 2) * 0.4),
-        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (((nth * 7) % 5) - 2) * 0.12),
-        new THREE.Vector3(1, 1, 1),
-      )
-      this.pile.setMatrixAt(nth, place)
+    // Layer by layer, each a square smaller than the one below, each present a little out of line and askew.
+    const places: THREE.Matrix4[] = []
+    for (let layer = 0; layer < STOCK_SIDE; layer++) {
+      const side = STOCK_SIDE - layer
+      for (let nth = 0; nth < side * side; nth++) {
+        const [stray, salt] = [0.06, places.length]
+        const position = new THREE.Vector3(at.x + ((nth % side) - (side - 1) / 2) * 0.4, layer * 0.37, at.z + (Math.floor(nth / side) - (side - 1) / 2) * 0.4)
+        position.x += (((salt * 7) % 5) - 2) * (stray / 2)
+        position.z += (((salt * 3) % 5) - 2) * (stray / 2)
+        const askew = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (((salt * 7) % 5) - 2) * 0.2)
+        places.push(new THREE.Matrix4().compose(position, askew, new THREE.Vector3(1, 1, 1)))
+      }
     }
+    this.pile = world.add(new THREE.InstancedMesh(BLANK_PRESENT.geometry, BLANK_PRESENT.material, places.length))
+    this.pile.castShadow = true
+    places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
     // Measured while every present is there: an empty pile has no size, and would never be drawn again.
     this.pile.computeBoundingSphere()
+    // The pile only holds so many: how many presents there really are is written over it.
+    this.count = world.label('', at.clone().setY(STOCK_SIDE * 0.37 + 0.5))
+    this.count.classList.add('sign')
     this.show([])
   }
 
   /** Show a present of each of the colours, the first at the bottom: as many as the pile can hold, the latest ones. */
   show(colors: string[]) {
-    const latest = colors.slice(-STOCK_MOST)
+    const latest = colors.slice(-this.pile.instanceMatrix.count)
     latest.forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color)))
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
     this.pile.count = latest.length
+    this.count.hidden = colors.length === 0
+    this.count.textContent = `${colors.length} today`
   }
 }
 
@@ -397,14 +414,19 @@ export class Workers {
 
 /** The artists who published lately, each standing in front of their department. */
 export class Villagers {
-  private readonly people = new Map<string, { body: THREE.Object3D; tag: HTMLElement }>()
+  private readonly people = new Map<string, { body: THREE.Object3D; tag: HTMLElement; facing: number }>()
 
   constructor(
     private readonly world: World,
     private readonly placeOf: (taskType: string) => Place | undefined,
     /** What a click on someone's name does. */
     private readonly onPick: (name: string) => void,
-  ) {}
+  ) {
+    // Nobody stands like a statue: each looks about, in their own time.
+    world.onFrame((seconds) => {
+      for (const { body, facing } of this.people.values()) body.rotation.y = facing + 0.35 * Math.sin(seconds * 0.6 + body.position.x * 5)
+    })
+  }
 
   /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. `titleOf` is what each one's tag says. */
   update(places: Map<string, string>, titleOf: (name: string) => string) {
@@ -438,23 +460,25 @@ export class Villagers {
   private moveTo(name: string, spot: THREE.Vector3, towards: THREE.Vector3) {
     const person = this.people.get(name)
     // Wherever they stand, people look down the street.
-    if (person) person.body.rotation.y = Math.atan2(towards.x, towards.z)
+    const facing = Math.atan2(towards.x, towards.z)
+    if (person) person.facing = facing
     if (!person) {
       // The pack has no people: a trapper.
       const body = this.world.add(TRAPPER.clone())
       body.position.copy(spot)
-      body.rotation.y = Math.atan2(towards.x, towards.z)
       // The name tag follows the body: it is given the body's own position.
       const tag = this.world.label(name, body.position, 'person')
       tag.classList.add('clickable')
       tag.onclick = () => this.onPick(name)
-      this.people.set(name, { body, tag })
+      this.people.set(name, { body, tag, facing })
     } else if (person.body.position.distanceTo(spot) > 0.01) {
       const from = person.body.position.clone()
       let age = 0
-      const stop = this.world.onFrame((_seconds, delta) => {
+      const stop = this.world.onFrame((seconds, delta) => {
         age += delta
         person.body.position.lerpVectors(from, spot, Math.min(1, age / WALK_S))
+        // They hop over, as helpers do.
+        person.body.position.y = age < WALK_S ? Math.abs(Math.sin(seconds * 6)) * 0.05 : 0
         if (age >= WALK_S) stop()
       })
     }

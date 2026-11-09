@@ -101,8 +101,8 @@ export function layLand(world: World, land: Land): THREE.Vector3[] {
       else if (isOpen && what < HILLS) things.add(`hills_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_trees`, at, Math.floor(noise(hex, 2) * 6))
       else {
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
-        // The forest is thick in the wild, and thins out to a tree or two beside roads and buildings.
-        plant(trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, 2))
+        // The forest is thick in the wild; beside roads and buildings a tree at most, so that who walks there is seen.
+        plant(trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, 0.7))
       }
     }
   }

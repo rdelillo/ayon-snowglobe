@@ -27,6 +27,9 @@ export interface Site {
   stage: { centre: THREE.Vector3; width: number }
   church: THREE.Object3D
   canoe: THREE.Object3D
+  /** The project, and its name floating over the village. */
+  project: Project
+  sign: HTMLElement
 }
 
 export interface Valley {
@@ -93,9 +96,8 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const workshops = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...workshops, village.mill.spot, village.bridge]), boundsOf(workshops)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, church, canoe: boat }
+      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, church, canoe: boat, project: projects[index], sign: world.label(name, toWorld(village.church, 3)) }
       valley.sites.push(site)
-      world.label(name, toWorld(village.church, 3))
     })
     world.add(buildings.build())
     world.add(flags(colours))

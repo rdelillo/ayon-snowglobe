@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { darkness, showDelays } from './time'
+import { darkness, isLive, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -41,5 +41,18 @@ describe('darkness', () => {
     [23.9, 1],
   ])('at %f h is %f', (hour, expected) => {
     expect(darkness(hour)).toBeCloseTo(expected)
+  })
+})
+
+describe('isLive', () => {
+  it('tells a publish of the last minute from one of earlier in the day', () => {
+    expect(isLive(NOON - 1000, NOON)).toBe(true)
+    expect(isLive(NOON - 61_000, NOON)).toBe(false)
+  })
+
+  it('takes the first publish of the day for history, though it is replayed at once', () => {
+    const earliest = NOON - 3_600_000
+    expect(showDelays([earliest], NOON, 10_000)).toEqual([0])
+    expect(isLive(earliest, NOON)).toBe(false)
   })
 })

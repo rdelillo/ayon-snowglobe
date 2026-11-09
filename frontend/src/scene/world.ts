@@ -58,12 +58,13 @@ export class World {
   private readonly kept = { group: new THREE.Group(), frames: new Set<OnFrame>() }
   private view = { group: new THREE.Group(), frames: new Set<OnFrame>(), timers: new Set<number>() }
   private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean }[] = []
-  /** The width of map the current view was framed on: the player can zoom out a little further. */
+  /** The width of map the current view was framed on. */
   private framedWidth = 1
+  /** The width of map the player can step back to see, and a little further. */
   private room = 1
   /** From where the camera looks at the map: at first from the south, tilted down. */
   private readonly bearing = new THREE.Vector3(0, Math.cos(TILT), Math.sin(TILT))
-  /** Take away the hint and the ring of what the pointer was over. */
+  /** Take away the hint and the ring of what the pointer was over, and forget what a finger tapped. */
   private forgetPointer = () => {}
   private framedCentre = new THREE.Vector3()
 
@@ -95,7 +96,7 @@ export class World {
       const hadNoSize = !(camera.aspect > 0)
       camera.aspect = parent.clientWidth / Math.max(1, parent.clientHeight)
       camera.updateProjectionMatrix()
-      if (hadNoSize && camera.aspect > 0) this.frame(this.framedCentre, this.framedWidth)
+      if (hadNoSize && camera.aspect > 0) this.frame(this.framedCentre, this.framedWidth, this.room)
       else this.limitZoom()
     }
     resize()
@@ -164,11 +165,11 @@ export class World {
     return element
   }
 
-  /** A word that rises from a point of the map and fades away: a small reward. */
+  /** A word that rises from a point of the map and fades away, haloed with a colour: a small reward. */
   float(text: string, from: THREE.Vector3, color: string) {
     const position = from.clone()
     const element = this.label(text, position, 'reward')
-    element.style.color = color
+    element.style.setProperty('--tint', color)
     let age = 0
     const stop = this.onFrame((_seconds, delta) => {
       age += delta / FLOAT_S
@@ -313,7 +314,7 @@ export class World {
       const target = targetAt(event)
       const place = target?.at && `${target.at.x},${target.at.z}`
       // A finger cannot hover: its first tap on something says what it is, the next one acts.
-      if (event.pointerType === 'touch' && place !== touched) {
+      if (event.pointerType === 'touch' && target && place !== touched) {
         point(target, event)
         touched = place
         return

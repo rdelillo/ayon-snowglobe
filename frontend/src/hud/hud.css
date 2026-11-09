@@ -24,7 +24,11 @@
 }
 
 .label.person {
-  font-size: 11px;
+  padding: 3px 7px;
+  font-size: 12px;
+  text-shadow: none;
+  background: #3d2a1ab0;
+  border-radius: 6px;
 }
 
 /* A name that answers a click. */
@@ -182,7 +186,9 @@
 
 /* A reward rising from the church. */
 .label.reward {
-  font-size: 22px;
+  font-size: 26px;
+  /* Cream, haloed with the colour of its department. */
+  text-shadow: 0 0 3px var(--tint), 0 0 6px var(--tint), 0 0 6px var(--tint), 0 2px 0 #3d2a1a;
 }
 
 /* A counter that just grew. */

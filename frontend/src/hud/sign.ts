@@ -19,7 +19,7 @@ export function stars(level: number): string {
 }
 
 /**
- * Write the sign of a workshop: a dot of its colour, its name, the stars of its level,
+ * Write the sign of a workshop: a dot of its colour, its name, the stars of its level, how many presents it made,
  * discreetly what was sent back, and under them a bar that fills on the way to the next level.
  */
 export function writeSign(sign: HTMLElement, { name, color, made, sentBack }: Standing) {
@@ -27,5 +27,5 @@ export function writeSign(sign: HTMLElement, { name, color, made, sentBack }: St
   dot.style.background = color
   bar.style.width = `${Math.round(levelProgress(made) * 100)}%`
   sign.classList.add('sign')
-  sign.replaceChildren(dot, [name, stars(levelOf(made)), sentBack ? `↩︎${sentBack}` : ''].filter(Boolean).join(' '), bar)
+  sign.replaceChildren(dot, [name, stars(levelOf(made)), made ? `· ${made}` : '', sentBack ? `↩︎${sentBack}` : ''].filter(Boolean).join(' '), bar)
 }

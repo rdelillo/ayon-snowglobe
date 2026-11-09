@@ -9,7 +9,7 @@ import { stars, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { downriver, keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { showDelays } from '../model/time'
+import { isLive, showDelays } from '../model/time'
 import { activeFolders, countBy, inFolder, levelOf, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { bustle, Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
 import type { Site } from './valley'
@@ -19,7 +19,7 @@ import type { Target, World } from './world'
 const REPLAY_MS = 30_000
 /** At most this many presents are walked to the church during the replay, however big the day. */
 const MOST_REPLAYED = 120
-/** The canoe takes a delivery this many hexagons down the river. */
+/** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
 /** An artist who has not published for this long has left the village. */
 const IDLE_AFTER_MS = 4 * 3_600_000
@@ -160,8 +160,9 @@ export class VillageLife {
 
   /** What a click on the news of a version does: open a ledger on it alone, if it is one of the day's presents. */
   private showing({ id, name }: Publish): (() => void) | undefined {
-    if (!this.village.publishes.some((publish) => publish.id === id)) return undefined
-    return () => this.openLedger(name, (publish) => publish.id === id)
+    const isThere = () => narrowTo(this.village, this.folder).publishes.some((publish) => publish.id === id)
+    // By the time of the click, it may be gone or out of the folder in view: then nothing opens.
+    return isThere() ? () => isThere() && this.openLedger(name, (publish) => publish.id === id) : undefined
   }
 
   /** Open the ledger of a building: the presents it sent today, latest first. */
@@ -209,7 +210,7 @@ export class VillageLife {
     // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
 
-    this.harbour = new Harbour(world, canoe, downriver(this.setting.land, place.dock.spot, CANOE_TRIP).map((hex) => toWorld(hex, WATER_LEVEL)))
+    this.harbour = new Harbour(world, canoe, downriver(this.setting.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height.
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
     this.tent = new ReviewTent(world, place.tent)
@@ -237,7 +238,7 @@ export class VillageLife {
   private stockUp(publish?: Publish, isSeen = false) {
     if (publish && isSeen) {
       // The reward of a present seen arriving as it is made: a +1 in its department's colour rises from the church, and the score jumps.
-      this.world.float('+1', toWorld(this.setting.site.village.church, 2), this.setting.wrappingOf(publish.taskType))
+      this.world.float('+1', toWorld(this.setting.site.village.church, 3.6), this.setting.wrappingOf(publish.taskType))
       pulseScore()
     }
     if (publish) this.stocked.add(publish.id)
@@ -294,11 +295,12 @@ export class VillageLife {
 
   /** New publishes become presents: at once when live, in a quick replay when they are from earlier today. */
   private showArrivals(fresh: Publish[]) {
-    const delays = showDelays(fresh.map((publish) => publish.publishedAt), Date.now(), REPLAY_MS)
+    const now = Date.now()
+    const delays = showDelays(fresh.map((publish) => publish.publishedAt), now, REPLAY_MS)
     // After a big day, only one present in so many is walked to the church: the others go straight to the pile.
-    const oneIn = Math.ceil(delays.filter((delay) => delay > 0).length / MOST_REPLAYED)
+    const oneIn = Math.ceil(fresh.filter((publish) => !isLive(publish.publishedAt, now)).length / MOST_REPLAYED)
     fresh.forEach((publish, index) => {
-      const isReplayed = delays[index] > 0
+      const isReplayed = !isLive(publish.publishedAt, now)
       const isShown = !isReplayed || index % oneIn === 0
       if (isReplayed) this.replaying++
       this.world.after(delays[index], () => {
