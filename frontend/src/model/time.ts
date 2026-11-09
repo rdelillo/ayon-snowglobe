@@ -31,6 +31,9 @@ export function hourOf(time: number): number {
   return date.getHours() + date.getMinutes() / 60
 }
 
+/** A moment as the reader's clock shows it: '14:05'. */
+export const hourAt = (time: number) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
 /** Whether a publish was made just now, and not earlier in the day. */
 export function isLive(publishedAt: number, now: number): boolean {
   return now - publishedAt <= LIVE_MS

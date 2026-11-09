@@ -1,11 +1,9 @@
-import { levelProgress } from '../model/village'
-
 /** What the sign over a workshop says. */
 interface Standing {
   name: string
   /** The colour of the department. */
   color: string
-  /** How many presents it made today: they earn its level. */
+  /** How many presents it made today. */
   made: number
   /** How many of its presents were sent back today. */
   sentBack: number
@@ -27,14 +25,13 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
 
 /**
  * Write the sign of a workshop: a dot of its colour, its name, how many presents it made,
- * in red how many were sent back, and under them a bar that fills on the way to its next level.
+ * and in red how many were sent back.
  */
 export function writeSign(sign: HTMLElement, { name, color, made, sentBack }: Standing) {
-  const [dot, back, bar] = [document.createElement('i'), document.createElement('b'), document.createElement('u')]
+  const [dot, back] = [document.createElement('i'), document.createElement('b')]
   dot.style.background = color
   back.textContent = sentBack ? ` ↩ ${sentBack}` : ''
-  bar.style.width = `${Math.round(levelProgress(made) * 100)}%`
   writePlate(sign, made ? `${name} · ${made}` : name, made)
   sign.prepend(dot)
-  sign.append(back, bar)
+  sign.append(back)
 }

@@ -108,22 +108,11 @@ export function countByDepartment(village: Village): Map<string, number> {
   return counts
 }
 
-/**
- * The level a number of publishes earns: each level takes one more publish than the one before.
- * Level 1 at 1 publish, 2 at 3, 3 at 6, 4 at 10, and so on; 0 without any.
- */
-export function levelOf(count: number): number {
-  return Math.floor((Math.sqrt(8 * count + 1) - 1) / 2)
-}
+/** The pile by the church holds this many presents: full, it is carted into the church as one cartload, and starts again. */
+export const CARTLOAD = 55
 
-/** How far a number of publishes is on the way from its level to the next: from 0, just earned, up to 1. */
-export function levelProgress(count: number): number {
-  const level = levelOf(count)
-  return (count - (level * (level + 1)) / 2) / (level + 1)
-}
-
-/** How many more publishes a number of them needs to reach its next level. */
-export function toNextLevel(count: number): number {
-  const next = levelOf(count) + 1
-  return (next * (next + 1)) / 2 - count
+/** A number of presents as cartloads: how many are full, how many presents lie loose in the pile, how many more fill it. */
+export function cartloads(count: number): { full: number; loose: number; toNext: number } {
+  const loose = count % CARTLOAD
+  return { full: Math.floor(count / CARTLOAD), loose, toNext: CARTLOAD - loose }
 }

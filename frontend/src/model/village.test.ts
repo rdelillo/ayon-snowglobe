@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CARTLOAD,
+  cartloads,
   activeFolders,
   countByDepartment,
   inFolder,
-  levelOf,
-  levelProgress,
-  toNextLevel,
   narrowTo,
   publishCounts,
   recordPublish,
@@ -150,22 +149,11 @@ describe('countByDepartment', () => {
   })
 })
 
-describe('levelOf', () => {
-  it.each([[0, 0], [1, 1], [2, 1], [3, 2], [5, 2], [6, 3], [10, 4], [55, 10]])('gives %i publishes level %i', (count, level) => {
-    expect(levelOf(count)).toBe(level)
-  })
-})
-
-describe('levelProgress', () => {
-  it.each([[0, 0], [1, 0], [2, 0.5], [3, 0], [4, 1 / 3], [5, 2 / 3], [6, 0]])('puts %i publishes %f of the way to the next level', (count, progress) => {
-    expect(levelProgress(count)).toBeCloseTo(progress)
-  })
-})
-
-describe('toNextLevel', () => {
-  it.each([[0, 1], [1, 2], [2, 1], [3, 3], [5, 1], [166, 5]])('from %i publishes, %i more reach the next level', (count, more) => {
-    expect(toNextLevel(count)).toBe(more)
-    expect(levelOf(count + more)).toBe(levelOf(count) + 1)
-    expect(levelOf(count + more - 1)).toBe(levelOf(count))
+describe('cartloads', () => {
+  it('counts the full ones, what lies loose, and what is left to fill the pile', () => {
+    expect(cartloads(0)).toEqual({ full: 0, loose: 0, toNext: CARTLOAD })
+    expect(cartloads(10)).toEqual({ full: 0, loose: 10, toNext: CARTLOAD - 10 })
+    expect(cartloads(CARTLOAD)).toEqual({ full: 1, loose: 0, toNext: CARTLOAD })
+    expect(cartloads(835)).toEqual({ full: 15, loose: 10, toNext: 45 })
   })
 })

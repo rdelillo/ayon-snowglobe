@@ -170,9 +170,9 @@
   cursor: pointer;
 }
 
-/* The sign of a workshop: a wooden plate with a dot of its colour and a bar towards its next level. */
+/* The sign of a workshop: a wooden plate with a dot of its colour. */
 .label.sign {
-  padding: 2px 9px 5px;
+  padding: 2px 9px 3px;
   font-size: 14px;
   color: #fff6dc;
   text-shadow: 0 1px 0 #3d2a1a;
@@ -188,15 +188,6 @@
   margin-right: 6px;
   border: 1px solid #3d2a1a;
   border-radius: 50%;
-}
-
-.label.sign u {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  background: #ffd75e;
-  border-radius: 0 2px 0 5px;
 }
 
 /* A reward rising from the church. */

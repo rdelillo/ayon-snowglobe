@@ -1,4 +1,5 @@
 import './ledger.css'
+import { hourAt } from '../model/time'
 import type { Publish } from '../model/village'
 
 /** What the reader of a ledger can do with a present, as the connected user. */
@@ -68,8 +69,7 @@ function rowOf(present: Publish) {
   const row = document.createElement('li')
   row.dataset.id = present.id
   row.onclick = () => pick(present)
-  const time = new Date(present.publishedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  for (const value of [time, present.name, present.status, present.folderPath, present.author]) {
+  for (const value of [hourAt(present.publishedAt), present.name, present.status, present.folderPath, present.author]) {
     row.appendChild(document.createElement('span')).textContent = value
   }
   return row

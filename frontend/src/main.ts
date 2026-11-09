@@ -4,7 +4,8 @@ import { CREATED } from './ayon/follow'
 import { listen } from './ayon/live'
 import { waitForSession } from './ayon/session'
 import { offerSnow, showPlaque } from './hud/hud'
-import { darkness, hourOf } from './model/time'
+import { recall } from './memory'
+import { darkness, hourAt, hourOf } from './model/time'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
@@ -38,19 +39,32 @@ async function start() {
   const created = new Map<Site, number>()
   let since = ''
   let visited: Site | undefined
+  /**
+   * Seen from the sky, a village wears what is known of it without asking AYON: how many presents it held
+   * when the player last left it today, and how many versions were created there since the connection opened.
+   */
+  const nameVillages = () => {
+    const seen = recall()
+    for (const site of valley.sites) {
+      const { name } = site.project
+      const [then, news] = [seen[name], created.get(site)]
+      site.sign.textContent = [name, then && `${then.made} at ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
+      // Where signs would cover one another, the busier village shows.
+      site.sign.dataset.rank = String(news ?? 0)
+    }
+  }
   listen(session, undefined, [CREATED], {
     // What happened while the connection was down is unknown: the count starts again, and says since when.
     onOpen: () => {
       created.clear()
-      since = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      for (const site of valley.sites) site.sign.textContent = site.project.name
+      since = hourAt(Date.now())
+      nameVillages()
     },
     onEvent: ({ project }) => {
       const site = siteOf.get(project ?? '')
       if (!site) return
       created.set(site, (created.get(site) ?? 0) + 1)
-      // Seen from the sky, a busy village wears its count.
-      site.sign.textContent = `${project} · ${created.get(site)} new`
+      nameVillages()
       // The village the player is in shows its own presents.
       if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
     },
@@ -60,12 +74,15 @@ async function start() {
   const overValley = () => {
     for (const site of valley.sites) site.sign.hidden = false
     visited = undefined
+    nameVillages()
     showPlaque(projects.length ? 'The Valley · pick a village' : 'The Valley: no village yet')
     world.pick = (point) => {
       const site = siteAt(valley, point)
       if (!site) return undefined
+      const then = recall()[site.project.name]
+      const left = then ? ` · ${then.made} presents when you left at ${hourAt(then.at)}` : ''
       const news = created.has(site) ? ` · ${created.get(site)} versions created since ${since}` : ''
-      return { hint: `${site.project.name}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
+      return { hint: `${site.project.name}${left}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
     }
   }
   const enter = (site: Site) => {

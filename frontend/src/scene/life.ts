@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { BLANK_PRESENT, HELPER, OVERHEAD, present, TRAPPER } from '../art/figures'
-import { copyOf, kitMaterial, toWorld } from '../art/kit'
+import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
-import type { Publish } from '../model/village'
+import { cartloads, type Publish } from '../model/village'
 import { presents, writePlate } from '../hud/sign'
 import { play } from '../sound'
 import { sway } from './ground'
@@ -42,8 +42,10 @@ const FIRST = 1e9
 const [GULP_S, CHURCH_TOP] = [0.7, 2.4]
 /** The water of the river lies this far under the grass. */
 export const WATER_LEVEL = -0.12
-/** The pile of presents is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. */
+/** The pile of presents is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. It holds a cartload. */
 const STOCK_SIDE = 5
+/** A full cartload waits as a crate in front of the pile: so many in a row, then a row on top; drawn this much larger than the pack's. */
+const [CRATES_IN_ROW, CRATE_SCALE] = [6, 2.5]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
@@ -160,7 +162,7 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
   })
 }
 
-/** A workshop at work, or one that just earned a level: sparks fly from its roof. */
+/** Sparks fly from a roof: a workshop at work, or the church when a cartload is full. */
 export function bustle(world: World, roof: THREE.Vector3) {
   const sparks = Array.from({ length: SPARKS }, () => world.add(SHAPES.spark.clone()))
   let age = 0
@@ -353,6 +355,7 @@ export class Harbour {
 /** The day's presents, piled beside the church, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
+  private readonly crates: THREE.Object3D[]
   private readonly count: HTMLElement
 
   constructor(world: World, spot: Hex) {
@@ -375,23 +378,35 @@ export class Stock {
     places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
     // Measured while every present is there: an empty pile has no size, and would never be drawn again.
     this.pile.computeBoundingSphere()
-    // The pile only holds so many, and fills as presents come in: how many the day really made is written over it.
+    // One crate for each cartload a day of AYON's thousand presents can fill, in rows in front of the pile.
+    this.crates = Array.from({ length: Math.ceil(1000 / places.length) }, (_, nth) => {
+      const crate = world.add(copyOf('crate_B_small'))
+      crate.scale.setScalar(CRATE_SCALE)
+      crate.position.set(at.x + ((nth % CRATES_IN_ROW) - (CRATES_IN_ROW - 1) / 2) * 0.42, Math.floor(nth / CRATES_IN_ROW) * heightOf('crate_B_small') * CRATE_SCALE, at.z + 0.95)
+      return crate
+    })
+    // The pile only holds a cartload, and fills as presents come in: how many the day really made is written over it.
     this.count = world.label('', at.clone().setY(STOCK_SIDE * 0.37 + 0.5))
     this.show([], 0)
   }
 
   /**
-   * Show a present of each of the colours, the first at the bottom: as many as the pile can hold, the latest ones.
+   * Show the presents that came in, one of each of the colours: each full cartload as a crate,
+   * and the latest presents, those of the cartload being filled, in the pile, the first at the bottom.
    * `made` is how many presents the day counts, arrived or on their way.
    */
   show(colors: string[], made: number) {
-    const latest = colors.slice(-this.pile.instanceMatrix.count)
-    latest.forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color)))
+    const { full, loose } = cartloads(colors.length)
+    this.crates.forEach((crate, nth) => (crate.visible = nth < full))
+    colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color)))
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
-    this.pile.count = latest.length
+    this.pile.count = loose
     this.count.hidden = made === 0
-    // While presents are on their way, the pile says how far it is. It always shows: no sign stands for more.
-    writePlate(this.count, colors.length < made ? `${colors.length} / ${presents(made)}` : `${presents(made)} today`, FIRST)
+    // While presents are on their way, the pile says how far it is; then, how many cartloads the day has filled.
+    // It always shows: no sign stands for more.
+    const day = cartloads(made)
+    const filled = day.full ? ` · ${day.full} cartload${day.full === 1 ? '' : 's'} + ${day.loose}` : ''
+    writePlate(this.count, colors.length < made ? `${colors.length} / ${presents(made)}` : `${presents(made)} today${filled}`, FIRST)
   }
 }
 
