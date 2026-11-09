@@ -29,6 +29,7 @@ export async function loadKit() {
   }
   const { scene } = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), '')
   for (const model of [...scene.children]) models.set(model.name, model)
+  shared().map = inSummer(shared().map!)
   // A figure of ours that is drawn in crowds, like the pack's models.
   models.set('lantern', LANTERN)
 }
@@ -121,27 +122,43 @@ export function kitMaterial(): THREE.MeshStandardMaterial {
 /** The pack's colours, in summer and under the snow. */
 let seasons: { summer: THREE.Texture; winter: THREE.Texture } | undefined
 
-/** The pack's picture of colours with everything green turned to snow: grass, leaves and needles. */
-function underSnow(summer: THREE.Texture): THREE.Texture {
+/**
+ * The pack's picture, with each of its greens repainted: `paint` gives the new colour of a green, from 0 to 255.
+ * The bottom quarter of the picture holds the colours of the four teams: a green workshop keeps its green roof.
+ */
+function repainted(picture: THREE.Texture, paint: (red: number, green: number, blue: number) => number[]): THREE.Texture {
   const canvas = document.createElement('canvas')
-  const { width, height } = summer.image as ImageBitmap
+  const { width, height } = picture.image as ImageBitmap
   Object.assign(canvas, { width, height })
   const context = canvas.getContext('2d')!
-  context.drawImage(summer.image as ImageBitmap, 0, 0)
-  const picture = context.getImageData(0, 0, width, height)
-  // The bottom quarter of the picture holds the colours of the four teams: a green workshop keeps its green roof.
-  for (let at = 0; at < (picture.data.length * 3) / 4; at += 4) {
-    const [red, green, blue] = [picture.data[at], picture.data[at + 1], picture.data[at + 2]]
-    if (green <= red || green <= blue * 1.1) continue
-    // Snow keeps the shading of what it covers: lighter greens make whiter snow.
-    const shade = 222 + (33 * (red + green + blue)) / 765
-    picture.data.set([shade, shade, Math.min(255, shade + 6)], at)
+  context.drawImage(picture.image as CanvasImageSource, 0, 0)
+  const pixels = context.getImageData(0, 0, width, height)
+  for (let at = 0; at < (pixels.data.length * 3) / 4; at += 4) {
+    const [red, green, blue] = [pixels.data[at], pixels.data[at + 1], pixels.data[at + 2]]
+    if (green > red && green > blue * 1.1) pixels.data.set(paint(red, green, blue), at)
   }
-  context.putImageData(picture, 0, 0)
-  const winter = new THREE.CanvasTexture(canvas)
+  context.putImageData(pixels, 0, 0)
+  const repaint = new THREE.CanvasTexture(canvas)
   // Read the same way as the pack's own picture.
-  Object.assign(winter, { flipY: summer.flipY, colorSpace: summer.colorSpace, wrapS: summer.wrapS, wrapT: summer.wrapT })
-  return winter
+  Object.assign(repaint, { flipY: picture.flipY, colorSpace: picture.colorSpace, wrapS: picture.wrapS, wrapT: picture.wrapT })
+  return repaint
+}
+
+/** The greens of trees are darker in red than those of the grass. */
+const isGrass = (red: number, green: number) => red > 0.6 * green
+
+/** The pack's grass is an acid yellow: ours is a meadow green. Trees keep their own. */
+function inSummer(pack: THREE.Texture): THREE.Texture {
+  return repainted(pack, (red, green, blue) => (isGrass(red, green) ? [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)] : [red, green, blue]))
+}
+
+/** Under snow, grass turns a blue white that keeps its shading, and trees are frosted: still green enough to stand out. */
+function underSnow(summer: THREE.Texture): THREE.Texture {
+  return repainted(summer, (red, green, blue) => {
+    const shade = 196 + (34 * (red + green + blue)) / 765
+    const snow = [shade - 10, shade - 2, shade + 10]
+    return isGrass(red, green) ? snow : [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.55)
+  })
 }
 
 /** Cover the land with snow, or uncover it. */

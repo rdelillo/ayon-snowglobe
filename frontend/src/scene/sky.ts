@@ -38,9 +38,9 @@ function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture {
 
 // Made once and shared by every lamp, firefly and snowflake.
 // Lights are added to the picture: the haze, which would add the colour of the sky to them, leaves them alone.
-// A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 1.5 wide,
+// A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2 wide,
 // and faint enough to leave what it lights its own colours.
-const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97', [0.6, 0.25]), size: 6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97', [0.6, 0.25]), size: 8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 
 const flakeMaterial = new THREE.PointsMaterial({ map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
@@ -124,7 +124,7 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     }
     // By day the lamps are not drawn at all.
     lampMaterial.visible = world.darkness > 0
-    lampMaterial.opacity = 0.7 * world.darkness
+    lampMaterial.opacity = 0.9 * world.darkness
     // Garlands show by day and shine at night.
     bulbMaterial.size = BULB_SIZE * (1 + 0.6 * world.darkness)
     fireflies.visible = world.darkness > 0.6

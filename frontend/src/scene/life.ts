@@ -25,6 +25,8 @@ export interface Setting {
 const DOORSTEP = 0.6
 /** How far a helper walks in a second, at a stroll and in haste: a hexagon is 2 wide. */
 const [STROLL, HASTE] = [1, 1.5]
+/** A walker takes this many steps, half a turn each, per unit walked. */
+const STEPS = 7
 /** No two helpers take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
 /** A parachuted present comes down from this height, in this many seconds. */
@@ -33,8 +35,8 @@ const [SKY, FALL_S] = [9, 5]
 const [WALK_S, SAIL_S] = [3, 12]
 /** The rank of the sign that shows before any other. */
 const FIRST = 1e9
-/** The church swells for this long when a present comes in; its sparks fly from this high. */
-const [GULP_S, CHURCH_TOP] = [0.5, 2.4]
+/** The church springs for this long when a present comes in; its sparks fly from this high. */
+const [GULP_S, CHURCH_TOP] = [0.7, 2.4]
 /** The water of the river lies this far under the grass. */
 export const WATER_LEVEL = -0.12
 /** The pile of presents is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. */
@@ -42,14 +44,16 @@ const STOCK_SIDE = 5
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
-const [SPARKS, SPARKS_S] = [7, 0.9]
+const [SPARKS, SPARKS_S] = [12, 0.8]
+/** The church ducks for this long before it springs. */
+const DUCK_S = 0.08
 
 // The few plain shapes that are neither in the pack nor figures. Each is made once and shared.
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 const SHAPES = {
   canopy: new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide })),
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
-  spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xffe066 })),
+  spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffe066 })),
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02).translate(0.18, 0.78, 0),
   puff: new THREE.SphereGeometry(0.1, 8, 6),
@@ -80,7 +84,9 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
   const length = Math.max(0.01, line.getLength())
   let done = 0
   object.position.copy(line.getPointAt(0))
-  const stop = world.onFrame((seconds, delta) => {
+  // A walker turns where it goes first, then leans and rocks about itself.
+  if (onFoot) object.rotation.order = 'YXZ'
+  const stop = world.onFrame((_seconds, delta) => {
     // A walker sets off and arrives slowly.
     const pace = onFoot ? THREE.MathUtils.clamp(Math.min(done, length - done) / DOORSTEP, 0.3, 1) : 1
     done += speed * pace * delta
@@ -92,12 +98,16 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
     line.getPointAt(done / length, object.position)
     if (!onFoot) return
     // Walkers grow out of the door they leave and shrink into the one they reach.
-    object.scale.setScalar(Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP)))
+    const size = Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP))
     const heading = line.getTangentAt(done / length)
     object.rotation.y = Math.atan2(heading.x, heading.z)
-    // It hops along, swaying from one foot to the other.
-    object.position.y += Math.abs(Math.sin(seconds * 6 + length)) * 0.05
-    object.rotation.z = Math.sin(seconds * 6 + length) * 0.07
+    // Each step is a hop, by the distance covered and not by the clock: feet do not slide.
+    // The walker stretches as it rises and squashes as it lands, leans forward, and rocks from one foot to the other.
+    const [step, hop] = [done * STEPS, Math.abs(Math.sin(done * STEPS))]
+    object.position.y += hop * 0.09
+    object.scale.set(size * (1.05 - 0.1 * hop), size * (0.9 + 0.2 * hop), size * (1.05 - 0.1 * hop))
+    object.rotation.x = 0.06 * speed
+    object.rotation.z = Math.sin(step) * 0.07
   })
 }
 
@@ -132,8 +142,10 @@ export function bustle(world: World, roof: THREE.Vector3) {
     sparks.forEach((spark, index) => {
       // Each spark leaves in its own direction, rises, falls back and shrinks away.
       const bearing = (index / SPARKS) * Math.PI * 2
-      spark.position.set(roof.x + Math.cos(bearing) * age * 0.7, roof.y + Math.sin(age * Math.PI) * 0.6, roof.z + Math.sin(bearing) * age * 0.7)
-      spark.scale.setScalar(1 - age)
+      // Every other one flies further.
+      const reach = 0.7 + 0.5 * (index % 2)
+      spark.position.set(roof.x + Math.cos(bearing) * age * reach, roof.y + Math.sin(age * Math.PI) * reach, roof.z + Math.sin(bearing) * age * reach)
+      spark.scale.setScalar(1 - age * age)
       spark.rotation.y = age * 6
     })
     if (age < 1) return
@@ -158,13 +170,14 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     play('arrival')
     onArrival()
     if (!inHaste) bustle(world, toWorld(village.church, CHURCH_TOP))
-    // One swell at a time: a present that comes during another's joins it.
-    if (church.scale.y > 1) return
+    // One spring at a time: a present that comes during another's joins it.
+    if (church.scale.y !== 1) return
     let age = 0
     const stop = world.onFrame((_seconds, delta) => {
       age += delta
-      const swell = Math.sin(Math.min(1, age / GULP_S) * Math.PI)
-      church.scale.set(1 - 0.07 * swell, 1 + 0.2 * swell, 1 - 0.07 * swell)
+      // It ducks for an instant, then springs up and settles.
+      const spring = age < DUCK_S ? -0.35 : Math.exp(-6 * (age - DUCK_S)) * Math.cos(18 * (age - DUCK_S))
+      church.scale.set(1 - 0.09 * spring, 1 + 0.22 * spring, 1 - 0.09 * spring)
       if (age < GULP_S) return
       stop()
       church.scale.setScalar(1)

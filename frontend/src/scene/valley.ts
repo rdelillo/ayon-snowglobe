@@ -5,7 +5,7 @@ import { downriver, hexOf, layoutValley, type ValleyLayout, type VillagePlan } f
 import { boundsOf, layLand } from './ground'
 import { CANOE } from '../art/figures'
 import { flame, flags, WATER_LEVEL } from './life'
-import { addGarlands, addLamps, addSky } from './sky'
+import { addGarlands, addLamps, addSky, windAt } from './sky'
 import type { World } from './world'
 
 /** How much forest is in view on each side of a village: three hexagons. */
@@ -81,7 +81,8 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const mill = world.add(copyOf('building_windmill_yellow'))
       mill.position.copy(toWorld(village.mill.spot))
       const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
-      world.onFrame((_seconds, delta) => (fan.rotation.z += delta * 0.6))
+      // The mill turns with the wind, in gusts.
+      world.onFrame((seconds, delta) => (fan.rotation.z += delta * (0.3 + windAt(seconds))))
 
       // The review tent with its stage, the campfire and the canoe: asleep until the village comes to life.
       const tent = toWorld(village.tent)

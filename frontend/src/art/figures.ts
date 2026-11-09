@@ -21,38 +21,53 @@ function figure(parts: Part[]): THREE.Mesh {
   return whole
 }
 
-const [FUR, RED, GREEN, SKIN, LEATHER, BARK, GOLD] = [0x6b4a2f, 0xc8402f, 0x3f8f4a, 0xf1c9a5, 0x4a3524, 0xa8683a, 0xffd75e]
+const [FUR, RED, GREEN, SKIN, LEATHER, BARK, GOLD] = [0x6b4a2f, 0xe0452f, 0x2fae6a, 0xf1c9a5, 0x4a3524, 0xa8683a, 0xffd75e]
+const [EYE, NOSE, CREAM] = [0x2a1c14, 0xe89a7a, 0xfff3d6]
 /** People are larger than life, to be seen from above the roofs. */
 const TALL = 2.1
 
-/** A trapper, facing south: boots, a red coat with a belt, a beard and a fur hat with its tail. */
+/** A face looking south on a head of this radius, at this height: two eyes and a nose. */
+function face(radius: number, y: number): Part[] {
+  return [
+    [new THREE.SphereGeometry(0.013, 6, 5), EYE, -0.032, y + 0.008, radius * 0.92],
+    [new THREE.SphereGeometry(0.013, 6, 5), EYE, 0.032, y + 0.008, radius * 0.92],
+    [new THREE.SphereGeometry(0.015, 6, 5), NOSE, 0, y - 0.012, radius],
+  ]
+}
+
+/** A trapper, facing south: boots, a red coat with a belt, a large head with a beard, a fur hat with its tail. */
 export const TRAPPER = figure([
   [new THREE.BoxGeometry(0.05, 0.12, 0.07), LEATHER, -0.035, 0.06],
   [new THREE.BoxGeometry(0.05, 0.12, 0.07), LEATHER, 0.035, 0.06],
-  [new THREE.CylinderGeometry(0.065, 0.095, 0.18, 8), RED, 0, 0.2],
+  [new THREE.CylinderGeometry(0.065, 0.095, 0.16, 8), RED, 0, 0.19],
   [new THREE.CylinderGeometry(0.086, 0.09, 0.03, 8), LEATHER, 0, 0.16],
-  [new THREE.BoxGeometry(0.04, 0.14, 0.05), RED, -0.1, 0.2],
-  [new THREE.BoxGeometry(0.04, 0.14, 0.05), RED, 0.1, 0.2],
-  [new THREE.SphereGeometry(0.07, 12, 10), SKIN, 0, 0.345],
-  [new THREE.SphereGeometry(0.058, 10, 8), FUR, 0, 0.315, 0.03],
-  [new THREE.CylinderGeometry(0.078, 0.074, 0.07, 10), FUR, 0, 0.405],
-  [new THREE.BoxGeometry(0.035, 0.1, 0.03), FUR, 0.03, 0.36, -0.075],
+  [new THREE.BoxGeometry(0.04, 0.13, 0.05), RED, -0.1, 0.2],
+  [new THREE.BoxGeometry(0.04, 0.13, 0.05), RED, 0.1, 0.2],
+  [new THREE.SphereGeometry(0.09, 12, 10), SKIN, 0, 0.35],
+  ...face(0.09, 0.36),
+  [new THREE.SphereGeometry(0.07, 10, 8), FUR, 0, 0.305, 0.035],
+  [new THREE.CylinderGeometry(0.098, 0.094, 0.08, 10), FUR, 0, 0.44],
+  [new THREE.BoxGeometry(0.04, 0.11, 0.03), FUR, 0.03, 0.38, -0.095],
 ])
 TRAPPER.scale.setScalar(TALL)
 
-/** A helper of the workshops, facing south: a green coat, a pointed red cap, arms up to carry. */
+/** A helper of the workshops, facing south: a green coat with a cream belt, a large head, a red cap with a pompom, arms up to carry. */
 export const HELPER = figure([
   [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, -0.03, 0.05],
   [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, 0.03, 0.05],
-  [new THREE.CylinderGeometry(0.055, 0.085, 0.15, 8), GREEN, 0, 0.17],
-  [new THREE.BoxGeometry(0.035, 0.16, 0.04), GREEN, -0.085, 0.3],
-  [new THREE.BoxGeometry(0.035, 0.16, 0.04), GREEN, 0.085, 0.3],
-  [new THREE.SphereGeometry(0.06, 12, 10), SKIN, 0, 0.29],
-  [new THREE.ConeGeometry(0.06, 0.1, 8), RED, 0, 0.38],
+  [new THREE.CylinderGeometry(0.055, 0.085, 0.13, 8), GREEN, 0, 0.16],
+  [new THREE.CylinderGeometry(0.076, 0.08, 0.025, 8), CREAM, 0, 0.135],
+  [new THREE.BoxGeometry(0.035, 0.2, 0.04), GREEN, -0.1, 0.36],
+  [new THREE.BoxGeometry(0.035, 0.2, 0.04), GREEN, 0.1, 0.36],
+  [new THREE.SphereGeometry(0.085, 12, 10), SKIN, 0, 0.3],
+  ...face(0.085, 0.3),
+  [new THREE.CylinderGeometry(0.088, 0.088, 0.025, 10), CREAM, 0, 0.36],
+  [new THREE.ConeGeometry(0.08, 0.1, 8), RED, 0, 0.42],
+  [new THREE.SphereGeometry(0.026, 6, 5), CREAM, 0, 0.475],
 ])
 HELPER.scale.setScalar(TALL)
-/** How high a helper holds what it carries: above its cap. */
-export const OVERHEAD = 0.42 * TALL
+/** How high a helper holds what it carries: at the end of its arms, above its cap. */
+export const OVERHEAD = 0.47 * TALL
 
 /** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
 export const CANOE = figure([

@@ -249,3 +249,12 @@
 .label.sign b {
   color: #ff9d85;
 }
+
+/* The picture darkens a little towards its corners, as through a lens. */
+#game::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 180px rgba(40, 25, 60, 0.28);
+}

@@ -5,8 +5,13 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 const TILT = 0.75
 /** A journey of the camera takes this long. */
 const JOURNEY_MS = 1800
-const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0x9fd8ea), new THREE.Color(0x101d3a)]
-const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4ff)]
+const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x1b2a55)]
+const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0x8fb0ff)]
+/** What the sky lends to the shadows, and the ground to what faces down: by day, and by night, when all turns blue. */
+const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x6f86d8)]
+const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x2c3a66)]
+/** The sun stands to the west, a little behind what the player looks at: shadows fall towards them, roofs catch a rim of light. */
+const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** What a label names: places and people give way to one another, a reward passes over them. */
 type Kind = 'place' | 'person' | 'reward'
 /** The lake around the valley is this wide: far beyond any map. */
@@ -73,17 +78,20 @@ export class World {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // Bright colours stay bright without burning out.
+    renderer.toneMapping = THREE.NeutralToneMapping
     parent.append(renderer.domElement, this.labels)
     scene.background = DAY_SKY.clone()
     // The valley is an island: a lake lies around it, and the distance fades into the sky.
     scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
-    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f8fd0, roughness: 0.35 }))
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5bbfe0, roughness: 1 }))
     lake.position.y = -0.6
     lake.receiveShadow = true
     scene.add(lake)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0005
+    this.sun.shadow.normalBias = 0.03
     scene.add(this.sky, this.sun, this.sun.target, this.kept.group, this.view.group)
 
     this.controls = new MapControls(camera, renderer.domElement)
@@ -171,7 +179,8 @@ export class World {
     let age = 0
     const stop = this.onFrame((_seconds, delta) => {
       age += delta / FLOAT_S
-      position.y = from.y + age * 1.4
+      // It shoots up, then slows.
+      position.y = from.y + (1 - (1 - age) ** 2) * 1.4
       element.style.opacity = String(1 - age * age)
       if (age < 1) return
       stop()
@@ -262,17 +271,21 @@ export class World {
     const reach = this.distance * 0.7
     sun.castShadow = this.distance < SHADOWS_WITHIN
     sun.target.position.copy(controls.target)
-    sun.position.copy(controls.target).add(new THREE.Vector3(-0.5, 1, 0.45).multiplyScalar(reach * 2))
+    sun.position.copy(controls.target).addScaledVector(SUNWARDS, reach * 2)
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
     sun.shadow.camera.updateProjectionMatrix()
-    sun.intensity = THREE.MathUtils.lerp(2.6, 0.5, darkness)
+    sun.intensity = THREE.MathUtils.lerp(3.2, 1.5, darkness)
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
-    sky.intensity = THREE.MathUtils.lerp(1.6, 0.45, darkness)
+    sky.intensity = THREE.MathUtils.lerp(1, 2, darkness)
+    sky.color.lerpColors(DAY_AIR, NIGHT_AIR, darkness)
+    sky.groundColor.lerpColors(DAY_EARTH, NIGHT_EARTH, darkness)
+    // Snow throws back a lot of light: the picture is taken a little darker.
+    this.renderer.toneMappingExposure = this.isSnowing ? 0.85 : 1
     ;(this.scene.background as THREE.Color).lerpColors(DAY_SKY, NIGHT_SKY, darkness)
-    // The haze takes the colour of the sky; seen from the usual height, it begins beyond what the player looks at.
+    // The haze takes the colour of the sky; seen from the usual height, it begins where the view ends, and the lake melts into it.
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.scene.background as THREE.Color)
-    ;[fog.near, fog.far] = [this.distance * 1.3, this.distance * 4]
+    ;[fog.near, fog.far] = [this.distance * 1.1, this.distance * 3]
   }
 
   // ---------------------------------------------------- clicks and names
