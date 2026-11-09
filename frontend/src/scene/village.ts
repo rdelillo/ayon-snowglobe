@@ -29,6 +29,8 @@ const MOST_REPLAYED = 40
 const VERDICT_MS = 600
 /** The canoe that takes the whole day's deliveries away rises its count in this colour. */
 const DELIVERED_GOLD = '#ffd75e'
+/** Two presses of Escape closer than this are one gesture. */
+const SAME_GESTURE_MS = 700
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
 /** An artist who has not published for this long has left the village. */
@@ -127,11 +129,15 @@ export class VillageLife {
     this.setting = { world, land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
     // Escape closes the open ledger, or takes the player back to the valley: once per press, and never over a comment being written.
+    let ledgerClosedAt = 0
     const onKey = (event: KeyboardEvent) => {
       const isWriting = event.target instanceof HTMLTextAreaElement && event.target.value !== ''
       if (event.key !== 'Escape' || event.repeat || isWriting) return
-      if (this.ledger) dismissLedger()
-      else this.wayBack().onClick()
+      // A second press right after the one that closed a ledger is the same gesture: it does not leave the village.
+      if (this.ledger) {
+        dismissLedger()
+        ledgerClosedAt = Date.now()
+      } else if (Date.now() - ledgerClosedAt > SAME_GESTURE_MS) this.wayBack().onClick()
     }
     window.addEventListener('keydown', onKey)
     this.undo.push(() => window.removeEventListener('keydown', onKey))
@@ -181,11 +187,16 @@ export class VillageLife {
     }
   }
 
+  /** The day of the village, narrowed to the folder in view. */
+  private get inView(): Village {
+    return narrowTo(this.village, this.folder)
+  }
+
   /** The plaque and the open ledger say what the village holds today. */
   private updateHud() {
     // A village that was left shows nothing any more.
     if (this.hasLeft) return
-    const { project, publishes } = narrowTo(this.village, this.folder)
+    const { project, publishes } = this.inView
     if (this.timelapse) {
       this.shownClock = ''
       this.showClock()
@@ -219,7 +230,7 @@ export class VillageLife {
 
   /** What a click on the news of a version does: open a ledger on it alone, if it is one of the day's presents. */
   private showing({ id, name }: Publish): (() => void) | undefined {
-    const isThere = () => narrowTo(this.village, this.folder).publishes.some((publish) => publish.id === id)
+    const isThere = () => this.inView.publishes.some((publish) => publish.id === id)
     // By the time of the click, it may be gone or out of the folder in view: then nothing opens.
     return isThere() ? () => isThere() && this.openLedger(name, (publish) => publish.id === id) : undefined
   }
@@ -244,7 +255,7 @@ export class VillageLife {
     // What the player can point at: each says how it stands now, and opens its ledger.
     // While the day is replayed, what can be pointed at counts like its sign: what was published by the hour replayed.
     const today = () => {
-      const village = narrowTo(this.village, this.folder)
+      const village = this.inView
       return { ...village, publishes: village.publishes.filter((publish) => publish.publishedAt < this.upTo) }
     }
     const targets = new Map<string, () => Target>()
@@ -317,7 +328,7 @@ export class VillageLife {
       pulseScore()
     }
     if (publish) this.stocked.add(publish.id)
-    const { publishes } = narrowTo(this.village, this.folder)
+    const { publishes } = this.inView
     const stocked = publishes.filter(({ id }) => this.stocked.has(id))
     this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)), publishes.length)
     // The present seen arriving that fills the pile is told: the cartload is full. Not while the day is replayed,
@@ -335,7 +346,7 @@ export class VillageLife {
    * says yet what became of the presents, sent back, in review or delivered: that has no hour, and is for the end.
    */
   private showSigns() {
-    const village = narrowTo(this.village, this.folder)
+    const village = this.inView
     const publishes = village.publishes.filter((publish) => publish.publishedAt < this.upTo)
     const isOver = !this.timelapse
     const { inReview, delivered } = tallyOf(publishes, this.rules)
@@ -356,7 +367,7 @@ export class VillageLife {
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
   private showLife() {
     const now = Date.now()
-    const village = narrowTo(this.village, this.folder)
+    const village = this.inView
     // People wear their name only: colleagues are not ranked.
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
     this.showSigns()
@@ -401,7 +412,7 @@ export class VillageLife {
     // Written only when the minute changes.
     if (hour === this.shownClock) return
     this.shownClock = hour
-    const { project, publishes } = narrowTo(this.village, this.folder)
+    const { project, publishes } = this.inView
     showPlaque(`${project} · ${hour}`, this.wayBack())
     showScore([{ name: 'published', count: publishes.filter((publish) => publish.publishedAt < this.upTo).length, about: `Versions published by ${hour}` }])
     this.showHours(publishes, this.upTo - 1)
@@ -450,7 +461,7 @@ export class VillageLife {
    * its true first present, and so the rank of every other, are not known.
    */
   private moments(): Moment[] {
-    return this.village.publishes.length >= MOST_PUBLISHES ? [] : momentsOf(narrowTo(this.village, this.folder).publishes)
+    return this.village.publishes.length >= MOST_PUBLISHES ? [] : momentsOf(this.inView.publishes)
   }
 
   /** Tell the moments of the day that happened from one moment up to another, at the hour of the first: in one line, so that the news is not flooded. */
@@ -478,7 +489,7 @@ export class VillageLife {
     this.isVerdictDue = false
     if (document.hidden && this.timelapse) this.timelapse.told = Infinity
     if (!isDue) return
-    const { publishes } = narrowTo(this.village, this.folder)
+    const { publishes } = this.inView
     const { made, inReview, delivered } = tallyOf(publishes, this.rules)
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
     const sentBackFrom = [...new Set(sentBack.map((publish) => publish.taskType))].filter((taskType) => this.signs.has(taskType ?? ''))
