@@ -39,6 +39,8 @@
 
 /* What the pointer is over: a small plaque beside it. */
 .label.hint {
+  /* Over the signs, which come after it on the page. */
+  z-index: 1;
   padding: 3px 10px;
   font-size: 14px;
   color: #3d2a1a;
@@ -223,6 +225,19 @@
   box-shadow: inset 0 3px 0 #b08a2e;
 }
 
-#tools button[aria-pressed='false'] {
+#tools button:disabled {
   color: #3d2a1a99;
+  cursor: default;
+}
+
+/* A place that counts nothing today keeps a low profile. */
+.label.sign.idle {
+  padding: 1px 6px 2px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* What was sent back, on a workshop's sign. */
+.label.sign b {
+  color: #ff9d85;
 }

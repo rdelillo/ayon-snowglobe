@@ -51,7 +51,7 @@ async function start() {
       if (!site) return
       created.set(site, (created.get(site) ?? 0) + 1)
       // Seen from the sky, a busy village wears its count.
-      site.sign.textContent = `${project} +${created.get(site)}`
+      site.sign.textContent = `${project} · ${created.get(site)} new`
       // The village the player is in shows its own presents.
       if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
     },
@@ -59,9 +59,9 @@ async function start() {
 
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
-    if (visited) visited.sign.hidden = false
+    for (const site of valley.sites) site.sign.hidden = false
     visited = undefined
-    showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
+    showPlaque(projects.length ? 'The Valley · pick a village' : 'The Valley: no village yet')
     world.pick = (point) => {
       const site = siteAt(valley, point)
       if (!site) return undefined
@@ -71,8 +71,8 @@ async function start() {
   }
   const enter = (site: Site) => {
     visited = site
-    // In a village, the plaque says its name: the one floating over it would only be in the way.
-    site.sign.hidden = true
+    // In a village, the plaque says its name: those floating over the valley would only be in the way.
+    for (const each of valley.sites) each.sign.hidden = true
     world.pick = () => undefined
     world.travelTo(site.stage.centre, site.stage.width, site.width)
     new VillageLife(world, session, site.project, valley.layout, site, () => {

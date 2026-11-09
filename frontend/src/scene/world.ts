@@ -357,10 +357,13 @@ export class World {
     const { clientWidth, clientHeight } = this.renderer.domElement
     // A label taken off the page is forgotten.
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
-    // Names are shown first come, first served: one that would cover another already shown is left out.
+    // One name that would cover another already shown is left out. The names of the village the player is in
+    // come first, and among them those that stand for the larger count; then those of the valley.
+    const rank = (tag: (typeof this.tags)[number]) => Number(tag.element.dataset.rank ?? 0)
+    const byRank = [...this.tags].sort((a, b) => Number(a.isKept) - Number(b.isKept) || rank(b) - rank(a))
     const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
     const haze = (this.scene.fog as THREE.Fog).far
-    for (const { element, position, kind } of this.tags) {
+    for (const { element, position, kind } of byRank) {
       if (element.hidden) continue
       const point = position.clone().project(this.camera)
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]

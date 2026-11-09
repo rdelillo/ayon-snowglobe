@@ -1,4 +1,4 @@
-import { levelOf, levelProgress } from '../model/village'
+import { levelProgress } from '../model/village'
 
 /** What the sign over a workshop says. */
 export interface Standing {
@@ -11,21 +11,27 @@ export interface Standing {
   sentBack: number
 }
 
-/** A level shows as stars, up to this many; beyond, as a number. */
-const MOST_STARS = 5
-
-export function stars(level: number): string {
-  return level > MOST_STARS ? `★×${level}` : '★'.repeat(level)
+/**
+ * Write a wooden plate over a place: what it says, and the count it stands for.
+ * Where plates would cover one another, the larger count shows; a place that counts nothing is discreet.
+ */
+export function writePlate(sign: HTMLElement, text: string, count: number) {
+  sign.classList.add('sign')
+  sign.classList.toggle('idle', count === 0)
+  sign.dataset.rank = String(count)
+  sign.textContent = text
 }
 
 /**
- * Write the sign of a workshop: a dot of its colour, its name, the stars of its level, how many presents it made,
- * discreetly what was sent back, and under them a bar that fills on the way to the next level.
+ * Write the sign of a workshop: a dot of its colour, its name, how many presents it made,
+ * in red how many were sent back, and under them a bar that fills on the way to its next level.
  */
 export function writeSign(sign: HTMLElement, { name, color, made, sentBack }: Standing) {
-  const [dot, bar] = [document.createElement('i'), document.createElement('u')]
+  const [dot, back, bar] = [document.createElement('i'), document.createElement('b'), document.createElement('u')]
   dot.style.background = color
+  back.textContent = sentBack ? ` ↩ ${sentBack}` : ''
   bar.style.width = `${Math.round(levelProgress(made) * 100)}%`
-  sign.classList.add('sign')
-  sign.replaceChildren(dot, [name, stars(levelOf(made)), made ? `· ${made}` : '', sentBack ? `↩︎${sentBack}` : ''].filter(Boolean).join(' '), bar)
+  writePlate(sign, made ? `${name} · ${made}` : name, made)
+  sign.prepend(dot)
+  sign.append(back, bar)
 }

@@ -122,3 +122,9 @@ export function levelProgress(count: number): number {
   const level = levelOf(count)
   return (count - (level * (level + 1)) / 2) / (level + 1)
 }
+
+/** How many more publishes a number of them needs to reach its next level. */
+export function toNextLevel(count: number): number {
+  const next = levelOf(count) + 1
+  return (next * (next + 1)) / 2 - count
+}

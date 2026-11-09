@@ -53,9 +53,6 @@
   cursor: pointer;
 }
 
-#ledger li span:nth-child(2) {
-  font-weight: bold;
-}
 
 #ledger li span:nth-child(4) {
   grid-column: 2;
@@ -70,6 +67,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+#ledger li span:nth-child(2) {
+  font-weight: bold;
+  /* A long name folds: its version number is what the reader looks for. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #ledger li:hover,
@@ -89,7 +93,7 @@
 }
 
 #ledger textarea {
-  height: 64px;
+  height: 44px;
   padding: 6px 8px;
   font: inherit;
   font-size: 16px;
@@ -122,4 +126,11 @@
   #ledger {
     top: 128px;
   }
+}
+
+/* A word under the title: what the list is for. */
+#ledger > p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  opacity: 0.75;
 }

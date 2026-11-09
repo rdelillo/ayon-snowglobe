@@ -5,13 +5,13 @@ import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, offerReplay, pulseScore, showPlaque, showScore } from '../hud/hud'
-import { stars, writeSign } from '../hud/sign'
+import { writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { downriver, keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { isLive, showDelays } from '../model/time'
-import { activeFolders, countBy, inFolder, levelOf, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { bustle, Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
+import { activeFolders, countBy, inFolder, levelOf, narrowTo, toNextLevel, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
+import { bustle, Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
 import type { Site } from './valley'
 import type { Target, World } from './world'
 
@@ -62,7 +62,10 @@ export class VillageLife {
   /** The presents of the day that have reached the church. */
   private readonly stocked = new Set<string>()
   private villagers!: Villagers
-  private tent!: ReviewTent
+  /** The plates over the places the score's counters come from: the review tent, the mill of the farm, the canoe. */
+  private plates!: { tent: HTMLElement; mill: HTMLElement; dock: HTMLElement }
+  /** The review is live until then: someone just acted on a version in review. */
+  private reviewLiveUntil = 0
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
@@ -134,16 +137,17 @@ export class VillageLife {
   /** The plaque and the open ledger say what the village holds today. */
   private updateHud() {
     const { project, publishes } = narrowTo(this.village, this.folder)
-    const replay = this.replaying ? ' · replaying the day' : ''
-    // The score of the day; before the rules are known, only what was made.
+    // The score of the day; before the rules are known, only what was published.
     const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
-    showPlaque(`${project}${replay}`, this.wayBack())
+    showPlaque(project, this.wayBack())
     showScore([
-      { name: 'made', count: made, about: 'Presents made today' },
-      { name: 'in review', count: inReview, about: 'In a review session' },
-      { name: 'sent back', count: sentBack, about: 'Sent back to their workshop' },
-      { name: 'delivered', count: delivered, about: 'Delivered' },
+      { name: 'published', count: made, about: 'Versions published today: each one is a present' },
+      { name: 'in review', count: inReview, about: "Of today's presents, those in a review session (they may also be delivered or sent back)" },
+      { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop" },
+      { name: 'delivered', count: delivered, about: "Of today's presents, those now delivered" },
     ])
+    // Once the village is awake, the day can be seen again: one replay at a time.
+    if (this.stock) offerReplay(() => this.replayDay(), this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
       // Levels are those of the folder in view: changing it is no reason to celebrate.
@@ -187,13 +191,14 @@ export class VillageLife {
     const targets = new Map<string, () => Target>()
     /** Something at `hex` that holds some of the day's presents: `say` tells how many, a click lists them. */
     const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string) => {
-      targets.set(keyOf(hex), () => ({ hint: say(today().publishes.filter(holds).length), at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
+      targets.set(keyOf(hex), () => ({ hint: `${say(today().publishes.filter(holds).length)} · click to list`, at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · ${count} presents today`)
-    offer(place.stock, 'Stock', () => true, (count) => `The day's presents · ${count}`)
-    offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${count} in review`)
-    offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${count} renders from the farm`)
-    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} delivered`)
+    offer(place.church, 'Church', () => true, (count) => `Church · all ${count} presents of today`)
+    offer(place.stock, "Today's pile", () => true, (count) => `Today's pile · ${count} presents`)
+    offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${count} presents in a review session`)
+    offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${count} presents rendered on the farm`)
+    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
+    this.plates = { tent: world.label('', toWorld(place.tent, 1.5)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
     this.project.departments.forEach(({ taskType, color }, nth) => {
       const { spot } = place.departments.get(taskType)!
       const roof = toWorld(spot, heightOf(buildingFor(nth, color)))
@@ -201,7 +206,8 @@ export class VillageLife {
       this.signs.set(taskType, world.label(taskType, roof.clone().setY(roof.y + 0.4)))
       offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
-        return [taskType, `level ${levelOf(made)}`, `${made} presents today`, ...(artists.length ? [artists.join(', ')] : [])].join(' · ')
+        const level = `level ${levelOf(made)}, ${toNextLevel(made)} more to level ${levelOf(made) + 1}`
+        return [`${taskType} workshop`, `${made} presents today`, level, ...(artists.length ? [`here now: ${artists.join(', ')}`] : [])].join(' · ')
       })
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
@@ -212,15 +218,15 @@ export class VillageLife {
     this.harbour = new Harbour(world, canoe, downriver(this.setting.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height.
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
-    this.tent = new ReviewTent(world, place.tent)
     this.chimneys = new Chimneys(world)
-    offerReplay(() => this.replayDay())
     this.workers = new Workers(world)
     this.stock = new Stock(world, place.stock)
     // A click on an artist's name lists what they made today.
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name))
     // The signs show at once, also on a day without a present yet.
     this.showLife()
+    this.updateHud()
+    announce('A present is a version published today. Point at anything to see its count, click it to list its presents.')
   }
 
   /** See the day again from its start: the pile empties, and the presents of the day come in once more. */
@@ -250,9 +256,15 @@ export class VillageLife {
   private showLife() {
     const now = Date.now()
     const village = narrowTo(this.village, this.folder)
-    // Everyone and every workshop wears the stars of the level its presents of the day have earned.
+    // Everyone and every workshop says how many presents of the day are theirs.
     const [byArtist, byDepartment] = [countBy(village, 'author'), countBy(village, 'taskType')]
-    this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS), (name) => `${name} ${stars(levelOf(byArtist.get(name) ?? 0))}`)
+    this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS), (name) => byArtist.get(name) ?? 0)
+    // The places the score's counters come from wear the same numbers, in the same words.
+    const { inReview, delivered } = tallyOf(village.publishes, this.rules)
+    const harvested = village.publishes.filter((publish) => arrivalOf(publish, this.rules) === 'harvest').length
+    writePlate(this.plates.tent, `In review · ${inReview}${now < this.reviewLiveUntil ? ' · live' : ''}`, inReview)
+    writePlate(this.plates.mill, `Farm · ${harvested}`, harvested)
+    writePlate(this.plates.dock, `Delivered · ${delivered}`, delivered)
     for (const [taskType, sign] of this.signs) {
       const made = byDepartment.get(taskType) ?? 0
       const level = levelOf(made)
@@ -268,7 +280,6 @@ export class VillageLife {
       this.levels.set(taskType, level)
     }
     this.stockUp()
-    this.tent.refresh()
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
@@ -285,7 +296,7 @@ export class VillageLife {
       const isMoment = kind === 'statusChanged' || kind === 'commented'
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (!isMoment || document.hidden || !inFolder(publish, this.folder) || fresh.includes(publish)) continue
-      if (publish.inReview) this.tent.lightUp(REVIEW_QUIET_MS)
+      if (publish.inReview) this.reviewLiveUntil = Date.now() + REVIEW_QUIET_MS
       announce(newsOf(kind, publish, this.rules), this.showing(publish))
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour)
     }
@@ -305,15 +316,15 @@ export class VillageLife {
       const isReplayed = isOld(publish)
       const isShown = !isReplayed || index % oneIn === 0
       if (isReplayed) this.replaying++
-      this.world.after(delays[index], () => {
-        // The plaque stops saying that the day is being replayed after its last present.
+      // The day is being replayed until its last present has come in.
+      const arrive = (isSeen: boolean) => {
+        this.stockUp(publish, isSeen)
         if (isReplayed && --this.replaying === 0) this.updateHud()
+      }
+      this.world.after(delays[index], () => {
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.
-        if (isShown && !document.hidden && inFolder(publish, this.folder)) {
-          showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => this.stockUp(publish, !isReplayed))
-        } else {
-          this.stockUp(publish)
-        }
+        if (isShown && !document.hidden && inFolder(publish, this.folder)) showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed))
+        else arrive(false)
       })
     })
   }

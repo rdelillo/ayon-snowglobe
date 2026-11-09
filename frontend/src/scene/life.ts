@@ -4,6 +4,7 @@ import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
+import { writePlate } from '../hud/sign'
 import { play } from '../sound'
 import { windAt } from './sky'
 import type { Site } from './valley'
@@ -315,7 +316,6 @@ export class Stock {
     this.pile.computeBoundingSphere()
     // The pile only holds so many, and fills as presents come in: how many the day really made is written over it.
     this.count = world.label('', at.clone().setY(STOCK_SIDE * 0.37 + 0.5))
-    this.count.classList.add('sign')
     this.show([], 0)
   }
 
@@ -329,29 +329,8 @@ export class Stock {
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
     this.pile.count = latest.length
     this.count.hidden = made === 0
-    this.count.textContent = `${made} today`
-  }
-}
-
-/** The review tent shows its sign while a review session is going on. */
-export class ReviewTent {
-  private readonly sign: HTMLElement
-  private litUntil = 0
-
-  constructor(world: World, spot: Hex) {
-    this.sign = world.label('Review in progress', toWorld(spot, 1.3))
-    this.refresh()
-  }
-
-  /** Someone just commented or changed the status of a version in a review session. */
-  lightUp(forMs: number) {
-    this.litUntil = Date.now() + forMs
-    this.refresh()
-  }
-
-  /** The sign goes by itself when the review has been quiet for long enough. */
-  refresh() {
-    this.sign.hidden = Date.now() >= this.litUntil
+    // While the day is seen again, the pile says how far it is. It always shows: no sign stands for more.
+    writePlate(this.count, colors.length < made ? `${colors.length} / ${made} presents` : `${made} presents today`, Infinity)
   }
 }
 
@@ -443,8 +422,8 @@ export class Villagers {
     })
   }
 
-  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. `titleOf` is what each one's tag says. */
-  update(places: Map<string, string>, titleOf: (name: string) => string) {
+  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. Each one's tag says how many presents they made. */
+  update(places: Map<string, string>, madeBy: (name: string) => number) {
     const here = new Set<string>()
     const queues = new Map<string, number>()
     // In name order, so that people keep their place in the queue from one update to the next.
@@ -461,7 +440,9 @@ export class Villagers {
         .addScaledVector(towardsStreet, 0.75 + Math.floor(rank / 4) * 0.25 + (rank % 2) * 0.08)
         .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
       this.moveTo(name, spot, towardsStreet)
-      this.people.get(name)!.tag.textContent = titleOf(name)
+      const tag = this.people.get(name)!.tag
+      tag.textContent = `${name} · ${madeBy(name)}`
+      tag.dataset.rank = String(madeBy(name))
       here.add(name)
     }
     for (const [name, { body, tag }] of this.people) {

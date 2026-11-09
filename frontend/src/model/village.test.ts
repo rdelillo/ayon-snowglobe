@@ -5,6 +5,7 @@ import {
   inFolder,
   levelOf,
   levelProgress,
+  toNextLevel,
   narrowTo,
   publishCounts,
   recordPublish,
@@ -159,5 +160,13 @@ describe('levelOf', () => {
 describe('levelProgress', () => {
   it.each([[0, 0], [1, 0], [2, 0.5], [3, 0], [4, 1 / 3], [5, 2 / 3], [6, 0]])('puts %i publishes %f of the way to the next level', (count, progress) => {
     expect(levelProgress(count)).toBeCloseTo(progress)
+  })
+})
+
+describe('toNextLevel', () => {
+  it.each([[0, 1], [1, 2], [2, 1], [3, 3], [5, 1], [166, 5]])('from %i publishes, %i more reach the next level', (count, more) => {
+    expect(toNextLevel(count)).toBe(more)
+    expect(levelOf(count + more)).toBe(levelOf(count) + 1)
+    expect(levelOf(count + more - 1)).toBe(levelOf(count))
   })
 })

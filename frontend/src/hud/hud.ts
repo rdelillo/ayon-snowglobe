@@ -12,7 +12,6 @@ const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
 const replay = document.createElement('button')
-replay.textContent = 'Replay'
 replay.hidden = true
 folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, folders)
@@ -20,19 +19,18 @@ document.getElementById('tools')!.append(replay, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
-sound.textContent = 'Sound'
 sound.onclick = () => {
   isSoundOn = !isSoundOn
-  press(sound, isSoundOn)
+  press(sound, 'Sound', isSoundOn)
   setSound(isSoundOn)
 }
-snow.textContent = 'Snow'
 
-/** A tool that is on looks pressed in. */
-function press(tool: HTMLElement, isOn: boolean) {
+/** A tool says whether it is on, and looks pressed in when it is. */
+function press(tool: HTMLElement, name: string, isOn: boolean) {
+  tool.textContent = `${name}: ${isOn ? 'on' : 'off'}`
   tool.setAttribute('aria-pressed', String(isOn))
 }
-press(sound, false)
+press(sound, 'Sound', false)
 
 const SNOW_KEY = 'village-snow'
 
@@ -44,7 +42,7 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
   let isSnowy = false
   const choose = (choice: boolean) => {
     isSnowy = choice
-    press(snow, isSnowy)
+    press(snow, 'Snow', isSnowy)
     onChoice(isSnowy)
   }
   // A browser may refuse to remember: the snow is then simply off at the next visit.
@@ -75,9 +73,11 @@ export function pulseScore() {
   counter.classList.add('pulse')
 }
 
-/** Offer to see the day again from its start; without `onAsk`, the offer is withdrawn. */
-export function offerReplay(onAsk?: () => void) {
+/** Offer to see the day again from its start, unless it is being replayed now; without `onAsk`, the offer is withdrawn. */
+export function offerReplay(onAsk?: () => void, isReplaying = false) {
   replay.hidden = !onAsk
+  replay.disabled = isReplaying
+  replay.textContent = isReplaying ? 'Replaying…' : 'Replay the day'
   replay.onclick = onAsk ?? null
 }
 

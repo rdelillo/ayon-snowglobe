@@ -24,14 +24,15 @@ const text = document.createElement('textarea')
 const send = document.createElement('button')
 const note = document.createElement('p')
 
-close.textContent = '×'
-close.title = 'Close'
+close.textContent = '× Close'
+const help = document.createElement('p')
+help.textContent = 'Click a present to open it in AYON or comment on it.'
 link.target = '_blank'
 link.rel = 'noopener'
 text.required = true
 send.textContent = 'Send comment'
 form.append(link, text, send, note)
-ledger.append(close, heading, rows, form)
+ledger.append(close, heading, help, rows, form)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
@@ -47,6 +48,7 @@ export function openLedger(forReader: LedgerActions) {
 export function fillLedger(title: string, presents: Publish[]) {
   heading.textContent = title
   rows.replaceChildren(...presents.slice(0, MAX_ROWS).map(rowOf))
+  if (presents.length > MAX_ROWS) rows.appendChild(document.createElement('li')).textContent = `… and ${presents.length - MAX_ROWS} earlier presents not listed`
   pick(presents.find((present) => present.id === picked?.id))
 }
 
@@ -73,7 +75,7 @@ function pick(present?: Publish) {
   // A comment written for one present must never be sent on another.
   if (present?.id !== picked?.id) text.value = note.textContent = ''
   picked = present
-  for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', row.dataset.id === present?.id)
+  for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', !!present && row.dataset.id === present.id)
   form.hidden = !present
   if (!present || !actions) return
   link.href = actions.pageOf(present)

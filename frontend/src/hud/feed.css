@@ -19,9 +19,8 @@
   background: #f1e2b8;
   border: 2px solid #3d2a1a;
   border-radius: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A long piece of news folds onto a second line. */
+  overflow-wrap: anywhere;
   /* Shown for a while, then gone. */
   animation: feed-out 1s ease-in 25s forwards;
 }
