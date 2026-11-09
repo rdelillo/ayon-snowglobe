@@ -25,12 +25,14 @@ const anna: Publish = {
 function follow() {
   const village: Village = { project: 'demo', since: 0, publishes: [] }
   const changes: string[] = []
-  const stop = followVillage(session, village, (batch) =>
-    changes.push(...batch.map(({ kind, publish }) => `${kind} ${publish.id}`)),
-  )
+  const told = { times: 0 }
+  const stop = followVillage(session, village, (batch) => {
+    told.times++
+    changes.push(...batch.map(({ kind, publish }) => `${kind} ${publish.id}`))
+  })
   const { onOpen, onEvent } = vi.mocked(listen).mock.calls[0][3]
   const emit = (topic: string, entityId: string) => onEvent({ topic, summary: { entityId } })
-  return { village, changes, onOpen, onEvent, emit, stop }
+  return { village, changes, told, onOpen, onEvent, emit, stop }
 }
 
 beforeEach(() => {
@@ -53,6 +55,20 @@ it('loads the publishes of the day when the connection opens', async () => {
   await vi.runAllTimersAsync()
 
   expect(changes).toEqual(['new v1'])
+})
+
+it('tells the day even when it is empty, so that zero is known to be zero', async () => {
+  const { changes, told, onOpen, emit } = follow()
+
+  onOpen()
+  await vi.runAllTimersAsync()
+  expect(told.times).toBe(1)
+  expect(changes).toEqual([])
+
+  // A live batch that brings nothing is not told.
+  emit('entity.version.created', 'unknown')
+  await vi.runAllTimersAsync()
+  expect(told.times).toBe(1)
 })
 
 it('reports nothing once stopped, even for an answer already on its way', async () => {

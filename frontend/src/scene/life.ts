@@ -25,7 +25,7 @@ export interface Setting {
 const DOORSTEP = 0.6
 /** How far a helper walks in a second, at a stroll and in haste: a hexagon is 2 wide. */
 const [STROLL, HASTE] = [1, 1.5]
-/** A walker takes this many steps, half a turn each, per unit walked. */
+/** A walker's hop turns by this much per unit walked: a step every 0.45. */
 const STEPS = 7
 /** No two helpers take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
@@ -53,7 +53,7 @@ const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 const SHAPES = {
   canopy: new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide })),
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
-  spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffe066 })),
+  spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffe066, toneMapped: false })),
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02).translate(0.18, 0.78, 0),
   puff: new THREE.SphereGeometry(0.1, 8, 6),
@@ -165,7 +165,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const { world, site, wrappingOf, roofs } = setting
   const { village, church } = site
   const door = { spot: village.church, gate: village.church }
-  // The church takes the present in with a knock: it swells, and unless in haste, throws sparks.
+  // The church takes the present in with a knock: it springs, and unless in haste, throws sparks.
   const bounce = () => {
     play('arrival')
     onArrival()
@@ -489,7 +489,7 @@ export class Villagers {
       const stop = this.world.onFrame((seconds, delta) => {
         age += delta
         person.body.position.lerpVectors(from, spot, Math.min(1, age / WALK_S))
-        // They hop over, as helpers do.
+        // They hop over.
         person.body.position.y = age < WALK_S ? Math.abs(Math.sin(seconds * 6)) * 0.05 : 0
         if (age >= WALK_S) stop()
       })

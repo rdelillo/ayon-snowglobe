@@ -10,7 +10,7 @@ const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0x8fb0
 /** What the sky lends to the shadows, and the ground to what faces down: by day, and by night, when all turns blue. */
 const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x6f86d8)]
 const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x2c3a66)]
-/** The sun stands to the west, a little behind what the player looks at: shadows fall towards them, roofs catch a rim of light. */
+/** The sun stands to the west: seen from the south, as at first, shadows fall across the picture, to the east. */
 const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** What a label names: places and people give way to one another, a reward passes over them. */
 type Kind = 'place' | 'person' | 'reward'
@@ -54,7 +54,7 @@ export class World {
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true })
   private readonly scene = new THREE.Scene()
   private readonly controls: MapControls
-  private readonly sky = new THREE.HemisphereLight(0xdff3ff, 0x8a9a5b)
+  private readonly sky = new THREE.HemisphereLight()
   private readonly sun = new THREE.DirectionalLight()
   private readonly labels = document.createElement('div')
 
@@ -340,7 +340,8 @@ export class World {
       if (target?.at) ring.position.copy(target.at).setY(0.06)
       ring.scale.setScalar(target?.reach ?? 1)
       if (!target) return
-      hint.textContent = target.hint
+      // Written only when it changes: measuring it below would lay the page out again each time.
+      if (hint.textContent !== target.hint) hint.textContent = target.hint
       // Beside the pointer, and wholly on the screen.
       const half = hint.offsetWidth / 2 + 4
       const x = THREE.MathUtils.clamp(event.offsetX, half, Math.max(half, canvas.clientWidth - half))

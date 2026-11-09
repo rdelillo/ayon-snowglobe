@@ -336,10 +336,11 @@ export class VillageLife {
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.
         const isSeen = isShown && !document.hidden && inFolder(publish, this.folder)
         if (!isSeen) return arrive(false)
-        // Whatever goes wrong on the way, the present is counted in: a replay must end.
+        // Whatever goes wrong setting it off, the present is counted in: a replay must end.
         try {
           showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed))
-        } catch {
+        } catch (error) {
+          console.error(error)
           arrive(false)
         }
       })

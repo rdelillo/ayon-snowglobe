@@ -36,18 +36,18 @@ function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture {
   return texture
 }
 
-// Made once and shared by every lamp, firefly and snowflake.
+// Made once and shared by every lamp, firefly and snowflake. Lights keep the colour they are given, whatever the exposure.
 // Lights are added to the picture: the haze, which would add the colour of the sky to them, leaves them alone.
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2 wide,
 // and faint enough to leave what it lights its own colours.
-const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97', [0.6, 0.25]), size: 8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
-const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 200, 97', [0.6, 0.25]), size: 8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+const fireflyMaterial = new THREE.PointsMaterial({ toneMapped: false, color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 
-const flakeMaterial = new THREE.PointsMaterial({ map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
+const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
 
 /** The bulbs of a garland are white lights, each tinted with its own colour; they show by day and shine at night. */
 const BULB_SIZE = 0.7
-const bulbMaterial = new THREE.PointsMaterial({ map: glow('255, 255, 255'), size: BULB_SIZE, vertexColors: true, transparent: true, depthWrite: false })
+const bulbMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: BULB_SIZE, vertexColors: true, transparent: true, depthWrite: false })
 const BULB_COLORS = [0xff4d3d, 0xffd23d, 0x4dd06a, 0x4d9dff].map((color) => new THREE.Color(color))
 /** A garland hangs this high in a ring this wide around a point, in six swags of this many bulbs. */
 const [GARLAND_HEIGHT, GARLAND_RADIUS, BULBS_PER_SPAN] = [1.5, 2.6, 7]

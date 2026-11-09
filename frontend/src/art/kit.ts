@@ -29,7 +29,8 @@ export async function loadKit() {
   }
   const { scene } = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), '')
   for (const model of [...scene.children]) models.set(model.name, model)
-  shared().map = inSummer(shared().map!)
+  pack = shared().map!
+  shared().map = inSummer(pack)
   // A figure of ours that is drawn in crowds, like the pack's models.
   models.set('lantern', LANTERN)
 }
@@ -120,6 +121,8 @@ export function kitMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** The pack's colours, in summer and under the snow. */
+/** The pack's own picture: both seasons are painted from it. */
+let pack: THREE.Texture
 let seasons: { summer: THREE.Texture; winter: THREE.Texture } | undefined
 
 /**
@@ -148,13 +151,13 @@ function repainted(picture: THREE.Texture, paint: (red: number, green: number, b
 const isGrass = (red: number, green: number) => red > 0.6 * green
 
 /** The pack's grass is an acid yellow: ours is a meadow green. Trees keep their own. */
-function inSummer(pack: THREE.Texture): THREE.Texture {
-  return repainted(pack, (red, green, blue) => (isGrass(red, green) ? [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)] : [red, green, blue]))
+function inSummer(picture: THREE.Texture): THREE.Texture {
+  return repainted(picture, (red, green, blue) => (isGrass(red, green) ? [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)] : [red, green, blue]))
 }
 
 /** Under snow, grass turns a blue white that keeps its shading, and trees are frosted: still green enough to stand out. */
-function underSnow(summer: THREE.Texture): THREE.Texture {
-  return repainted(summer, (red, green, blue) => {
+function underSnow(picture: THREE.Texture): THREE.Texture {
+  return repainted(picture, (red, green, blue) => {
     const shade = 196 + (34 * (red + green + blue)) / 765
     const snow = [shade - 10, shade - 2, shade + 10]
     return isGrass(red, green) ? snow : [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.55)
@@ -165,8 +168,7 @@ function underSnow(summer: THREE.Texture): THREE.Texture {
 export function setSnow(isSnowy: boolean) {
   // The snowy picture is only made the first time snow is asked for.
   if (!isSnowy && !seasons) return
-  const summer = seasons?.summer ?? shared().map!
-  seasons ??= { summer, winter: underSnow(summer) }
+  seasons ??= { summer: shared().map!, winter: underSnow(pack) }
   for (const material of [shared(), ...copies]) material.map = isSnowy ? seasons.winter : seasons.summer
 }
 

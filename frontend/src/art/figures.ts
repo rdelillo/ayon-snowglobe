@@ -57,8 +57,8 @@ export const HELPER = figure([
   [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, 0.03, 0.05],
   [new THREE.CylinderGeometry(0.055, 0.085, 0.13, 8), GREEN, 0, 0.16],
   [new THREE.CylinderGeometry(0.076, 0.08, 0.025, 8), CREAM, 0, 0.135],
-  [new THREE.BoxGeometry(0.035, 0.2, 0.04), GREEN, -0.1, 0.36],
-  [new THREE.BoxGeometry(0.035, 0.2, 0.04), GREEN, 0.1, 0.36],
+  [new THREE.BoxGeometry(0.035, 0.26, 0.04), GREEN, -0.1, 0.38],
+  [new THREE.BoxGeometry(0.035, 0.26, 0.04), GREEN, 0.1, 0.38],
   [new THREE.SphereGeometry(0.085, 12, 10), SKIN, 0, 0.3],
   ...face(0.085, 0.3),
   [new THREE.CylinderGeometry(0.088, 0.088, 0.025, 10), CREAM, 0, 0.36],
@@ -66,8 +66,8 @@ export const HELPER = figure([
   [new THREE.SphereGeometry(0.026, 6, 5), CREAM, 0, 0.475],
 ])
 HELPER.scale.setScalar(TALL)
-/** How high a helper holds what it carries: at the end of its arms, above its cap. */
-export const OVERHEAD = 0.47 * TALL
+/** How high a helper holds what it carries: at the end of its arms, on the pompom of its cap. */
+export const OVERHEAD = 0.5 * TALL
 
 /** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
 export const CANOE = figure([
