@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { darkness, isLive, showDelays } from './time'
+import { darkness, hourOf, isLive, replayedTime, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -54,5 +54,23 @@ describe('isLive', () => {
     const earliest = NOON - 3_600_000
     expect(showDelays([earliest], NOON, 10_000)).toEqual([0])
     expect(isLive(earliest, NOON)).toBe(false)
+  })
+})
+
+describe('replayedTime', () => {
+  it('reaches each publish when its delay has passed', () => {
+    const morning = [NOON - 240 * MINUTE, NOON - 120 * MINUTE, NOON - 60 * MINUTE]
+    const delays = showDelays(morning, NOON, 16_000)
+    morning.forEach((time, index) => expect(replayedTime(morning[0], NOON, delays[index], 16_000)).toBeCloseTo(time))
+  })
+
+  it('never goes past now', () => {
+    expect(replayedTime(NOON - 60 * MINUTE, NOON, 99_000, 16_000)).toBe(NOON)
+  })
+})
+
+describe('hourOf', () => {
+  it('gives the hour with its minutes as a fraction', () => {
+    expect(hourOf(new Date(2026, 10, 21, 14, 30).getTime())).toBe(14.5)
   })
 })

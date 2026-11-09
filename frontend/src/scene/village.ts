@@ -9,7 +9,7 @@ import { presents, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { downriver, keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { isLive, showDelays } from '../model/time'
+import { darkness, hourOf, isLive, replayedTime, showDelays } from '../model/time'
 import { activeFolders, countBy, inFolder, levelOf, narrowTo, toNextLevel, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { bustle, Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
 import type { Site } from './valley'
@@ -18,7 +18,13 @@ import type { Target, World } from './world'
 /** The day so far is replayed in this many milliseconds when entering a village. */
 const REPLAY_MS = 30_000
 /** At most this many presents are walked to the church during the replay, however big the day. */
-const MOST_REPLAYED = 120
+const MOST_REPLAYED = 40
+/** While a day is replayed, the plaque follows its clock this often. */
+const CLOCK_MS = 250
+/** When the replay ends, what became of the day's presents is shown one thing after the other, this far apart. */
+const VERDICT_MS = 600
+/** The canoe that takes the whole day's deliveries away rises its count in this colour. */
+const DELIVERED_GOLD = '#ffd75e'
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
 /** An artist who has not published for this long has left the village. */
@@ -78,6 +84,12 @@ export class VillageLife {
   private folder = ''
   /** Presents of earlier in the day that have not come in yet: waiting for their turn, or on their way. */
   private replaying = 0
+  /** The day being replayed as a timelapse: from the first present shown to the moment it began, and when that was. */
+  private timelapse?: { from: number; to: number; began: number }
+  /** When the plaque last followed the clock of the timelapse. */
+  private clockShownAt = 0
+  /** Whether what became of the day's presents is still to be shown, once the replay ends. */
+  private isVerdictDue = false
   /** The open ledger, if any: whose it is (a building, an artist) and the presents it lists. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
@@ -144,13 +156,22 @@ export class VillageLife {
     const { project, publishes } = narrowTo(this.village, this.folder)
     // The score of the day; before the rules are known, only what was published.
     const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
-    showPlaque(project, this.wayBack())
-    showScore(!this.isTold ? [] : [
-      { name: 'published', count: made, about: 'Versions published today: each one is a present' },
-      { name: 'in review', count: inReview, about: "Of today's presents, those in a review session (they may also be delivered or sent back)" },
-      { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop" },
-      { name: 'delivered', count: delivered, about: "Of today's presents, those now delivered" },
-    ])
+    const clock = this.replayedClock()
+    if (clock) {
+      // While the day is replayed, the plaque is at the hour replayed: it counts what was published by then.
+      // What became of each present has no hour: it shows when the replay ends.
+      const hour = new Date(clock).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      showPlaque(`${project} · ${hour}`, this.wayBack())
+      showScore([{ name: 'published', count: publishes.filter((publish) => publish.publishedAt <= clock).length, about: `Versions published by ${hour}` }])
+    } else {
+      showPlaque(project, this.wayBack())
+      showScore(!this.isTold ? [] : [
+        { name: 'published', count: made, about: 'Versions published today: each one is a present' },
+        { name: 'in review', count: inReview, about: "Of today's presents, those in a review session (they may also be delivered or sent back)" },
+        { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop" },
+        { name: 'delivered', count: delivered, about: "Of today's presents, those now delivered" },
+      ])
+    }
     // Once the village is awake, the day can be seen again: one replay at a time.
     if (this.stock) offerReplay(() => this.replayDay(), this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
@@ -222,8 +243,9 @@ export class VillageLife {
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
-    // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height.
-    this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1))
+    // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height, the light of the real hour.
+    this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.endTimelapse())
+    world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
     this.workers = new Workers(world)
     this.stock = new Stock(world, place.stock)
@@ -263,9 +285,9 @@ export class VillageLife {
   private showLife() {
     const now = Date.now()
     const village = narrowTo(this.village, this.folder)
-    // Everyone and every workshop says how many presents of the day are theirs.
-    const [byArtist, byDepartment] = [countBy(village, 'author'), countBy(village, 'taskType')]
-    this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS), (name) => byArtist.get(name) ?? 0)
+    // Every workshop says how many presents of the day are its own. People wear their name only: colleagues are not ranked.
+    const byDepartment = countBy(village, 'taskType')
+    this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
     // The tent, the mill and the canoe wear their counts, in the words of the score: once AYON has told the day.
     const { inReview, delivered } = tallyOf(village.publishes, this.rules)
     const harvested = village.publishes.filter((publish) => arrivalOf(publish, this.rules) === 'harvest').length
@@ -315,6 +337,46 @@ export class VillageLife {
     this.showLife()
   }
 
+  /** The moment of the day the timelapse has reached, while there is one. */
+  private replayedClock(): number | undefined {
+    const { timelapse } = this
+    return timelapse && replayedTime(timelapse.from, timelapse.to, Date.now() - timelapse.began, REPLAY_MS)
+  }
+
+  /** While a day is replayed, the light and the plaque follow its clock; then the real hour takes over again. */
+  private followClock() {
+    const clock = this.replayedClock()
+    if (!clock) return
+    if (clock >= this.timelapse!.to) return this.endTimelapse()
+    this.world.darkness = darkness(hourOf(clock))
+    if (Date.now() - this.clockShownAt < CLOCK_MS) return
+    this.clockShownAt = Date.now()
+    this.updateHud()
+  }
+
+  private endTimelapse() {
+    this.timelapse = undefined
+    this.world.isLightHeld = false
+    this.world.darkness = darkness(hourOf(Date.now()))
+    this.updateHud()
+  }
+
+  /**
+   * The last present of a replay has come in: what became of the day's presents is shown.
+   * A red present goes back to each workshop that had some sent back, then the canoe leaves with the deliveries.
+   */
+  private endReplay() {
+    this.updateHud()
+    if (!this.isVerdictDue || document.hidden) return
+    this.isVerdictDue = false
+    const { publishes } = narrowTo(this.village, this.folder)
+    const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
+    announce(`Today so far: ${presents(made)} · ${inReview} in review · ${sentBack} sent back · ${delivered} delivered`)
+    const sentBackFrom = [...new Set(publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack').map((publish) => publish.taskType))]
+    sentBackFrom.forEach((taskType, nth) => this.world.after(nth * VERDICT_MS, () => showFate(this.setting, 'sentBack', taskType, this.harbour)))
+    if (delivered) this.world.after(sentBackFrom.length * VERDICT_MS, () => this.harbour.sail(DELIVERED_GOLD, `${delivered} delivered`))
+  }
+
   /** New publishes become presents: at once when live, in a quick replay when they are from earlier today. */
   private showArrivals(fresh: Publish[], isReplay = false) {
     const now = Date.now()
@@ -322,7 +384,14 @@ export class VillageLife {
     // After a big day, only one present in so many is walked to the church: the others go straight to the pile.
     // Seen again on request, even a present of this very minute is no news.
     const isOld = (publish: Publish) => isReplay || !isLive(publish.publishedAt, now)
-    const oneIn = Math.ceil(fresh.filter(isOld).length / MOST_REPLAYED)
+    const old = fresh.filter(isOld)
+    const oneIn = Math.ceil(old.length / MOST_REPLAYED)
+    // More than a present or two from earlier is a day to replay: by its clock, and with its verdict at the end.
+    if (old.length > 1) {
+      this.timelapse = { from: Math.min(...old.map((publish) => publish.publishedAt)), to: now, began: now }
+      this.world.isLightHeld = true
+      this.isVerdictDue = true
+    }
     fresh.forEach((publish, index) => {
       const isReplayed = isOld(publish)
       const isShown = !isReplayed || index % oneIn === 0
@@ -330,7 +399,7 @@ export class VillageLife {
       // The day is being replayed until its last present has come in.
       const arrive = (isSeen: boolean) => {
         this.stockUp(publish, isSeen)
-        if (isReplayed && --this.replaying === 0) this.updateHud()
+        if (isReplayed && --this.replaying === 0) this.endReplay()
       }
       this.world.after(delays[index], () => {
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.

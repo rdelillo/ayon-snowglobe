@@ -186,7 +186,7 @@ export function bustle(world: World, roof: THREE.Vector3) {
  * First, helpers bring a sack from each department whose work it was made from: the production line.
  * Then the workshop throws sparks, and a helper carries the present along the road.
  * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
- * `inHaste`, as when the day is replayed, there are no sparks and helpers do not walk back.
+ * `inHaste`, as when the day is replayed, there are no sacks, no sparks, and helpers do not walk back.
  */
 export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs }: Pick<Publish, 'taskType' | 'inputs'>, inHaste: boolean, onArrival: () => void) {
   const { world, site, wrappingOf, roofs } = setting
@@ -218,7 +218,8 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
-  const suppliers = inputs.filter((input) => village.departments.has(input) && input !== taskType)
+  // In haste, the present goes alone: a day seen again would otherwise be a crowd.
+  const suppliers = inHaste ? [] : inputs.filter((input) => village.departments.has(input) && input !== taskType)
   let awaited = suppliers.length
   const send = () => {
     if (arrival === 'harvest') return carry(setting, village.mill, door, present(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
@@ -289,12 +290,13 @@ export class Harbour {
 
   /**
    * Down the bends of the river with a present of this colour on board, then back empty to the bridge.
+   * `reward` is what rises from the mooring as it leaves.
    * A present that comes while the canoe is away leaves no second canoe.
    */
-  sail(color: string) {
+  sail(color: string, reward = '+1') {
     // Every delivery is rewarded where it leaves, also the one that has to wait for the canoe.
     play('delivery')
-    this.world.float('+1', this.river.getPointAt(0).setY(1.5), color)
+    this.world.float(reward, this.river.getPointAt(0).setY(1.5), color)
     if (this.isAway) return
     this.isAway = true
     // The canoe is drawn larger than life: who rows it and what it carries are not.
@@ -481,8 +483,8 @@ export class Villagers {
     })
   }
 
-  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. Each one's tag says how many presents they made. */
-  update(places: Map<string, string>, madeBy: (name: string) => number) {
+  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. */
+  update(places: Map<string, string>) {
     const here = new Set<string>()
     const queues = new Map<string, number>()
     // In name order, so that people keep their place in the queue from one update to the next.
@@ -499,10 +501,6 @@ export class Villagers {
         .addScaledVector(towardsStreet, 0.75 + Math.floor(rank / 4) * 0.25 + (rank % 2) * 0.08)
         .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
       this.moveTo(name, spot, towardsStreet)
-      const tag = this.people.get(name)!.tag
-      const made = madeBy(name)
-      tag.textContent = `${name} · ${made}`
-      tag.dataset.rank = String(made)
       here.add(name)
     }
     for (const [name, { body, tag }] of this.people) {

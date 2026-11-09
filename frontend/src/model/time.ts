@@ -16,6 +16,20 @@ export function showDelays(publishedAt: number[], now: number, replayMs: number)
   return publishedAt.map((time) => (isLive(time, now) ? 0 : ((time - start) / (now - start)) * replayMs))
 }
 
+/**
+ * The moment of the day a replay has reached, `elapsedMs` after it began: the replay runs
+ * from the first publish it shows, at `start`, to `now`, in `replayMs`. The other way round of `showDelays`.
+ */
+export function replayedTime(start: number, now: number, elapsedMs: number, replayMs: number): number {
+  return Math.min(now, start + (elapsedMs / replayMs) * (now - start))
+}
+
+/** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
+export function hourOf(time: number): number {
+  const date = new Date(time)
+  return date.getHours() + date.getMinutes() / 60
+}
+
 /** Whether a publish was made just now, and not earlier in the day. */
 export function isLive(publishedAt: number, now: number): boolean {
   return now - publishedAt <= LIVE_MS

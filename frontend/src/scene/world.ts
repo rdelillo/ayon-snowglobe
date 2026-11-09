@@ -45,6 +45,8 @@ export class World {
   darkness = 0
   /** Whether snow is falling. */
   isSnowing = false
+  /** While a day is replayed, the light is that of the hour replayed: the real hour waits. */
+  isLightHeld = false
   /** The point of the map the camera looks at. */
   get lookedAt(): THREE.Vector3 {
     return this.controls.target

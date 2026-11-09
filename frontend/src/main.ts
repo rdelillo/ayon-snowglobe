@@ -4,7 +4,7 @@ import { CREATED } from './ayon/follow'
 import { listen } from './ayon/live'
 import { waitForSession } from './ayon/session'
 import { offerSnow, showPlaque } from './hud/hud'
-import { darkness } from './model/time'
+import { darkness, hourOf } from './model/time'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
@@ -21,8 +21,7 @@ function reloadTomorrow() {
 /** The light follows the real time of day. */
 function followDaylight(world: World) {
   const update = () => {
-    const now = new Date()
-    world.darkness = darkness(now.getHours() + now.getMinutes() / 60)
+    if (!world.isLightHeld) world.darkness = darkness(hourOf(Date.now()))
   }
   update()
   setInterval(update, 60_000)
