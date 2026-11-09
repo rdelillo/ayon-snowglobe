@@ -23,7 +23,8 @@ from close.
 
 Entering a village replays the day so far in thirty seconds, as a timelapse: the plaque shows the
 hour being replayed and counts what was published by then, as do the signs of the workshops, and
-the light is that hour's. A stretch of more than a quarter of an hour without a publish is skipped. When the
+the light is that hour's. A stretch of more than a quarter of an hour without a publish is skipped. The news tells the moments
+of the day as the clock passes them: its first present, the first of each department, the 100th. When the
 last present is in, a red present goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live, and "Replay the day" shows it
 all again. The pile by the church holds 55 presents: full, it becomes a crate, a cartload, and
