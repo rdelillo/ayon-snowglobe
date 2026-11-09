@@ -150,7 +150,7 @@
   border-radius: 8px;
 }
 
-/* Each hour is a column wide enough for a finger; its bar is painted from the bottom, up to its share. */
+/* Each hour is a column a finger can find, wider than its bar, which is painted from the bottom up to its share. */
 #hud .hours button {
   width: 14px;
   height: 100%;

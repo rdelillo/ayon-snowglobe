@@ -66,7 +66,8 @@ export class World {
   private isKeeping = false
   private readonly kept = { group: new THREE.Group(), frames: new Set<OnFrame>() }
   private view = { group: new THREE.Group(), frames: new Set<OnFrame>(), timers: new Set<number>() }
-  private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean }[] = []
+  /** The names over the map. One whose place was taken stands under what it names: `isUnder`. */
+  private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean; isUnder?: boolean }[] = []
   /** The width of map the current view was framed on. */
   private framedWidth = 1
   /** The width of map the player can step back to see, and a little further. */
@@ -104,10 +105,14 @@ export class World {
 
     const resize = () => {
       renderer.setSize(parent.clientWidth, parent.clientHeight)
+      const before = camera.aspect
       camera.aspect = parent.clientWidth / Math.max(1, parent.clientHeight)
       camera.updateProjectionMatrix()
-      // The view is framed again for its new size: a page opened out of sight gets its first one, a tablet is turned.
-      this.frame(this.framedCentre, this.framedWidth, this.room)
+      // A page opened out of sight has no size yet: the view is framed when it gets one.
+      if (!(before > 0)) return this.frame(this.framedCentre, this.framedWidth, this.room)
+      // Otherwise the player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same village.
+      this.limitZoom()
+      camera.position.sub(this.controls.target).multiplyScalar(before / camera.aspect).add(this.controls.target)
     }
     resize()
     new ResizeObserver(resize).observe(parent)
@@ -375,11 +380,12 @@ export class World {
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
     // One name that would cover another already shown is left out. The names of the village the player is in
     // come first, and among them those that stand for the larger count; then those of the valley.
-    const ranked = this.tags.map((tag) => ({ ...tag, rank: Number(tag.element.dataset.rank ?? 0) }))
-    const byRank = ranked.sort((a, b) => Number(a.isKept) - Number(b.isKept) || b.rank - a.rank)
+    const ranked = this.tags.map((tag) => ({ tag, rank: Number(tag.element.dataset.rank ?? 0) }))
+    const byRank = ranked.sort((a, b) => Number(a.tag.isKept) - Number(b.tag.isKept) || b.rank - a.rank)
     const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
     const haze = (this.scene.fog as THREE.Fog).far
-    for (const { element, position, kind } of byRank) {
+    for (const { tag, rank } of byRank) {
+      const { element, position, kind } = tag
       if (element.hidden) continue
       const point = position.clone().project(this.camera)
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
@@ -389,12 +395,16 @@ export class World {
       const isBehind = point.z > 1
       // Nor does a name float over the haze.
       const isInHaze = position.distanceTo(this.camera.position) > haze
-      const isCoveredAt = (y: number) => shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height))
-      // A name whose place is taken tries under what it names, before giving way. A reward passes over the names, and hides none.
-      const place = kind === 'reward' ? y : [y, y + height + UNDER_PX].find((each) => !isCoveredAt(each))
+      const isFree = (at: number) => !shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - at) < Math.max(other.height, height))
+      // A name whose place is taken tries under what it names, before giving way. One that stands for no count first tries
+      // where it stood last, so that it does not jump about; one that counts always tries its own place first, so that
+      // the larger counts get the better places whatever came before. A reward passes over the names, and hides none.
+      const [over, under] = [y, y + height + UNDER_PX]
+      const place = kind === 'reward' ? over : (tag.isUnder && !rank ? [under, over] : [over, under]).find(isFree)
       const isHidden = isBehind || isInHaze || place === undefined
       element.style.visibility = isHidden ? 'hidden' : ''
       if (isHidden) continue
+      tag.isUnder = place === under
       if (kind !== 'reward') shown.push({ x, y: place, halfWidth, height })
       element.style.transform = `translate(-50%, -100%) translate(${x}px, ${place}px)`
     }

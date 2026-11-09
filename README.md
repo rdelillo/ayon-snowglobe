@@ -22,7 +22,8 @@ from close.
 | A department published in the last hour | Its chimney smokes |
 
 Entering a village replays the day so far in thirty seconds, as a timelapse: the plaque shows the
-hour being replayed and counts what was published by then, and the light is that hour's. When the
+hour being replayed and counts what was published by then, as do the signs of the workshops, and
+the light is that hour's. A stretch of more than a quarter of an hour without a publish is skipped. When the
 last present is in, a red present goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live, and "Replay the day" shows it
 all again. The pile by the church holds 55 presents: full, it becomes a crate, a cartload, and
@@ -31,6 +32,7 @@ when you left it: the valley shows it, and coming back the same day replays only
 published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 In the plaque, a bar for each hour gives the shape of the day; a click on one lists its presents.
+A click on a counter of the score lists what it counts.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
 is the snow, which turns the valley into a winter village.
 

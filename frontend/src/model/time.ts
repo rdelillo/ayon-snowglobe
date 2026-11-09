@@ -48,7 +48,8 @@ export function showDelays(publishedAt: number[], now: number, replayMs: number,
 export function replayedTime({ times, marks }: Course, elapsedMs: number, replayMs: number): number {
   const length = marks[marks.length - 1]
   const mark = Math.min(length, (elapsedMs / replayMs) * length)
-  const last = reached(marks, mark)
+  // A hair further, so that the instant a publish is due is not mistaken, by rounding, for just before it.
+  const last = reached(marks, mark + 1e-6)
   if (last === times.length - 1) return times[last]
   return Math.min(times[last + 1], times[last] + (mark - marks[last]))
 }

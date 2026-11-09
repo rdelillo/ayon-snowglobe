@@ -92,6 +92,12 @@ describe('replayedTime', () => {
     expect(replayedTime(course, 15_000, 25_000)).toBe(NOON - 10 * MINUTE)
   })
 
+  it('is at each publish the instant it is due, also after a gap was cut and with awkward numbers', () => {
+    const day = [NOON - 317 * MINUTE, NOON - 301 * MINUTE, NOON - 97 * MINUTE, NOON - 31 * MINUTE, NOON - 7 * MINUTE]
+    const delays = showDelays(day, NOON, 30_000)
+    day.forEach((time, index) => expect(replayedTime(courseOf(day, NOON), delays[index], 30_000)).toBeCloseTo(time, 0))
+  })
+
   it('never goes past now', () => {
     expect(replayedTime(courseOf([NOON - 60 * MINUTE], NOON), 99_000, 16_000)).toBe(NOON)
   })

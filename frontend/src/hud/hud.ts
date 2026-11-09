@@ -90,17 +90,17 @@ export function offerReplay(onAsk?: () => void, isReplaying = false) {
  */
 export function showScore(counters: { name: string; count: number; about: string; onClick?: () => void }[] = []) {
   score.hidden = counters.length === 0
-  score.replaceChildren(
-    ...counters.map(({ name, count, about, onClick }) => {
-      const [counter, caption] = [document.createElement('span'), document.createElement('small')]
-      caption.textContent = name
-      counter.append(String(count), caption)
-      counter.title = about
-      // On a tablet nothing hovers: a tap that leads nowhere says it in the news.
-      counter.onclick = onClick ?? (() => announce(`${about}: ${count}`))
-      return counter
-    }),
-  )
+  // Counters are kept from one telling to the next, so that one being pointed at or pressed is still there.
+  while (score.children.length > counters.length) score.lastElementChild!.remove()
+  while (score.children.length < counters.length) score.appendChild(document.createElement('span')).append('', document.createElement('small'))
+  counters.forEach(({ name, count, about, onClick }, nth) => {
+    const counter = score.children[nth] as HTMLElement
+    counter.firstChild!.textContent = String(count)
+    counter.lastElementChild!.textContent = name
+    counter.title = about
+    // On a tablet nothing hovers: a tap that leads nowhere says it in the news.
+    counter.onclick = onClick ?? (() => announce(`${about}: ${count}`))
+  })
 }
 
 /**

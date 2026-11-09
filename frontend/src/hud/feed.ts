@@ -1,7 +1,7 @@
 import './feed.css'
 import { hourAt } from '../model/time'
 
-/** The latest news of the village, in a corner of the screen: each line fades away by itself. */
+/** The latest news of the village, in a corner of the screen: a line fades away by itself, except the latest. */
 const feed = document.getElementById('feed')!
 const MOST_LINES = 6
 

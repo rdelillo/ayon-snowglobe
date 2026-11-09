@@ -385,8 +385,9 @@ export class Stock {
     places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
     // Measured while every present is there: an empty pile has no size, and would never be drawn again.
     this.pile.computeBoundingSphere()
-    // The pile only holds a cartload, and fills as presents come in: how many the day really made is written over it.
+    // The pile only holds a cartload, and fills as presents come in: its plate says which cartload, and how far it is.
     this.count = world.label('', at.clone().setY(PILE_SIDE * 0.37 + 0.5))
+    this.count.classList.add('goal')
     this.show([], 0)
   }
 
@@ -413,7 +414,6 @@ export class Stock {
     // The plate is the goal in sight: the cartload being filled, and how far it is, as a bar that fills.
     // It always shows: no sign stands for more.
     writePlate(this.count, `Cartload ${full + 1} · ${loose} / ${CARTLOAD}`, FIRST)
-    this.count.classList.add('goal')
     this.count.style.setProperty('--share', `${Math.round((loose / CARTLOAD) * 100)}%`)
   }
 }
