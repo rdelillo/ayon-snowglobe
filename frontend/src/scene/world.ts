@@ -92,7 +92,7 @@ export class World {
     scene.background = DAY_SKY.clone()
     // The valley is an island: a lake lies around it, and the distance fades into the sky.
     scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
-    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5bbfe0, roughness: 1 }))
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x56bee2, roughness: 1 }))
     lake.position.y = -0.6
     lake.receiveShadow = true
     scene.add(lake)

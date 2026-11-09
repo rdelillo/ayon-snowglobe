@@ -130,8 +130,8 @@ let pack: THREE.Texture
 let seasons: { summer: THREE.Texture; winter: THREE.Texture } | undefined
 
 /**
- * The pack's picture, with each of its greens repainted: `paint` gives the new colour of a green, from 0 to 255.
- * The bottom quarter of the picture holds the colours of the four teams: a green workshop keeps its green roof.
+ * The pack's picture, repainted: `paint` gives each colour its new one, from 0 to 255.
+ * The bottom quarter of the picture holds the colours of the four teams: a green workshop keeps its green roof, a blue one its blue.
  */
 function repainted(picture: THREE.Texture, paint: (red: number, green: number, blue: number) => number[]): THREE.Texture {
   const canvas = document.createElement('canvas')
@@ -141,8 +141,7 @@ function repainted(picture: THREE.Texture, paint: (red: number, green: number, b
   context.drawImage(picture.image as CanvasImageSource, 0, 0)
   const pixels = context.getImageData(0, 0, width, height)
   for (let at = 0; at < (pixels.data.length * 3) / 4; at += 4) {
-    const [red, green, blue] = [pixels.data[at], pixels.data[at + 1], pixels.data[at + 2]]
-    if (green > red && green > blue * 1.1) pixels.data.set(paint(red, green, blue), at)
+    pixels.data.set(paint(pixels.data[at], pixels.data[at + 1], pixels.data[at + 2]), at)
   }
   context.putImageData(pixels, 0, 0)
   const repaint = new THREE.CanvasTexture(canvas)
@@ -151,20 +150,39 @@ function repainted(picture: THREE.Texture, paint: (red: number, green: number, b
   return repaint
 }
 
-/** The greens of trees are darker in red than those of the grass. */
-const isGrass = (red: number, green: number) => red > 0.6 * green
+/** What a colour of the pack's picture is the colour of: the greens are grass or trees, darker in red; the bright blues are water. */
+function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'water' | 'other' {
+  if (green > red && green > blue * 1.1) return red > 0.6 * green ? 'grass' : 'tree'
+  return blue > green && green > red && blue > 140 ? 'water' : 'other'
+}
+
+/** The water of the rivers takes the colour of the lake around the valley, lighter or darker as the pack shaded it. */
+const waterOf = (blue: number, [red, green, deep]: number[]) => [red, green, deep].map((part) => Math.min(255, (part * blue) / PACK_WATER))
+/** The blue of the pack's water where it is brightest, and the colours ours takes there, in summer and under snow. */
+const PACK_WATER = 205
+const [SUMMER_WATER, WINTER_WATER] = [[86, 190, 226], [150, 208, 238]]
 
 /** The pack's grass is an acid yellow: ours is a meadow green. Trees keep their own. */
 function inSummer(picture: THREE.Texture): THREE.Texture {
-  return repainted(picture, (red, green, blue) => (isGrass(red, green) ? [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)] : [red, green, blue]))
+  return repainted(picture, (red, green, blue) => {
+    const part = partOf(red, green, blue)
+    if (part === 'grass') return [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)]
+    return part === 'water' ? waterOf(blue, SUMMER_WATER) : [red, green, blue]
+  })
 }
 
-/** Under snow, grass turns a white that keeps its shading, and trees are frosted: still dark and green enough to stand out. */
+/**
+ * Under snow, grass turns a white that keeps its shading, trees are frosted, still dark and green enough to stand out,
+ * and the water pales.
+ */
 function underSnow(picture: THREE.Texture): THREE.Texture {
   return repainted(picture, (red, green, blue) => {
+    const part = partOf(red, green, blue)
     const shade = 226 + (26 * (red + green + blue)) / 765
     const snow = [shade - 9, shade - 3, shade + 3]
-    return isGrass(red, green) ? snow : [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.35)
+    if (part === 'grass') return snow
+    if (part === 'tree') return [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.35)
+    return part === 'water' ? waterOf(blue, WINTER_WATER) : [red, green, blue]
   })
 }
 
