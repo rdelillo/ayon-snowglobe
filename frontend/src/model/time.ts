@@ -50,3 +50,34 @@ export function darkness(hour: number): number {
   if (hour < DUSK[0]) return 0
   return (hour - DUSK[0]) / (DUSK[1] - DUSK[0])
 }
+
+/** An hour of the day, from 0 to 23, and how many publishes it saw. */
+export interface HourCount {
+  hour: number
+  count: number
+}
+
+/**
+ * How many publishes each hour of the day saw, from the hour of the first publish to that of `upTo`,
+ * leaving out what was published after `upTo`. Without any publish by then, no hour at all.
+ */
+export function byHour(publishedAt: number[], upTo: number): HourCount[] {
+  const hours = publishedAt.filter((time) => time <= upTo).map((time) => new Date(time).getHours())
+  if (!hours.length) return []
+  const [first, last] = [Math.min(...hours), new Date(upTo).getHours()]
+  return Array.from({ length: last - first + 1 }, (_, nth) => ({ hour: first + nth, count: hours.filter((hour) => hour === first + nth).length }))
+}
+
+/**
+ * The hours without a gap that end with the last hour to see a publish: from the first of them to the last, both included.
+ * Nothing to tell of a single hour.
+ */
+export function steadyRun(hours: HourCount[]): { from: number; to: number } | undefined {
+  const busy = hours.map(({ count }) => count > 0)
+  const last = busy.lastIndexOf(true)
+  const first = busy.lastIndexOf(false, last) + 1
+  return last > first ? { from: hours[first].hour, to: hours[last].hour } : undefined
+}
+
+/** An hour of the day as the clock shows its start: 9 is '09:00'. */
+export const clockOf = (hour: number) => `${String(hour).padStart(2, '0')}:00`

@@ -249,3 +249,35 @@
   pointer-events: none;
   box-shadow: inset 0 0 18vmin rgba(40, 25, 60, 0.28);
 }
+
+/* The hours of the day: a bar for each, standing on the bottom of a little plate. */
+#hud .hours {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 34px;
+  padding: 3px 6px 0;
+  background: #f1e2b8;
+  border: 2px solid #3d2a1a;
+  border-radius: 8px;
+}
+
+#hud .hours button {
+  width: 8px;
+  /* An hour without a present still shows where it stands. */
+  min-height: 2px;
+  padding: 0;
+  background: #b0763a;
+  border: 0;
+  border-radius: 2px 2px 0 0;
+  box-shadow: none;
+}
+
+#hud .hours button:hover {
+  background: #3d2a1a;
+}
+
+/* Hidden when there is no hour to show: said again here, after what lays the strip out. */
+#hud .hours[hidden] {
+  display: none;
+}

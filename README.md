@@ -30,6 +30,7 @@ starts again. Each browser remembers, for the day, how many presents each villag
 when you left it: the valley shows it, and coming back the same day replays only what was
 published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
+In the plaque, a bar for each hour gives the shape of the day; a click on one lists its presents.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
 is the snow, which turns the valley into a winter village.
 

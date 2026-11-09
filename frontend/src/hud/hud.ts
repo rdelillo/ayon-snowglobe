@@ -2,19 +2,22 @@ import './hud.css'
 import { setSound } from '../sound'
 import { announce } from './feed'
 
-// The plaque at the top of the screen: the way back, where we are, the score, a folder to narrow the view to.
+// The plaque at the top of the screen: the way back, where we are, the score, the hours of the day, a folder to narrow the view to.
 // The tools in the bottom right corner: replay the day, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
 const score = document.createElement('div')
 score.className = 'score'
+const hours = document.createElement('div')
+hours.className = 'hours'
+hours.hidden = true
 const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
 const replay = document.createElement('button')
 replay.hidden = true
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, score, folders)
+document.getElementById('hud')!.append(back, title, score, hours, folders)
 document.getElementById('tools')!.append(replay, sound, snow)
 
 // The sound is off until asked for.
@@ -93,6 +96,25 @@ export function showScore(counters: { name: string; count: number; about: string
       // On a tablet nothing hovers: a tap says it in the news.
       counter.onclick = () => announce(`${about}: ${count}`)
       return counter
+    }),
+  )
+}
+
+/**
+ * The shape of the day: a bar for each hour, as tall as its share of the busiest one. A bar says its hour and its count,
+ * and answers a click. `about` is said of the whole strip. Without any bar, the strip is hidden.
+ */
+export function showHours(bars: { label: string; count: number; onClick: () => void }[] = [], about = '') {
+  const most = Math.max(1, ...bars.map(({ count }) => count))
+  hours.hidden = bars.length === 0
+  hours.title = about
+  hours.replaceChildren(
+    ...bars.map(({ label, count, onClick }) => {
+      const bar = document.createElement('button')
+      bar.title = `${label} · ${count}`
+      bar.style.height = `${Math.round((count / most) * 100)}%`
+      bar.onclick = onClick
+      return bar
     }),
   )
 }

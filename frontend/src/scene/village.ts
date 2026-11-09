@@ -4,13 +4,13 @@ import { fetchRules, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
-import { offerFolders, offerReplay, pulseScore, showPlaque, showScore } from '../hud/hud'
+import { offerFolders, offerReplay, pulseScore, showHours, showPlaque, showScore } from '../hud/hud'
 import { presents, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { downriver, keyOf, type Land } from '../model/layout'
 import { recall, remember } from '../memory'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { darkness, hourAt, hourOf, isLive, replayedTime, showDelays } from '../model/time'
+import { byHour, clockOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun } from '../model/time'
 import { activeFolders, cartloads, countByDepartment, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { bustle, CHURCH_TOP, Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
 import type { Site } from './valley'
@@ -92,7 +92,7 @@ export class VillageLife {
   /** The open ledger, if any: whose it is (a building, an artist) and the presents it lists. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
-  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => offerReplay()]
+  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => showHours(), () => offerReplay()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
   private hasLeft = false
@@ -180,6 +180,7 @@ export class VillageLife {
         { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop" },
         { name: 'delivered', count: delivered, about: "Of today's presents, those now delivered" },
       ])
+      this.showHours(publishes, Date.now())
     }
     // Once the village is awake, the day can be seen again: one replay at a time.
     if (this.stock) offerReplay(() => this.replayDay(), this.replaying > 0)
@@ -361,6 +362,20 @@ export class VillageLife {
     const minuteEnd = (Math.floor(clock / 60_000) + 1) * 60_000
     showPlaque(`${project} · ${hour}`, this.wayBack())
     showScore([{ name: 'published', count: publishes.filter((publish) => publish.publishedAt < minuteEnd).length, about: `Versions published by ${hour}` }])
+    this.showHours(publishes, minuteEnd - 1)
+  }
+
+  /** The hours of the day up to a moment, each a bar that lists its presents; and how long the village has not missed an hour. */
+  private showHours(publishes: Publish[], upTo: number) {
+    const hours = byHour(publishes.map((publish) => publish.publishedAt), upTo)
+    const run = steadyRun(hours)
+    showHours(
+      hours.map(({ hour, count }) => {
+        const label = `${clockOf(hour)}–${clockOf(hour + 1)}`
+        return { label, count, onClick: () => this.openLedger(label, (publish) => new Date(publish.publishedAt).getHours() === hour) }
+      }),
+      run ? `A present every hour from ${clockOf(run.from)} to ${clockOf(run.to + 1)}` : '',
+    )
   }
 
   /** While a day is replayed, the light and the plaque follow its clock; then the real hour takes over again. */
