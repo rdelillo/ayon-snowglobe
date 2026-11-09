@@ -39,8 +39,7 @@ const [WALK_S, SAIL_S] = [3, 12]
 /** The rank of the sign that shows before any other. */
 const FIRST = 1e9
 /** The church springs for this long when a present comes in; its sparks fly from this high. */
-const GULP_S = 0.7
-export const CHURCH_TOP = 2.4
+const [GULP_S, CHURCH_TOP] = [0.7, 2.4]
 /** The water of the river lies this far under the grass. */
 export const WATER_LEVEL = -0.12
 /** A full cartload waits as a crate in front of the pile: so many in a row, then rows on top; drawn this much larger than the pack's. */
@@ -357,6 +356,7 @@ export class Stock {
   private readonly crates: THREE.Object3D[] = []
   private readonly count: HTMLElement
   private readonly at: THREE.Vector3
+  private readonly crateHeight = heightOf('crate_B_small') * CRATE_SCALE
 
   constructor(
     private readonly world: World,
@@ -394,7 +394,7 @@ export class Stock {
   show(colors: string[], made: number) {
     const { full, loose } = cartloads(colors.length)
     // One crate for each full cartload, in rows in front of the pile: made as the day fills them.
-    const height = heightOf('crate_B_small') * CRATE_SCALE
+    const height = this.crateHeight
     while (this.crates.length < full) {
       const [nth, crate] = [this.crates.length, this.world.add(copyOf('crate_B_small'))]
       crate.scale.setScalar(CRATE_SCALE)

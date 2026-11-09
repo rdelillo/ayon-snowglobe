@@ -46,7 +46,7 @@ async function start() {
   let visited: Site | undefined
   /**
    * Seen from the sky, a village wears what is known of it without asking AYON: how many presents it held
-   * when the player last left it today, and how many versions were created there since the connection opened.
+   * when the player last left it today, and how many versions were created there since the connection opened, or since the player last left it.
    */
   const nameVillages = () => {
     seen = recall()
@@ -98,7 +98,7 @@ async function start() {
     world.pick = () => undefined
     world.travelTo(site.stage.centre, site.stage.width, site.width)
     new VillageLife(world, session, site.project, valley.layout, site, () => {
-      // What was created while the player was in the village is in what they saw: the count starts again.
+      // What was created while the player was in the village is no news to them: the count starts again, and says since when.
       created.set(site, { count: 0, since: hourAt(Date.now()) })
       world.clear()
       world.travelTo(valley.centre, valley.width)

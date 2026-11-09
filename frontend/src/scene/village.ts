@@ -12,7 +12,7 @@ import { recall, remember } from '../memory'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { byHour, clockOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun } from '../model/time'
 import { activeFolders, cartloads, countByDepartment, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { bustle, CHURCH_TOP, Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
+import { Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
 import type { Site } from './valley'
 import type { Target, World } from './world'
 
@@ -134,7 +134,10 @@ export class VillageLife {
       if (this.hasLeft) return
       this.wake()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
-      const refresh = setInterval(() => this.showLife(), REFRESH_MS)
+      const refresh = setInterval(() => {
+        this.updateHud()
+        this.showLife()
+      }, REFRESH_MS)
       this.undo.push(() => clearInterval(refresh))
     } catch (error) {
       if (!this.hasLeft) showPlaque(`${village.project} could not load: ${(error as Error).message}`, this.wayBack())
@@ -147,7 +150,7 @@ export class VillageLife {
     // Not a day that is over, as in a tab left open past midnight; nor one whose replay the player did not see through.
     const isToday = since === new Date().setHours(0, 0, 0, 0)
     if (!this.isTold || this.hasLeft || !isToday || this.replaying) return
-    remember(project, { at: Date.now(), made: publishes.length, upTo: Math.max(0, ...publishes.map((publish) => publish.publishedAt)) })
+    remember(project, { at: Date.now(), made: publishes.length, upTo: publishes.at(-1)?.publishedAt ?? 0 })
   }
 
   private wayBack() {
@@ -180,7 +183,8 @@ export class VillageLife {
         { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop" },
         { name: 'delivered', count: delivered, about: "Of today's presents, those now delivered" },
       ])
-      this.showHours(publishes, Date.now())
+      // Up to now, or to the latest present if AYON's clock is ahead of this one: the bars add up to the score.
+      this.showHours(publishes, Math.max(Date.now(), publishes.at(-1)?.publishedAt ?? 0))
     }
     // Once the village is awake, the day can be seen again: one replay at a time.
     if (this.stock) offerReplay(() => this.replayDay(), this.replaying > 0)
@@ -232,7 +236,8 @@ export class VillageLife {
     offer(place.church, 'Church', () => true, (count) => `Church · all of today: ${presents(count)}`)
     offer(place.stock, 'Pile', () => true, (count) => {
       const { full, loose, toNext } = cartloads(count)
-      return `Pile · ${presents(count)} today: ${full} cartload${full === 1 ? '' : 's'} + ${loose}, ${toNext} more to cartload ${full + 1}`
+      const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
+      return `Pile · ${presents(count)} today${filled}, ${toNext} more to cartload ${full + 1}`
     })
     offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${presents(count)} in a review session`)
     offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${presents(count)} rendered on the farm`)
@@ -272,6 +277,8 @@ export class VillageLife {
   /** See the day again from its start: the pile empties, and the presents of the day come in once more. */
   private replayDay() {
     if (this.replaying) return
+    // The day was seen through once: leaving in the middle of seeing it again must not forget that.
+    this.rememberSeen()
     this.stocked.clear()
     this.stockUp()
     // The whole day, not only the folder looked at: what is outside it goes straight back to the pile.
@@ -290,10 +297,10 @@ export class VillageLife {
     const { publishes } = narrowTo(this.village, this.folder)
     const stocked = publishes.filter(({ id }) => this.stocked.has(id))
     this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)), publishes.length)
-    // The present seen arriving that fills the pile is celebrated: the cartload is full.
+    // The present seen arriving that fills the pile is told: the cartload is full. Not while the day is replayed,
+    // when the pile is behind the day; nor for a present of another folder than the one in view.
     const { full, loose } = cartloads(stocked.length)
-    if (isSeen && full && !loose) {
-      bustle(this.world, toWorld(this.setting.site.village.church, CHURCH_TOP))
+    if (isSeen && publish && !this.replaying && inFolder(publish, this.folder) && full && !loose) {
       announce(`Cartload ${full} is full: ${presents(stocked.length)} today`, () => this.openLedger('Church', () => true))
     }
   }
@@ -365,14 +372,18 @@ export class VillageLife {
     this.showHours(publishes, minuteEnd - 1)
   }
 
-  /** The hours of the day up to a moment, each a bar that lists its presents; and how long the village has not missed an hour. */
+  /**
+   * The hours of the day up to a moment, each a bar that lists its presents; and the latest unbroken run of hours with a present.
+   * While the day is replayed a bar keeps its count to itself: its ledger lists the whole hour, also what the clock has not reached.
+   */
   private showHours(publishes: Publish[], upTo: number) {
     const hours = byHour(publishes.map((publish) => publish.publishedAt), upTo)
     const run = steadyRun(hours)
     showHours(
       hours.map(({ hour, count }) => {
-        const label = `${clockOf(hour)}–${clockOf(hour + 1)}`
-        return { label, count, onClick: () => this.openLedger(label, (publish) => new Date(publish.publishedAt).getHours() === hour) }
+        const span = `${clockOf(hour)}–${clockOf(hour + 1)}`
+        const label = this.timelapse ? span : `${span} · ${presents(count)}`
+        return { label, count, onClick: () => this.openLedger(span, (publish) => new Date(publish.publishedAt).getHours() === hour) }
       }),
       run ? `A present every hour from ${clockOf(run.from)} to ${clockOf(run.to + 1)}` : '',
     )

@@ -101,22 +101,27 @@ export function showScore(counters: { name: string; count: number; about: string
 }
 
 /**
- * The shape of the day: a bar for each hour, as tall as its share of the busiest one. A bar says its hour and its count,
+ * The shape of the day: a bar for each hour, as tall as its share of the busiest one. A bar says what its `label` says,
  * and answers a click. `about` is said of the whole strip. Without any bar, the strip is hidden.
  */
 export function showHours(bars: { label: string; count: number; onClick: () => void }[] = [], about = '') {
   const most = Math.max(1, ...bars.map(({ count }) => count))
   hours.hidden = bars.length === 0
   hours.title = about
-  hours.replaceChildren(
-    ...bars.map(({ label, count, onClick }) => {
-      const bar = document.createElement('button')
-      bar.title = `${label} · ${count}`
-      bar.style.height = `${Math.round((count / most) * 100)}%`
-      bar.onclick = onClick
-      return bar
-    }),
-  )
+  // On a tablet nothing hovers: a tap between the bars says it in the news.
+  hours.onclick = (event) => {
+    if (event.target === hours && about) announce(about)
+  }
+  // Bars are kept from one telling to the next, so that one being pressed is still there on release.
+  while (hours.children.length > bars.length) hours.lastElementChild!.remove()
+  while (hours.children.length < bars.length) hours.append(document.createElement('button'))
+  bars.forEach(({ label, count, onClick }, nth) => {
+    const bar = hours.children[nth] as HTMLButtonElement
+    bar.title = label
+    // The busiest hour fills the plate; an hour with a single present still stands clear of an empty one.
+    bar.style.setProperty('--share', count ? `${Math.max(15, Math.round((count / most) * 100))}%` : '0%')
+    bar.onclick = onClick
+  })
 }
 
 /** Say where we are, with the way back if there is one. */

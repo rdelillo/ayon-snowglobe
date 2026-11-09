@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byHour, clockOf, darkness, hourOf, isLive, replayedTime, showDelays, steadyRun } from './time'
+import { byHour, clockOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -133,6 +133,7 @@ describe('steadyRun', () => {
 
 describe('clockOf', () => {
   it('writes an hour as a clock shows it', () => {
-    expect([clockOf(9), clockOf(14)]).toEqual(['09:00', '14:00'])
+    expect([clockOf(9), clockOf(14)]).toEqual([hourAt(new Date(2026, 10, 21, 9).getTime()), hourAt(new Date(2026, 10, 21, 14).getTime())])
+    expect(clockOf(24)).toBe(clockOf(0))
   })
 })

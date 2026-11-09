@@ -60,6 +60,7 @@ export interface HourCount {
 /**
  * How many publishes each hour of the day saw, from the hour of the first publish to that of `upTo`,
  * leaving out what was published after `upTo`. Without any publish by then, no hour at all.
+ * Hours are the reader's own: on the day clocks change, an hour may be missing or count for two.
  */
 export function byHour(publishedAt: number[], upTo: number): HourCount[] {
   const hours = publishedAt.filter((time) => time <= upTo).map((time) => new Date(time).getHours())
@@ -79,5 +80,5 @@ export function steadyRun(hours: HourCount[]): { from: number; to: number } | un
   return last > first ? { from: hours[first].hour, to: hours[last].hour } : undefined
 }
 
-/** An hour of the day as the clock shows its start: 9 is '09:00'. */
-export const clockOf = (hour: number) => `${String(hour).padStart(2, '0')}:00`
+/** An hour of the day as the reader's clock shows its start: 9 is '09:00', and 24 is midnight. */
+export const clockOf = (hour: number) => hourAt(new Date(2000, 0, 1, hour).getTime())
