@@ -13,7 +13,7 @@ const SHAPES = {
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
   // Cut in strips along its length, so that it can wave.
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02, 6, 1, 1).translate(0.18, 0.78, 0),
-  puff: new THREE.IcosahedronGeometry(0.1, 0),
+  puff: new THREE.IcosahedronGeometry(0.16, 0),
 }
 /** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
 const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xfff4e6, transparent: true }))

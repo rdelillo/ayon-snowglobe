@@ -35,7 +35,7 @@ const [SKY, FALL_S] = [9, 3.5]
 /** Once down, a parachute takes this long to fold and blow away. */
 const FOLD_S = 0.4
 /** The church springs for this long when a present comes in; its sparks fly from this high. */
-const [GULP_S, CHURCH_TOP] = [0.7, 2.4]
+const [GULP_S, CHURCH_TOP] = [0.7, 3.3]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */

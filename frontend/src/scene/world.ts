@@ -5,11 +5,14 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 const TILT = 0.75
 /** A journey of the camera takes this long. */
 const JOURNEY_MS = 1800
-const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x1b2a55)]
-const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0x8fb0ff)]
-/** What the sky lends to the shadows, and the ground to what faces down: by day, and by night, when all turns blue. */
-const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x6f86d8)]
-const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x2c3a66)]
+const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x18244a)]
+const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xb8c8ff)]
+/**
+ * What the sky lends to the shadows, and the ground to what faces down: by day, and by night,
+ * when the land dims and greys so that the warm light of the lamps carries the picture.
+ */
+const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x8794c8)]
+const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x3b3348)]
 /** The sun stands to the west: seen from the south, as at first, shadows fall across the picture, to the east. */
 const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
@@ -280,13 +283,13 @@ export class World {
     sun.position.copy(controls.target).addScaledVector(SUNWARDS, reach * 2)
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
     sun.shadow.camera.updateProjectionMatrix()
-    sun.intensity = THREE.MathUtils.lerp(3.2, 1.5, darkness)
+    sun.intensity = THREE.MathUtils.lerp(3.2, 0.8, darkness)
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
-    sky.intensity = THREE.MathUtils.lerp(1, 2, darkness)
+    sky.intensity = THREE.MathUtils.lerp(1, 1.1, darkness)
     sky.color.lerpColors(DAY_AIR, NIGHT_AIR, darkness)
     sky.groundColor.lerpColors(DAY_EARTH, NIGHT_EARTH, darkness)
     // Snow throws back a lot of light: the picture is taken a little darker.
-    this.renderer.toneMappingExposure = this.isSnowing ? 0.85 : 1
+    this.renderer.toneMappingExposure = this.isSnowing ? 0.95 : 1
     ;(this.scene.background as THREE.Color).lerpColors(DAY_SKY, NIGHT_SKY, darkness)
     // The haze takes the colour of the sky; seen from the usual height, it begins where the view ends, and the lake melts into it.
     const fog = this.scene.fog as THREE.Fog

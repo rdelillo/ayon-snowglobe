@@ -159,12 +159,12 @@ function inSummer(picture: THREE.Texture): THREE.Texture {
   return repainted(picture, (red, green, blue) => (isGrass(red, green) ? [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)] : [red, green, blue]))
 }
 
-/** Under snow, grass turns a blue white that keeps its shading, and trees are frosted: still green enough to stand out. */
+/** Under snow, grass turns a white that keeps its shading, and trees are frosted: still dark and green enough to stand out. */
 function underSnow(picture: THREE.Texture): THREE.Texture {
   return repainted(picture, (red, green, blue) => {
-    const shade = 196 + (34 * (red + green + blue)) / 765
-    const snow = [shade - 10, shade - 2, shade + 10]
-    return isGrass(red, green) ? snow : [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.55)
+    const shade = 226 + (26 * (red + green + blue)) / 765
+    const snow = [shade - 9, shade - 3, shade + 3]
+    return isGrass(red, green) ? snow : [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.35)
   })
 }
 

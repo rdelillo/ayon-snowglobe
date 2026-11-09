@@ -324,7 +324,7 @@ export class VillageLife {
   private stockUp(publish?: Publish, isSeen = false) {
     if (publish && isSeen) {
       // The reward of a present seen arriving as it is made: a +1 in its department's colour rises from the church, and the score jumps.
-      this.world.float('+1', toWorld(this.setting.site.village.church, 3.6), this.setting.wrappingOf(publish.taskType))
+      this.world.float('+1', toWorld(this.setting.site.village.church, 4.6), this.setting.wrappingOf(publish.taskType))
       pulseScore()
     }
     if (publish) this.stocked.add(publish.id)

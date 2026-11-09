@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { buildingFor, copyOf, Crowd, SIXTH, toWorld } from '../art/kit'
+import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld } from '../art/kit'
 import type { Project } from '../ayon/api'
 import { downriver, hexOf, layoutValley, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
@@ -12,6 +12,9 @@ import type { World } from './world'
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
 const CANOE_SCALE = 2
+/** The church is drawn this much larger than the pack's, and wears this star. */
+const CHURCH_SCALE = 1.4
+const STAR = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false }))
 /** The valley is never seen from closer than this, however few its villages. */
 const SMALLEST_VIEW = 44
 
@@ -51,6 +54,10 @@ export function buildValley(world: World, projects: Project[]): Valley {
 
   world.keep(() => {
     const lanterns = layLand(world, layout)
+    const stars: THREE.Object3D[] = []
+    world.onFrame((seconds) => {
+      for (const star of stars) star.rotation.y = seconds * 0.8
+    })
     addSky(world, all)
 
     const buildings = new Crowd(true)
@@ -77,8 +84,15 @@ export function buildValley(world: World, projects: Project[]): Valley {
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
-      const church = world.add(copyOf('building_church_blue'))
-      church.position.copy(toWorld(village.church))
+      // The church is the landmark: larger than the workshops, a golden star turning on its spire.
+      // It stands inside what enlarges it, so that it can spring at its own scale when a present comes in.
+      const church = copyOf('building_church_blue')
+      const star = new THREE.Mesh(STAR.geometry, STAR.material)
+      star.position.y = heightOf('building_church_blue') + 0.15
+      stars.push(star)
+      const landmark = world.add(new THREE.Group().add(church, star))
+      landmark.position.copy(toWorld(village.church))
+      landmark.scale.setScalar(CHURCH_SCALE)
       const mill = world.add(copyOf('building_windmill_yellow'))
       mill.position.copy(toWorld(village.mill.spot))
       const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
@@ -101,12 +115,14 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const workshops = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...workshops, village.mill.spot, village.bridge]), boundsOf(workshops)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, church, canoe: boat, project: projects[index], sign: world.label(name, toWorld(village.church, 3)) }
+      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, church, canoe: boat, project: projects[index], sign: world.label(name, toWorld(village.church, 4)) }
       valley.sites.push(site)
     })
     world.add(buildings.build())
     world.add(flags(colours))
-    addLamps(world, [...lamps, ...lanterns, ...layout.villages.map((village) => toWorld(village.church, 0.6))])
+    // The plaza glows at night: a lamp at the church, at the pile and at the campfire.
+    const plazas = layout.villages.flatMap((village) => [village.church, village.stock, village.fire].map((hex) => toWorld(hex, 0.6)))
+    addLamps(world, [...lamps, ...lanterns, ...plazas])
     addGarlands(world, layout.villages.map((village) => toWorld(village.church)))
     world.onFrame((seconds) => {
       for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
