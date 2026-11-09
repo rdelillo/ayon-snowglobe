@@ -53,6 +53,13 @@ describe('showDelays, when the day is seen again on request', () => {
   })
 })
 
+describe('showDelays, with clocks that disagree', () => {
+  it('never waits longer than the replay, nor for a time that is not a number', () => {
+    expect(showDelays([NOON], NOON, 12_000, true)).toEqual([0])
+    expect(showDelays([NOON - 1000, NOON + 60_000], NOON, 12_000, true)).toEqual([0, 12_000])
+  })
+})
+
 describe('isLive', () => {
   it('tells a publish of the last minute from one of earlier in the day', () => {
     expect(isLive(NOON - 1000, NOON)).toBe(true)

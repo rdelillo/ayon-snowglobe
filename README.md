@@ -26,8 +26,9 @@ hour being replayed and counts what was published by then, and the light is that
 last present is in, a red present goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live, and "Replay the day" shows it
 all again. The pile by the church holds 55 presents: full, it becomes a crate, a cartload, and
-starts again. The browser remembers how each village stood when you left it: the valley shows it,
-and coming back the same day replays only what is new. Night falls with the real time of day, lanterns and garlands light up, and the wind
+starts again. Each browser remembers, for the day, how many presents each village held in all
+when you left it: the valley shows it, and coming back the same day replays only what was
+published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
 is the snow, which turns the valley into a winter village.

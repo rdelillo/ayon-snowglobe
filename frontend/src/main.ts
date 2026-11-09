@@ -4,6 +4,7 @@ import { CREATED } from './ayon/follow'
 import { listen } from './ayon/live'
 import { waitForSession } from './ayon/session'
 import { offerSnow, showPlaque } from './hud/hud'
+import { presents } from './hud/sign'
 import { recall } from './memory'
 import { darkness, hourAt, hourOf } from './model/time'
 import { buildValley, siteAt, type Site } from './scene/valley'
@@ -36,18 +37,22 @@ async function start() {
 
   // The valley is alive: every version created in the studio rises from its village. Live events cost AYON no request.
   const siteOf = new Map(valley.sites.map((site) => [site.project.name, site]))
-  const created = new Map<Site, number>()
+  /** For each village, how many versions were created, and since when they are counted. */
+  const created = new Map<Site, { count: number; since: string }>()
+  /** When the connection opened. */
   let since = ''
+  /** What the browser remembers of the villages seen today, as last read. */
+  let seen = recall()
   let visited: Site | undefined
   /**
    * Seen from the sky, a village wears what is known of it without asking AYON: how many presents it held
    * when the player last left it today, and how many versions were created there since the connection opened.
    */
   const nameVillages = () => {
-    const seen = recall()
+    seen = recall()
     for (const site of valley.sites) {
       const { name } = site.project
-      const [then, news] = [seen[name], created.get(site)]
+      const [then, news] = [seen[name], created.get(site)?.count]
       site.sign.textContent = [name, then && `${then.made} at ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
       // Where signs would cover one another, the busier village shows.
       site.sign.dataset.rank = String(news ?? 0)
@@ -63,7 +68,8 @@ async function start() {
     onEvent: ({ project }) => {
       const site = siteOf.get(project ?? '')
       if (!site) return
-      created.set(site, (created.get(site) ?? 0) + 1)
+      const counted = created.get(site) ?? { count: 0, since }
+      created.set(site, { ...counted, count: counted.count + 1 })
       nameVillages()
       // The village the player is in shows its own presents.
       if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
@@ -79,9 +85,9 @@ async function start() {
     world.pick = (point) => {
       const site = siteAt(valley, point)
       if (!site) return undefined
-      const then = recall()[site.project.name]
-      const left = then ? ` · ${then.made} presents when you left at ${hourAt(then.at)}` : ''
-      const news = created.has(site) ? ` · ${created.get(site)} versions created since ${since}` : ''
+      const [then, counted] = [seen[site.project.name], created.get(site)]
+      const left = then ? ` · ${presents(then.made)} when you left at ${hourAt(then.at)}` : ''
+      const news = counted?.count ? ` · ${counted.count} versions created since ${counted.since}` : ''
       return { hint: `${site.project.name}${left}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
     }
   }
@@ -92,6 +98,8 @@ async function start() {
     world.pick = () => undefined
     world.travelTo(site.stage.centre, site.stage.width, site.width)
     new VillageLife(world, session, site.project, valley.layout, site, () => {
+      // What was created while the player was in the village is in what they saw: the count starts again.
+      created.set(site, { count: 0, since: hourAt(Date.now()) })
       world.clear()
       world.travelTo(valley.centre, valley.width)
       overValley()

@@ -12,7 +12,7 @@ import { recall, remember } from '../memory'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { darkness, hourAt, hourOf, isLive, replayedTime, showDelays } from '../model/time'
 import { activeFolders, cartloads, countByDepartment, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
-import { bustle, Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
+import { bustle, CHURCH_TOP, Chimneys, Harbour, showArrival, showFate, Stock, Villagers, WATER_LEVEL, Workers, type Setting } from './life'
 import type { Site } from './valley'
 import type { Target, World } from './world'
 
@@ -93,8 +93,6 @@ export class VillageLife {
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => offerReplay()]
-  /** How many cartloads were full at the last look, to tell when one more is. */
-  private cartloadsFull?: number
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
   private hasLeft = false
@@ -145,7 +143,11 @@ export class VillageLife {
 
   /** The valley will say how the village stood when the player last saw it: once AYON has told the day. */
   private rememberSeen() {
-    if (this.isTold && !this.hasLeft) remember(this.village.project, { at: Date.now(), made: this.village.publishes.length })
+    const { project, since, publishes } = this.village
+    // Not a day that is over, as in a tab left open past midnight; nor one whose replay the player did not see through.
+    const isToday = since === new Date().setHours(0, 0, 0, 0)
+    if (!this.isTold || this.hasLeft || !isToday || this.replaying) return
+    remember(project, { at: Date.now(), made: publishes.length, upTo: Math.max(0, ...publishes.map((publish) => publish.publishedAt)) })
   }
 
   private wayBack() {
@@ -165,12 +167,12 @@ export class VillageLife {
     // A village that was left shows nothing any more.
     if (this.hasLeft) return
     const { project, publishes } = narrowTo(this.village, this.folder)
-    // The score of the day; before the rules are known, only what was published.
-    const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
     if (this.timelapse) {
       this.shownClock = ''
       this.showClock()
     } else {
+      // The score of the day; before the rules are known, only what was published.
+      const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
       showPlaque(project, this.wayBack())
       showScore(!this.isTold ? [] : [
         { name: 'published', count: made, about: 'Versions published today: each one is a present' },
@@ -183,8 +185,7 @@ export class VillageLife {
     if (this.stock) offerReplay(() => this.replayDay(), this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
-      // Cartloads are those of the folder in view: changing it is no reason to celebrate. Nor is its review known to be live.
-      this.cartloadsFull = undefined
+      // The review of another folder is not known to be live.
       this.reviewLiveUntil = 0
       this.updateHud()
       this.showLife()
@@ -228,7 +229,10 @@ export class VillageLife {
       targets.set(keyOf(hex), () => ({ hint: `${say(today().publishes.filter(holds).length)} · click to list`, at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all of today: ${presents(count)}`)
-    offer(place.stock, 'Pile', () => true, (count) => `Pile · ${presents(cartloads(count).loose)}, ${cartloads(count).toNext} more to cartload ${cartloads(count).full + 1}`)
+    offer(place.stock, 'Pile', () => true, (count) => {
+      const { full, loose, toNext } = cartloads(count)
+      return `Pile · ${presents(count)} today: ${full} cartload${full === 1 ? '' : 's'} + ${loose}, ${toNext} more to cartload ${full + 1}`
+    })
     offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${presents(count)} in a review session`)
     offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${presents(count)} rendered on the farm`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
@@ -285,6 +289,12 @@ export class VillageLife {
     const { publishes } = narrowTo(this.village, this.folder)
     const stocked = publishes.filter(({ id }) => this.stocked.has(id))
     this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)), publishes.length)
+    // The present seen arriving that fills the pile is celebrated: the cartload is full.
+    const { full, loose } = cartloads(stocked.length)
+    if (isSeen && full && !loose) {
+      bustle(this.world, toWorld(this.setting.site.village.church, CHURCH_TOP))
+      announce(`Cartload ${full} is full: ${presents(stocked.length)} today`, () => this.openLedger('Church', () => true))
+    }
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -308,14 +318,6 @@ export class VillageLife {
       const sentBack = village.publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, sentBack })
     }
-    // A cartload filled while the player watches is celebrated at the church.
-    const { full } = cartloads(village.publishes.length)
-    if (this.cartloadsFull !== undefined && full > this.cartloadsFull && !this.replaying && !document.hidden) {
-      bustle(this.world, toWorld(this.setting.site.village.church, 2.4))
-      announce(`Cartload ${full} is full: ${presents(village.publishes.length)} today`, () => this.openLedger('Church', () => true))
-    }
-    // Counted from the day as AYON tells it: before that, nothing is known to be full or not.
-    if (this.isTold) this.cartloadsFull = full
     this.stockUp()
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
@@ -402,11 +404,11 @@ export class VillageLife {
 
   /**
    * The day as AYON first tells it. On a first visit today, all of it is replayed.
-   * On a later one, what the player saw then is already in the pile: only what is new since is replayed.
+   * On a later one, what was published by then is already in the pile: only what is new since is replayed.
    */
   private showDay(day: Publish[]) {
     const seen = recall()[this.village.project]
-    const isNew = (publish: Publish) => !seen || publish.publishedAt > seen.at
+    const isNew = (publish: Publish) => publish.publishedAt > (seen?.upTo ?? 0)
     for (const publish of day) if (!isNew(publish)) this.stocked.add(publish.id)
     const news = day.filter(isNew)
     if (seen) announce(news.length ? `Since your last look at ${hourAt(seen.at)}: ${presents(news.length)}` : `Nothing new since your last look at ${hourAt(seen.at)}.`)

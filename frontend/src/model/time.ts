@@ -14,7 +14,8 @@ const LIVE_MS = 60_000
 export function showDelays(publishedAt: number[], now: number, replayMs: number, isAllReplayed = false): number[] {
   const isReplayed = (time: number) => isAllReplayed || !isLive(time, now)
   const start = Math.min(...publishedAt.filter(isReplayed))
-  return publishedAt.map((time) => (isReplayed(time) ? ((time - start) / (now - start)) * replayMs : 0))
+  // Never longer than the replay, even for a publish stamped by a clock ahead of this one.
+  return publishedAt.map((time) => (isReplayed(time) ? Math.min(replayMs, ((time - start) / (now - start || 1)) * replayMs) : 0))
 }
 
 /**

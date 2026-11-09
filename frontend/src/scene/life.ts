@@ -3,7 +3,7 @@ import { BLANK_PRESENT, HELPER, OVERHEAD, present, TRAPPER } from '../art/figure
 import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
-import { cartloads, type Publish } from '../model/village'
+import { cartloads, PILE_SIDE, type Publish } from '../model/village'
 import { presents, writePlate } from '../hud/sign'
 import { play } from '../sound'
 import { sway } from './ground'
@@ -39,12 +39,11 @@ const [WALK_S, SAIL_S] = [3, 12]
 /** The rank of the sign that shows before any other. */
 const FIRST = 1e9
 /** The church springs for this long when a present comes in; its sparks fly from this high. */
-const [GULP_S, CHURCH_TOP] = [0.7, 2.4]
+const GULP_S = 0.7
+export const CHURCH_TOP = 2.4
 /** The water of the river lies this far under the grass. */
 export const WATER_LEVEL = -0.12
-/** The pile of presents is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. It holds a cartload. */
-const STOCK_SIDE = 5
-/** A full cartload waits as a crate in front of the pile: so many in a row, then a row on top; drawn this much larger than the pack's. */
+/** A full cartload waits as a crate in front of the pile: so many in a row, then rows on top; drawn this much larger than the pack's. */
 const [CRATES_IN_ROW, CRATE_SCALE] = [6, 2.5]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
@@ -355,15 +354,19 @@ export class Harbour {
 /** The day's presents, piled beside the church, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
-  private readonly crates: THREE.Object3D[]
+  private readonly crates: THREE.Object3D[] = []
   private readonly count: HTMLElement
+  private readonly at: THREE.Vector3
 
-  constructor(world: World, spot: Hex) {
-    const at = toWorld(spot)
+  constructor(
+    private readonly world: World,
+    spot: Hex,
+  ) {
+    const at = (this.at = toWorld(spot))
     // Layer by layer, each a square smaller than the one below, each present a little out of line and askew.
     const places: THREE.Matrix4[] = []
-    for (let layer = 0; layer < STOCK_SIDE; layer++) {
-      const side = STOCK_SIDE - layer
+    for (let layer = 0; layer < PILE_SIDE; layer++) {
+      const side = PILE_SIDE - layer
       for (let nth = 0; nth < side * side; nth++) {
         const [stray, salt] = [0.06, places.length]
         const position = new THREE.Vector3(at.x + ((nth % side) - (side - 1) / 2) * 0.4, layer * 0.37, at.z + (Math.floor(nth / side) - (side - 1) / 2) * 0.4)
@@ -378,15 +381,8 @@ export class Stock {
     places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
     // Measured while every present is there: an empty pile has no size, and would never be drawn again.
     this.pile.computeBoundingSphere()
-    // One crate for each cartload a day of AYON's thousand presents can fill, in rows in front of the pile.
-    this.crates = Array.from({ length: Math.ceil(1000 / places.length) }, (_, nth) => {
-      const crate = world.add(copyOf('crate_B_small'))
-      crate.scale.setScalar(CRATE_SCALE)
-      crate.position.set(at.x + ((nth % CRATES_IN_ROW) - (CRATES_IN_ROW - 1) / 2) * 0.42, Math.floor(nth / CRATES_IN_ROW) * heightOf('crate_B_small') * CRATE_SCALE, at.z + 0.95)
-      return crate
-    })
     // The pile only holds a cartload, and fills as presents come in: how many the day really made is written over it.
-    this.count = world.label('', at.clone().setY(STOCK_SIDE * 0.37 + 0.5))
+    this.count = world.label('', at.clone().setY(PILE_SIDE * 0.37 + 0.5))
     this.show([], 0)
   }
 
@@ -397,6 +393,14 @@ export class Stock {
    */
   show(colors: string[], made: number) {
     const { full, loose } = cartloads(colors.length)
+    // One crate for each full cartload, in rows in front of the pile: made as the day fills them.
+    const height = heightOf('crate_B_small') * CRATE_SCALE
+    while (this.crates.length < full) {
+      const [nth, crate] = [this.crates.length, this.world.add(copyOf('crate_B_small'))]
+      crate.scale.setScalar(CRATE_SCALE)
+      crate.position.set(this.at.x + ((nth % CRATES_IN_ROW) - (CRATES_IN_ROW - 1) / 2) * 0.42, Math.floor(nth / CRATES_IN_ROW) * height, this.at.z + 0.95)
+      this.crates.push(crate)
+    }
     this.crates.forEach((crate, nth) => (crate.visible = nth < full))
     colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color)))
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true

@@ -108,8 +108,10 @@ export function countByDepartment(village: Village): Map<string, number> {
   return counts
 }
 
-/** The pile by the church holds this many presents: full, it is carted into the church as one cartload, and starts again. */
-export const CARTLOAD = 55
+/** The pile by the church is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. */
+export const PILE_SIDE = 5
+/** What the pile holds, 55 presents: full, it is carted off as one cartload, and starts again. */
+export const CARTLOAD = (PILE_SIDE * (PILE_SIDE + 1) * (2 * PILE_SIDE + 1)) / 6
 
 /** A number of presents as cartloads: how many are full, how many presents lie loose in the pile, how many more fill it. */
 export function cartloads(count: number): { full: number; loose: number; toNext: number } {
