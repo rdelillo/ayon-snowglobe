@@ -32,8 +32,7 @@ const REVIEW_QUIET_MS = 10 * 60_000
 const REFRESH_MS = 60_000
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
 const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
-/** A publish is news when it is no older than this: not when the day is replayed. */
-const NEWS_MS = 60_000
+
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
   if (kind === 'commented') return `A comment on ${publish.name}`
@@ -230,7 +229,7 @@ export class VillageLife {
     this.stocked.clear()
     this.stockUp()
     // The whole day, not only the folder looked at: what is outside it goes straight back to the pile.
-    this.showArrivals(this.village.publishes)
+    this.showArrivals(this.village.publishes, true)
     this.updateHud()
   }
 
@@ -242,8 +241,9 @@ export class VillageLife {
       pulseScore()
     }
     if (publish) this.stocked.add(publish.id)
-    const stocked = narrowTo(this.village, this.folder).publishes.filter(({ id }) => this.stocked.has(id))
-    this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)))
+    const { publishes } = narrowTo(this.village, this.folder)
+    const stocked = publishes.filter(({ id }) => this.stocked.has(id))
+    this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)), publishes.length)
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -279,7 +279,7 @@ export class VillageLife {
   private onChange(changes: Change[]) {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     this.showArrivals(fresh)
-    for (const publish of fresh) if (Date.now() - publish.publishedAt < NEWS_MS && inFolder(publish, this.folder)) announce(`${publish.author} published ${publish.name}`, this.showing(publish))
+    for (const publish of fresh) if (isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder)) announce(`${publish.author} published ${publish.name}`, this.showing(publish))
 
     for (const { kind, publish } of changes) {
       const isMoment = kind === 'statusChanged' || kind === 'commented'
@@ -294,13 +294,15 @@ export class VillageLife {
   }
 
   /** New publishes become presents: at once when live, in a quick replay when they are from earlier today. */
-  private showArrivals(fresh: Publish[]) {
+  private showArrivals(fresh: Publish[], isReplay = false) {
     const now = Date.now()
     const delays = showDelays(fresh.map((publish) => publish.publishedAt), now, REPLAY_MS)
     // After a big day, only one present in so many is walked to the church: the others go straight to the pile.
-    const oneIn = Math.ceil(fresh.filter((publish) => !isLive(publish.publishedAt, now)).length / MOST_REPLAYED)
+    // Seen again on request, even a present of this very minute is no news.
+    const isOld = (publish: Publish) => isReplay || !isLive(publish.publishedAt, now)
+    const oneIn = Math.ceil(fresh.filter(isOld).length / MOST_REPLAYED)
     fresh.forEach((publish, index) => {
-      const isReplayed = !isLive(publish.publishedAt, now)
+      const isReplayed = isOld(publish)
       const isShown = !isReplayed || index % oneIn === 0
       if (isReplayed) this.replaying++
       this.world.after(delays[index], () => {

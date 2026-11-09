@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, SIXTH, toWorld } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { hexOf, layoutValley, type ValleyLayout, type VillagePlan } from '../model/layout'
+import { downriver, hexOf, layoutValley, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
 import { CANOE } from '../art/figures'
 import { flame, flags, WATER_LEVEL } from './life'
@@ -90,6 +90,9 @@ export function buildValley(world: World, projects: Project[]): Valley {
       flames.push(world.add(flame(toWorld(village.fire))))
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
+      // It lies along the river, as it will leave: the canoe is drawn lying west to east.
+      const [mooring, next] = downriver(layout, village.dock.spot, 2).map((hex) => toWorld(hex))
+      if (next) boat.rotation.y = Math.atan2(mooring.z - next.z, next.x - mooring.x)
       // Larger than life, to be seen from the village.
       boat.scale.setScalar(CANOE_SCALE)
 

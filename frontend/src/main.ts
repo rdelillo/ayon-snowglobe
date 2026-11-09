@@ -9,7 +9,7 @@ import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
 
-/** A publish seen from the valley rises in this colour. */
+/** A version created, seen from the valley, rises haloed with this colour. */
 const VALLEY_GOLD = '#ffd75e'
 
 /** The village shows one day: start afresh at midnight. Tabs reload a few minutes apart. */
@@ -59,7 +59,6 @@ async function start() {
 
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
-    // In a village, the plaque says its name: the one floating over it would only be in the way.
     if (visited) visited.sign.hidden = false
     visited = undefined
     showPlaque(projects.length ? 'The Valley' : 'The Valley: no village yet')
@@ -72,6 +71,7 @@ async function start() {
   }
   const enter = (site: Site) => {
     visited = site
+    // In a village, the plaque says its name: the one floating over it would only be in the way.
     site.sign.hidden = true
     world.pick = () => undefined
     world.travelTo(site.stage.centre, site.stage.width, site.width)
