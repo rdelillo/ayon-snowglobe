@@ -20,12 +20,19 @@ document.getElementById('tools')!.append(replay, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
-sound.textContent = 'Sound: off'
+sound.textContent = 'Sound'
 sound.onclick = () => {
   isSoundOn = !isSoundOn
-  sound.textContent = isSoundOn ? 'Sound: on' : 'Sound: off'
+  press(sound, isSoundOn)
   setSound(isSoundOn)
 }
+snow.textContent = 'Snow'
+
+/** A tool that is on looks pressed in. */
+function press(tool: HTMLElement, isOn: boolean) {
+  tool.setAttribute('aria-pressed', String(isOn))
+}
+press(sound, false)
 
 const SNOW_KEY = 'village-snow'
 
@@ -37,7 +44,7 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
   let isSnowy = false
   const choose = (choice: boolean) => {
     isSnowy = choice
-    snow.textContent = isSnowy ? 'Snow: on' : 'Snow: off'
+    press(snow, isSnowy)
     onChoice(isSnowy)
   }
   // A browser may refuse to remember: the snow is then simply off at the next visit.
@@ -74,13 +81,14 @@ export function offerReplay(onAsk?: () => void) {
   replay.onclick = onAsk ?? null
 }
 
-/** The day's score: a small counter for each thing counted, with a word about it when pointed at. None over the valley. */
-export function showScore(counters: { icon: string; count: number; about: string }[] = []) {
+/** The day's score: a small counter for each thing counted, named in a word, with more about it when pointed at. None over the valley. */
+export function showScore(counters: { name: string; count: number; about: string }[] = []) {
   score.hidden = counters.length === 0
   score.replaceChildren(
-    ...counters.map(({ icon, count, about }) => {
-      const counter = document.createElement('span')
-      counter.textContent = `${icon} ${count}`
+    ...counters.map(({ name, count, about }) => {
+      const [counter, caption] = [document.createElement('span'), document.createElement('small')]
+      caption.textContent = name
+      counter.append(String(count), caption)
       counter.title = about
       // On a tablet nothing hovers: a tap says it in the news.
       counter.onclick = () => announce(`${about}: ${count}`)

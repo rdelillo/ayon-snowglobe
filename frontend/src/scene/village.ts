@@ -140,10 +140,10 @@ export class VillageLife {
     const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
     showPlaque(`${project}${replay}`, this.wayBack())
     showScore([
-      { icon: '🎁', count: made, about: 'Presents made today' },
-      { icon: '👀', count: inReview, about: 'In a review session' },
-      { icon: '↩', count: sentBack, about: 'Sent back to their workshop' },
-      { icon: '🛶', count: delivered, about: 'Delivered' },
+      { name: 'made', count: made, about: 'Presents made today' },
+      { name: 'in review', count: inReview, about: 'In a review session' },
+      { name: 'sent back', count: sentBack, about: 'Sent back to their workshop' },
+      { name: 'delivered', count: delivered, about: 'Delivered' },
     ])
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
