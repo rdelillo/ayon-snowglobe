@@ -33,6 +33,9 @@ const REFRESH_MS = 60_000
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
 const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
 
+/** Said once per visit of the page, in the first village entered: what a present is. */
+let isMetaphorTold = false
+
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
   if (kind === 'commented') return `A comment on ${publish.name}`
@@ -62,16 +65,18 @@ export class VillageLife {
   /** The presents of the day that have reached the church. */
   private readonly stocked = new Set<string>()
   private villagers!: Villagers
-  /** The plates over the places the score's counters come from: the review tent, the mill of the farm, the canoe. */
+  /** The plates over the places that count presents: the review tent, the mill of the farm, the canoe. */
   private plates!: { tent: HTMLElement; mill: HTMLElement; dock: HTMLElement }
   /** The review is live until then: someone just acted on a version in review. */
   private reviewLiveUntil = 0
+  /** Whether AYON has told the day: until then, nothing is counted. */
+  private isTold = false
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
   /** The folder the view is narrowed to; empty for the whole project. */
   private folder = ''
-  /** Presents of the day that are still waiting for their turn in the replay. */
+  /** Presents of earlier in the day that have not come in yet: waiting for their turn, or on their way. */
   private replaying = 0
   /** The open ledger, if any: whose it is (a building, an artist) and the presents it lists. */
   private ledger?: { building: string; holds: (publish: Publish) => boolean }
@@ -140,7 +145,7 @@ export class VillageLife {
     // The score of the day; before the rules are known, only what was published.
     const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
     showPlaque(project, this.wayBack())
-    showScore([
+    showScore(!this.isTold ? [] : [
       { name: 'published', count: made, about: 'Versions published today: each one is a present' },
       { name: 'in review', count: inReview, about: "Of today's presents, those in a review session (they may also be delivered or sent back)" },
       { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop" },
@@ -150,8 +155,9 @@ export class VillageLife {
     if (this.stock) offerReplay(() => this.replayDay(), this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
-      // Levels are those of the folder in view: changing it is no reason to celebrate.
+      // Levels are those of the folder in view: changing it is no reason to celebrate. Nor is its review known to be live.
       this.levels.clear()
+      this.reviewLiveUntil = 0
       this.updateHud()
       this.showLife()
     })
@@ -194,7 +200,7 @@ export class VillageLife {
       targets.set(keyOf(hex), () => ({ hint: `${say(today().publishes.filter(holds).length)} · click to list`, at: toWorld(hex), onClick: () => this.openLedger(name, holds) }))
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${count} presents of today`)
-    offer(place.stock, "Today's pile", () => true, (count) => `Today's pile · ${count} presents`)
+    offer(place.stock, 'Pile', () => true, (count) => `Pile · ${count} presents today`)
     offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${count} presents in a review session`)
     offer(place.mill.spot, 'Mill', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Mill · ${count} presents rendered on the farm`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
@@ -226,7 +232,8 @@ export class VillageLife {
     // The signs show at once, also on a day without a present yet.
     this.showLife()
     this.updateHud()
-    announce('A present is a version published today. Point at anything to see its count, click it to list its presents.')
+    if (!isMetaphorTold) announce('A present is a version published today. Point at anything, or tap it, to see its count; once more to list its presents.')
+    isMetaphorTold = true
   }
 
   /** See the day again from its start: the pile empties, and the presents of the day come in once more. */
@@ -259,16 +266,18 @@ export class VillageLife {
     // Everyone and every workshop says how many presents of the day are theirs.
     const [byArtist, byDepartment] = [countBy(village, 'author'), countBy(village, 'taskType')]
     this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS), (name) => byArtist.get(name) ?? 0)
-    // The places the score's counters come from wear the same numbers, in the same words.
+    // The tent, the mill and the canoe wear their counts, in the words of the score: once AYON has told the day.
     const { inReview, delivered } = tallyOf(village.publishes, this.rules)
     const harvested = village.publishes.filter((publish) => arrivalOf(publish, this.rules) === 'harvest').length
-    writePlate(this.plates.tent, `In review · ${inReview}${now < this.reviewLiveUntil ? ' · live' : ''}`, inReview)
-    writePlate(this.plates.mill, `Farm · ${harvested}`, harvested)
-    writePlate(this.plates.dock, `Delivered · ${delivered}`, delivered)
+    if (this.isTold) {
+      writePlate(this.plates.tent, `In review · ${inReview}${inReview && now < this.reviewLiveUntil ? ' · live' : ''}`, inReview)
+      writePlate(this.plates.mill, `Farm · ${harvested}`, harvested)
+      writePlate(this.plates.dock, `Delivered · ${delivered}`, delivered)
+    }
     for (const [taskType, sign] of this.signs) {
       const made = byDepartment.get(taskType) ?? 0
       const level = levelOf(made)
-      // Bad news shows discreetly: how many of its presents were sent back.
+      // Bad news shows too: how many of its presents were sent back.
       const sentBack = village.publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, sentBack })
       // A workshop that earns a level while the player watches celebrates it.
@@ -288,15 +297,17 @@ export class VillageLife {
   }
 
   private onChange(changes: Change[]) {
+    this.isTold = true
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     this.showArrivals(fresh)
     for (const publish of fresh) if (isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder)) announce(`${publish.author} published ${publish.name}`, this.showing(publish))
 
     for (const { kind, publish } of changes) {
       const isMoment = kind === 'statusChanged' || kind === 'commented'
-      // A hidden tab shows nothing; a version that just arrived is already on its way in.
-      if (!isMoment || document.hidden || !inFolder(publish, this.folder) || fresh.includes(publish)) continue
+      if (!isMoment || !inFolder(publish, this.folder)) continue
       if (publish.inReview) this.reviewLiveUntil = Date.now() + REVIEW_QUIET_MS
+      // A hidden tab shows nothing; a version that just arrived is already on its way in.
+      if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish))
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour)
     }
@@ -323,8 +334,14 @@ export class VillageLife {
       }
       this.world.after(delays[index], () => {
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.
-        if (isShown && !document.hidden && inFolder(publish, this.folder)) showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed))
-        else arrive(false)
+        const isSeen = isShown && !document.hidden && inFolder(publish, this.folder)
+        if (!isSeen) return arrive(false)
+        // Whatever goes wrong on the way, the present is counted in: a replay must end.
+        try {
+          showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed))
+        } catch {
+          arrive(false)
+        }
       })
     })
   }

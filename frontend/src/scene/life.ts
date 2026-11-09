@@ -29,8 +29,10 @@ const [STROLL, HASTE] = [1, 1.5]
 const STRAY = 0.28
 /** A parachuted present comes down from this height, in this many seconds. */
 const [SKY, FALL_S] = [9, 5]
-const WALK_S = 3
-const SAIL_S = 12
+/** Someone walks to another workshop in this many seconds; the canoe takes this many to go down the river, and as many to come back. */
+const [WALK_S, SAIL_S] = [3, 12]
+/** The rank of the sign that shows before any other. */
+const FIRST = 1e9
 /** The church swells for this long when a present comes in; its sparks fly from this high. */
 const [GULP_S, CHURCH_TOP] = [0.5, 2.4]
 /** The water of the river lies this far under the grass. */
@@ -252,8 +254,8 @@ export class Harbour {
     }
     this.load = board(present(color), 0.25)
     this.rower = board(HELPER.clone(), -0.25)
-    // The rower looks down the canoe, which is drawn lying west to east.
-    this.rower.rotation.y = -Math.PI / 2
+    // The rower looks where the canoe goes: it is drawn lying west to east, and leaves by its eastern end.
+    this.rower.rotation.y = Math.PI / 2
     let age = 0
     const stop = this.world.onFrame((seconds, delta) => {
       age = Math.min(2 * SAIL_S, age + delta)
@@ -329,8 +331,8 @@ export class Stock {
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
     this.pile.count = latest.length
     this.count.hidden = made === 0
-    // While the day is seen again, the pile says how far it is. It always shows: no sign stands for more.
-    writePlate(this.count, colors.length < made ? `${colors.length} / ${made} presents` : `${made} presents today`, Infinity)
+    // While presents are on their way, the pile says how far it is. It always shows: no sign stands for more.
+    writePlate(this.count, colors.length < made ? `${colors.length} / ${made} presents` : `${made} presents today`, FIRST)
   }
 }
 
@@ -441,8 +443,9 @@ export class Villagers {
         .addScaledVector(sideways, ((rank % 4) - 1.5) * 0.3)
       this.moveTo(name, spot, towardsStreet)
       const tag = this.people.get(name)!.tag
-      tag.textContent = `${name} · ${madeBy(name)}`
-      tag.dataset.rank = String(madeBy(name))
+      const made = madeBy(name)
+      tag.textContent = `${name} · ${made}`
+      tag.dataset.rank = String(made)
       here.add(name)
     }
     for (const [name, { body, tag }] of this.people) {

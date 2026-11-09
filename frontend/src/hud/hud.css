@@ -39,8 +39,11 @@
 
 /* What the pointer is over: a small plaque beside it. */
 .label.hint {
-  /* Over the signs, which come after it on the page. */
+  /* Over the signs, which come after it on the page; long, it folds. */
   z-index: 1;
+  max-width: min(360px, 90vw);
+  white-space: normal;
+  text-align: center;
   padding: 3px 10px;
   font-size: 14px;
   color: #3d2a1a;
@@ -52,6 +55,11 @@
 
 .label[hidden] {
   display: none;
+}
+
+/* What floats over the game is ordered within it, under the plaque, the news and the ledger. */
+#game {
+  isolation: isolate;
 }
 
 /* A wooden plaque hanging at the top of the screen. */

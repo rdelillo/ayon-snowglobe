@@ -34,7 +34,7 @@ export interface Change {
 /**
  * Keep a village up to date: load its publishes, then follow live events.
  * `onChange` receives the changes one answer from AYON at a time:
- * the whole day first, then each live batch. Returns a function that stops.
+ * the whole day first, even when it is empty, then each live batch. Returns a function that stops.
  */
 export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void): () => void {
   /** Versions to ask AYON about, with what just happened to each. */
@@ -52,13 +52,14 @@ export function followVillage(session: Session, village: Village, onChange: (cha
 
   // One request at a time, so answers apply in order.
   // Any failure ends in a single retry: a full catch-up, however many requests failed meanwhile.
-  const enqueue = (fetchChanges: () => Promise<Change[]>) => {
+  const enqueue = (fetchChanges: () => Promise<Change[]>, isWholeDay = false) => {
     queue = queue
       .then(async () => {
         if (stopped || retry) return
         lastFetch = Date.now()
         const changes = await fetchChanges()
-        if (!stopped && changes.length) onChange(changes)
+        // The whole day is told even when empty: it says that AYON has answered.
+        if (!stopped && (changes.length || isWholeDay)) onChange(changes)
       })
       .catch(() => {
         retry ??= setTimeout(() => {
@@ -74,7 +75,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
       // AYON answers again: time to ask about the versions set aside while it did not.
       if (pending.size) resolvePending()
       return changes
-    })
+    }, true)
 
   const resolvePending = () => {
     const events = new Map(pending)

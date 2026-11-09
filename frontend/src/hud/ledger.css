@@ -24,7 +24,8 @@
 }
 
 #ledger h2 {
-  margin: 0 36px 0 0;
+  /* Clear of the button that closes. */
+  margin: 0 96px 0 0;
   font-size: 20px;
 }
 
@@ -53,6 +54,13 @@
   cursor: pointer;
 }
 
+/* The last line of a long list: what it leaves out. Not a present. */
+#ledger li.rest {
+  display: block;
+  font-style: italic;
+  cursor: default;
+  pointer-events: none;
+}
 
 #ledger li span:nth-child(4) {
   grid-column: 2;
@@ -122,7 +130,7 @@
 }
 
 /* On a narrow screen the plaque takes two lines: the ledger starts under them. */
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   #ledger {
     top: 128px;
   }

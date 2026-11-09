@@ -7,7 +7,7 @@ const TILT = 0.75
 const JOURNEY_MS = 1800
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0x9fd8ea), new THREE.Color(0x101d3a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4ff)]
-/** What a label names: places give way to one another by size, a reward passes over them. */
+/** What a label names: places and people give way to one another, a reward passes over them. */
 type Kind = 'place' | 'person' | 'reward'
 /** The lake around the valley is this wide: far beyond any map. */
 const LAKE = 20_000
@@ -159,9 +159,7 @@ export class World {
     element.className = `label ${kind}`
     element.textContent = text
     this.labels.append(element)
-    // The names of the village the player is in come before those of the valley, which give way to them.
-    if (this.isKeeping) this.tags.push({ element, position, kind, isKept: true })
-    else this.tags.unshift({ element, position, kind, isKept: false })
+    this.tags.push({ element, position, kind, isKept: this.isKeeping })
     return element
   }
 
@@ -330,7 +328,10 @@ export class World {
       ring.scale.setScalar(target?.reach ?? 1)
       if (!target) return
       hint.textContent = target.hint
-      hint.style.transform = `translate(-50%, -100%) translate(${event.offsetX}px, ${event.offsetY - 14}px)`
+      // Beside the pointer, and wholly on the screen.
+      const half = hint.offsetWidth / 2 + 4
+      const x = THREE.MathUtils.clamp(event.offsetX, half, Math.max(half, canvas.clientWidth - half))
+      hint.style.transform = `translate(-50%, -100%) translate(${x}px, ${event.offsetY - 14}px)`
     }
     canvas.addEventListener('pointermove', (event) => {
       if (event.pointerType === 'touch') return
@@ -359,8 +360,8 @@ export class World {
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
     // One name that would cover another already shown is left out. The names of the village the player is in
     // come first, and among them those that stand for the larger count; then those of the valley.
-    const rank = (tag: (typeof this.tags)[number]) => Number(tag.element.dataset.rank ?? 0)
-    const byRank = [...this.tags].sort((a, b) => Number(a.isKept) - Number(b.isKept) || rank(b) - rank(a))
+    const ranked = this.tags.map((tag) => ({ ...tag, rank: Number(tag.element.dataset.rank ?? 0) }))
+    const byRank = ranked.sort((a, b) => Number(a.isKept) - Number(b.isKept) || b.rank - a.rank)
     const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
     const haze = (this.scene.fog as THREE.Fog).far
     for (const { element, position, kind } of byRank) {

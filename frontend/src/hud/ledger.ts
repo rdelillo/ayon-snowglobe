@@ -48,7 +48,12 @@ export function openLedger(forReader: LedgerActions) {
 export function fillLedger(title: string, presents: Publish[]) {
   heading.textContent = title
   rows.replaceChildren(...presents.slice(0, MAX_ROWS).map(rowOf))
-  if (presents.length > MAX_ROWS) rows.appendChild(document.createElement('li')).textContent = `… and ${presents.length - MAX_ROWS} earlier presents not listed`
+  const unlisted = presents.length - MAX_ROWS
+  if (unlisted > 0) {
+    const rest = rows.appendChild(document.createElement('li'))
+    rest.className = 'rest'
+    rest.textContent = `… and ${unlisted} earlier present${unlisted === 1 ? '' : 's'} not listed`
+  }
   pick(presents.find((present) => present.id === picked?.id))
 }
 
