@@ -1,5 +1,6 @@
 import type { Rules } from '../model/rules'
 import type { Department, Publish } from '../model/village'
+import { MOST_PUBLISHES } from '../model/village'
 import type { Session } from './session'
 
 /** Call AYON as the connected user; AYON only returns what they may see. */
@@ -109,7 +110,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
     session,
     `query ($project: String!, $ids: [String!], $filter: String) {
       project(name: $project) {
-        versions(ids: $ids, filter: $filter, last: 1000, sortBy: "createdAt") {
+        versions(ids: $ids, filter: $filter, last: ${MOST_PUBLISHES}, sortBy: "createdAt") {
           edges { node {
             id name version author status createdAt attrib
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }

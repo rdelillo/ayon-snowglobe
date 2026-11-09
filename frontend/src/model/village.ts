@@ -108,6 +108,9 @@ export function countByDepartment(village: Village): Map<string, number> {
   return counts
 }
 
+/** AYON is asked for at most this many publishes of a day, the latest: beyond, the first ones of the day are not known. */
+export const MOST_PUBLISHES = 1000
+
 /** The pile by the church is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. */
 export const PILE_SIDE = 5
 /** What the pile holds: full, it is carted off as one cartload, and starts again. */

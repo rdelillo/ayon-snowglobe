@@ -12,7 +12,7 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun, type Course } from '../model/time'
-import { activeFolders, cartloads, countByDepartment, inFolder, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
+import { activeFolders, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { showArrival, showFate, type Setting } from './life'
 import { Villagers, Workers } from './people'
@@ -93,9 +93,9 @@ export class VillageLife {
   private replaying = 0
   /**
    * The day being replayed as a timelapse: the course of its presents up to when the replay began,
-   * and the moments of the day its clock has not reached yet.
+   * and the moment of the day up to which its moments were told.
    */
-  private timelapse?: { course: Course; began: number; moments: Moment[] }
+  private timelapse?: { course: Course; began: number; told: number }
   /**
    * What counts on the signs, the plaque and the hints: what was published before this moment.
    * Everything, except while the day is replayed: then, the end of the minute its clock has reached, read once per picture.
@@ -105,8 +105,8 @@ export class VillageLife {
   private shownClock = ''
   /** Whether what became of the day's presents is still to be shown, once the replay ends. */
   private isVerdictDue = false
-  /** The open ledger, if any: whose it is (a building, an artist) and the presents it lists. */
-  private ledger?: { building: string; holds: (publish: Publish) => boolean }
+  /** The open ledger, if any: its title (a building, an artist, an hour, a counter, a present) and the presents it lists. */
+  private ledger?: { title: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => showHours(), () => offerReplay()]
   /** The name over each department's building. */
@@ -213,7 +213,7 @@ export class VillageLife {
     })
     if (this.ledger) {
       const listed = publishes.filter(this.ledger.holds).reverse()
-      fillLedger(`${this.ledger.building} · ${presents(listed.length)} today`, listed)
+      fillLedger(`${this.ledger.title} · ${presents(listed.length)} today`, listed)
     }
   }
 
@@ -224,10 +224,10 @@ export class VillageLife {
     return isThere() ? () => isThere() && this.openLedger(name, (publish) => publish.id === id) : undefined
   }
 
-  /** Open the ledger of a building: the presents it sent today, latest first. */
-  private openLedger(building: string, holds: (publish: Publish) => boolean) {
+  /** Open a ledger under a title: those of the day's presents it holds, latest first. */
+  private openLedger(title: string, holds: (publish: Publish) => boolean) {
     const { session, village } = this
-    this.ledger = { building, holds }
+    this.ledger = { title, holds }
     openLedger({
       pageOf: (publish) => versionPage(village.project, publish.id),
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
@@ -241,7 +241,6 @@ export class VillageLife {
     const { world } = this
     const { village: place, canoe } = this.setting.site
 
-    // Every present ends up in the church, whatever building it came from.
     // What the player can point at: each says how it stands now, and opens its ledger.
     // While the day is replayed, what can be pointed at counts like its sign: what was published by the hour replayed.
     const today = () => {
@@ -376,12 +375,13 @@ export class VillageLife {
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
     for (const publish of live) announce(`${publish.author} published ${publish.name}`, this.showing(publish))
-    // A live present that makes a moment of the day is told as one, too.
-    if (live.length) for (const { at, text } of momentsOf(narrowTo(this.village, this.folder).publishes)) if (live.some((publish) => publish.publishedAt === at)) announce(text, undefined, at)
+    // A live present that makes a moment of the day is told as one, too: unless a replay is on its way to telling it.
+    const made = this.timelapse ? [] : this.moments().filter(({ id }) => live.some((publish) => publish.id === id))
+    if (made.length) announce(made.map(({ text }) => text).join(' · '))
 
     for (const { kind, publish } of changes) {
-      const isMoment = kind === 'statusChanged' || kind === 'commented'
-      if (!isMoment || !inFolder(publish, this.folder)) continue
+      const isAct = kind === 'statusChanged' || kind === 'commented'
+      if (!isAct || !inFolder(publish, this.folder)) continue
       if (publish.inReview) this.reviewLiveUntil = Date.now() + REVIEW_QUIET_MS
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
@@ -431,8 +431,7 @@ export class VillageLife {
     const { course, began } = this.timelapse
     const clock = replayedTime(course, Date.now() - began, REPLAY_MS)
     if (clock >= began) {
-      this.upTo = Infinity
-      this.tellMoments()
+      this.tellMoments(this.timelapse.told, Infinity)
       this.releaseLight()
       this.updateHud()
       return this.showSigns()
@@ -440,16 +439,24 @@ export class VillageLife {
     this.upTo = minuteEndOf(clock)
     this.world.darkness = darkness(hourOf(clock))
     this.showClock()
-    this.tellMoments()
+    // Once per minute of the clock: the moments it has just passed.
+    if (this.upTo === this.timelapse.told) return
+    this.tellMoments(this.timelapse.told, this.upTo)
+    this.timelapse.told = this.upTo
   }
 
-  /** Tell, at the hour they happened, the moments of the day the clock of the timelapse has now passed. */
-  private tellMoments() {
-    const { moments } = this.timelapse!
-    while (moments.length && moments[0].at < this.upTo) {
-      const { text, at } = moments.shift()!
-      if (!document.hidden) announce(text, undefined, at)
-    }
+  /**
+   * The moments of the day, in the folder in view. A day too long for AYON to tell whole has none:
+   * its true first present, and so the rank of every other, are not known.
+   */
+  private moments(): Moment[] {
+    return this.village.publishes.length >= MOST_PUBLISHES ? [] : momentsOf(narrowTo(this.village, this.folder).publishes)
+  }
+
+  /** Tell the moments of the day that happened from one moment up to another, at the hour of the first: in one line, so that the news is not flooded. */
+  private tellMoments(from: number, upTo: number) {
+    const passed = this.moments().filter(({ at }) => at >= from && at < upTo)
+    if (passed.length) announce(passed.map(({ text }) => text).join(' · '), undefined, passed[0].at)
   }
 
   /** The timelapse is over, or the player is leaving: the light is that of the real hour again. */
@@ -466,9 +473,10 @@ export class VillageLife {
    */
   private endReplay() {
     this.updateHud()
-    // A verdict nobody could see is not kept for later.
+    // A verdict nobody could see is not kept for later, nor are the moments of a replay that ran out of sight.
     const isDue = this.isVerdictDue && !document.hidden
     this.isVerdictDue = false
+    if (document.hidden && this.timelapse) this.timelapse.told = Infinity
     if (!isDue) return
     const { publishes } = narrowTo(this.village, this.folder)
     const { made, inReview, delivered } = tallyOf(publishes, this.rules)
@@ -508,12 +516,14 @@ export class VillageLife {
     // News that comes late, as after a lost connection, only walks in.
     if (as !== 'news' && old.length > 1) {
       const course = courseOf(old.map((publish) => publish.publishedAt), now)
-      // The moments of the day in view are told as the clock passes them: those of what is replayed, not of what was seen before.
-      const moments = momentsOf(narrowTo(this.village, this.folder).publishes).filter(({ at }) => at >= course.times[0])
-      this.timelapse = { course, began: now, moments }
+      // The moments of the day are told as the clock passes them: those of what is replayed, not of what was seen before.
+      this.timelapse = { course, began: now, told: course.times[0] }
       this.upTo = minuteEndOf(course.times[0])
       this.world.isLightHeld = true
       this.isVerdictDue = true
+    } else if (as !== 'news' && old.length) {
+      // A single present from earlier is no day to replay: what it made of the day is told at once.
+      this.tellMoments(old[0].publishedAt, Infinity)
     }
     fresh.forEach((publish, index) => {
       const isReplayed = isOld(publish)

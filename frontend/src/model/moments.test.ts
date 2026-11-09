@@ -20,8 +20,8 @@ function day(...taskTypes: (string | null)[]): Publish[] {
 
 describe('momentsOf', () => {
   it('tells the first present of the day and where it came from', () => {
-    expect(momentsOf(day('Lookdev'))).toEqual([{ at: 0, text: 'First present of the day, from Lookdev' }])
-    expect(momentsOf(day(null))).toEqual([{ at: 0, text: 'First present of the day' }])
+    expect(momentsOf(day('Lookdev'))).toEqual([{ id: 'v0', at: 0, text: 'First present of the day, from Lookdev' }])
+    expect(momentsOf(day(null))).toEqual([{ id: 'v0', at: 0, text: 'First present of the day' }])
   })
 
   it('tells the first present of each other department, once', () => {
@@ -32,8 +32,8 @@ describe('momentsOf', () => {
   it('tells each present that makes a round number, at the time it was published', () => {
     const moments = momentsOf(day(...Array<string>(50).fill('Animation')))
     expect(moments.slice(1)).toEqual([
-      { at: 9 * 60_000, text: '10th present of the day' },
-      { at: 49 * 60_000, text: '50th present of the day' },
+      { id: 'v9', at: 9 * 60_000, text: '10th present of the day' },
+      { id: 'v49', at: 49 * 60_000, text: '50th present of the day' },
     ])
   })
 
@@ -41,8 +41,7 @@ describe('momentsOf', () => {
     for (const { text } of momentsOf(day('Lookdev', 'Animation'))) expect(text).not.toContain('anna')
   })
 
-  it('has nothing to tell of an empty day, nor of one too long to be told whole', () => {
+  it('has nothing to tell of an empty day', () => {
     expect(momentsOf([])).toEqual([])
-    expect(momentsOf(day(...Array<string>(1000).fill('Animation')))).toEqual([])
   })
 })

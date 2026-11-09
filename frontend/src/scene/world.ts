@@ -108,8 +108,8 @@ export class World {
       const before = camera.aspect
       camera.aspect = parent.clientWidth / Math.max(1, parent.clientHeight)
       camera.updateProjectionMatrix()
-      // A page opened out of sight has no size yet: the view is framed when it gets one.
-      if (!(before > 0)) return this.frame(this.framedCentre, this.framedWidth, this.room)
+      // A page out of sight has no size: the view is framed when it gets one.
+      if (!(before > 0) || !(camera.aspect > 0)) return this.frame(this.framedCentre, this.framedWidth, this.room)
       // Otherwise the player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same village.
       this.limitZoom()
       camera.position.sub(this.controls.target).multiplyScalar(before / camera.aspect).add(this.controls.target)
