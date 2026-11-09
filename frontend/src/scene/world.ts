@@ -8,10 +8,11 @@ const JOURNEY_MS = 1800
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0x9fd8ea), new THREE.Color(0x101d3a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4ff)]
 /** The room a name takes on screen, to keep names off each other: about this wide per letter, by kind of name, and this tall. */
-const LETTER_PX = { place: 9, person: 6 }
-const LINE_PX = 18
+type Kind = 'place' | 'person' | 'reward'
 /** The lake around the valley is this wide: far beyond any map. */
 const LAKE = 20_000
+/** A reward floats for this long. */
+const FLOAT_S = 1.6
 /** Shadows are drawn only when the camera is closer than this: from further they are too small to see, and cost as much as the map itself. */
 const SHADOWS_WITHIN = 200
 /** Clicks are read half-way up the buildings rather than on the ground: a click on a roof must not land on the hexagon behind. */
@@ -56,7 +57,7 @@ export class World {
   private isKeeping = false
   private readonly kept = { group: new THREE.Group(), frames: new Set<OnFrame>() }
   private view = { group: new THREE.Group(), frames: new Set<OnFrame>(), timers: new Set<number>() }
-  private tags: { element: HTMLElement; position: THREE.Vector3; kind: 'place' | 'person'; isKept: boolean }[] = []
+  private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
   /** From where the camera looks at the map: at first from the south, tilted down. */
@@ -76,6 +77,7 @@ export class World {
     scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
     const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f8fd0, roughness: 0.35 }))
     lake.position.y = -0.6
+    lake.receiveShadow = true
     scene.add(lake)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
@@ -150,7 +152,7 @@ export class World {
   }
 
   /** A name floating over a point of the map. */
-  label(text: string, position: THREE.Vector3, kind: 'place' | 'person' = 'place'): HTMLElement {
+  label(text: string, position: THREE.Vector3, kind: Kind = 'place'): HTMLElement {
     const element = document.createElement('span')
     element.className = `label ${kind}`
     element.textContent = text
@@ -159,6 +161,22 @@ export class World {
     if (this.isKeeping) this.tags.push({ element, position, kind, isKept: true })
     else this.tags.unshift({ element, position, kind, isKept: false })
     return element
+  }
+
+  /** A word that rises from a point of the map and fades away: a small reward. */
+  float(text: string, from: THREE.Vector3, color: string) {
+    const position = from.clone()
+    const element = this.label(text, position, 'reward')
+    element.style.color = color
+    let age = 0
+    const stop = this.onFrame((_seconds, delta) => {
+      age += delta / FLOAT_S
+      position.y = from.y + age * 1.4
+      element.style.opacity = String(1 - age * age)
+      if (age < 1) return
+      stop()
+      element.remove()
+    })
   }
 
   /** Take away everything that was added without being kept. */
@@ -251,7 +269,7 @@ export class World {
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
     sky.intensity = THREE.MathUtils.lerp(1.6, 0.45, darkness)
     ;(this.scene.background as THREE.Color).lerpColors(DAY_SKY, NIGHT_SKY, darkness)
-    // The haze begins beyond what the player looks at, and takes the colour of the sky.
+    // The haze takes the colour of the sky; seen from the usual height, it begins beyond what the player looks at.
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.scene.background as THREE.Color)
     ;[fog.near, fog.far] = [this.distance * 1.3, this.distance * 4]
@@ -263,6 +281,8 @@ export class World {
     const canvas = this.renderer.domElement
     const ray = new THREE.Raycaster()
     let pressedAt = { x: 0, y: 0 }
+    /** What a finger tapped last, by its hint. */
+    let touched: string | undefined
 
     // A golden ring lies on the ground around what the pointer is over.
     // Flat on the ground, turned to fit a hexagon.
@@ -288,12 +308,18 @@ export class World {
     canvas.addEventListener('pointerup', (event) => {
       const moved = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y)
       // Only the first finger down can click, and a second finger moves where the press began: a pinch never clicks.
-      if (moved < 8 && event.isPrimary) targetAt(event)?.onClick?.()
+      if (moved >= 8 || !event.isPrimary) return
+      const target = targetAt(event)
+      // A finger cannot hover: its first tap on something says what it is, the next one acts.
+      if (event.pointerType === 'touch' && target && target.hint !== touched) {
+        touched = target.hint
+        return point(target, event)
+      }
+      touched = undefined
+      target?.onClick?.()
     })
-    canvas.addEventListener('pointermove', (event) => {
-      // While idle over something: say what it is, beside the pointer.
-      const target = event.buttons === 0 ? targetAt(event) : undefined
-      canvas.style.cursor = target?.onClick ? 'pointer' : ''
+    /** Say what something is, beside the pointer, with a ring around it; or take both away. */
+    const point = (target: Target | undefined, event: PointerEvent) => {
       hint.hidden = !target
       ring.visible = !!target?.at
       if (target?.at) ring.position.copy(target.at).setY(0.06)
@@ -301,6 +327,13 @@ export class World {
       if (!target) return
       hint.textContent = target.hint
       hint.style.transform = `translate(-50%, -100%) translate(${event.offsetX}px, ${event.offsetY - 14}px)`
+    }
+    canvas.addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch') return
+      // While idle over something, a mouse points at it.
+      const target = event.buttons === 0 ? targetAt(event) : undefined
+      canvas.style.cursor = target?.onClick ? 'pointer' : ''
+      point(target, event)
     })
     // Leaving, or zooming, changes what is under the pointer: the hint goes until the pointer moves again.
     this.forgetPointer = () => {
@@ -318,17 +351,20 @@ export class World {
     // A label taken off the page is forgotten.
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
     // Names are shown first come, first served: one that would cover another already shown is left out.
-    const shown: { x: number; y: number; halfWidth: number }[] = []
+    const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
+    const haze = (this.scene.fog as THREE.Fog).far
     for (const { element, position, kind } of this.tags) {
       if (element.hidden) continue
       const point = position.clone().project(this.camera)
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
-      const halfWidth = (element.textContent!.length * LETTER_PX[kind]) / 2
-      // Beyond the far plane means behind the camera: the name would show mirrored, in the sky.
-      const isHidden = point.z > 1 || shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < LINE_PX)
+      // Their sizes are read without cost: moving a name does not lay the page out again.
+      const [halfWidth, height] = [element.offsetWidth / 2, element.offsetHeight]
+      // Beyond the far plane means behind the camera: the name would show mirrored, in the sky. Nor does a name float over the haze.
+      const isHidden = point.z > 1 || position.distanceTo(this.camera.position) > haze || (kind !== 'reward' && shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height)))
       element.style.visibility = isHidden ? 'hidden' : ''
       if (isHidden) continue
-      shown.push({ x, y, halfWidth })
+      // A reward passes over the names, and hides none.
+      if (kind !== 'reward') shown.push({ x, y, halfWidth, height })
       element.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`
     }
   }

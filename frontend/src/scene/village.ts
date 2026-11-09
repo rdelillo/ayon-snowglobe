@@ -4,12 +4,13 @@ import { fetchRules, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
-import { offerFolders, offerReplay, showPlaque, showScore } from '../hud/hud'
+import { offerFolders, offerReplay, pulseScore, showPlaque, showScore } from '../hud/hud'
+import { stars, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { keyOf, type Land } from '../model/layout'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { showDelays } from '../model/time'
-import { activeFolders, countBy, inFolder, levelOf, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
+import { activeFolders, countBy, inFolder, levelOf, levelProgress, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { bustle, Chimneys, Harbour, ReviewTent, showArrival, showFate, Stock, Villagers, Workers, type Setting } from './life'
 import type { Site } from './valley'
 import type { Target, World } from './world'
@@ -31,13 +32,6 @@ const REFRESH_MS = 60_000
 const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
 /** A publish is news when it is no older than this: not when the day is replayed. */
 const NEWS_MS = 60_000
-/** A level shows as stars, up to this many; beyond, as a number. */
-const MOST_STARS = 5
-
-function stars(level: number): string {
-  return level > MOST_STARS ? `★×${level}` : '★'.repeat(level)
-}
-
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
   if (kind === 'commented') return `A comment on ${publish.name}`
@@ -224,12 +218,18 @@ export class VillageLife {
     if (this.replaying) return
     this.stocked.clear()
     this.stockUp()
-    this.showArrivals(narrowTo(this.village, this.folder).publishes)
+    // The whole day, not only the folder looked at: what is outside it goes straight back to the pile.
+    this.showArrivals(this.village.publishes)
     this.updateHud()
   }
 
   /** A present has come in: the pile shows those of the day, in the folder the view is narrowed to. */
-  private stockUp(publish?: Publish) {
+  private stockUp(publish?: Publish, isSeen = false) {
+    if (publish && isSeen) {
+      // The reward of a present seen arriving: a +1 in its department's colour rises from the church, and the score jumps.
+      this.world.float('+1', toWorld(this.setting.site.village.church, 2), this.setting.wrappingOf(publish.taskType))
+      pulseScore()
+    }
     if (publish) this.stocked.add(publish.id)
     const stocked = narrowTo(this.village, this.folder).publishes.filter(({ id }) => this.stocked.has(id))
     this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)))
@@ -246,7 +246,8 @@ export class VillageLife {
       const level = levelOf(byDepartment.get(taskType) ?? 0)
       // Bad news shows discreetly: how many of its presents were sent back.
       const sentBack = village.publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
-      sign.textContent = `${taskType} ${stars(level)}${sentBack ? ` ↩${sentBack}` : ''}`
+      const made = byDepartment.get(taskType) ?? 0
+      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), level, progress: levelProgress(made), sentBack })
       // A workshop that earns a level while the player watches celebrates it.
       const before = this.levels.get(taskType)
       if (before !== undefined && level > before && !this.replaying && !document.hidden) {
@@ -295,7 +296,7 @@ export class VillageLife {
         if (isReplayed && --this.replaying === 0) this.updateHud()
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.
         if (isShown && !document.hidden && inFolder(publish, this.folder)) {
-          showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => this.stockUp(publish))
+          showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => this.stockUp(publish, true))
         } else {
           this.stockUp(publish)
         }

@@ -37,9 +37,10 @@ function glow(color: string): THREE.Texture {
 }
 
 // Made once and shared by every lamp, firefly and snowflake.
+// Lights are added to the picture: in the haze they must fade to nothing, not to the colour of the sky.
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.4 wide.
-const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97'), size: 9.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false })
+const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97'), size: 9.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 
 const flakeMaterial = new THREE.PointsMaterial({ map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
 
@@ -116,7 +117,7 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     lampMaterial.opacity = world.darkness
     // Garlands show by day and shine at night.
     bulbMaterial.size = BULB_SIZE * (1 + 0.6 * world.darkness)
-    fireflies.visible = world.darkness === 1
+    fireflies.visible = world.darkness > 0.6
     fireflies.position.y = 0.15 * Math.sin(seconds)
   })
 }

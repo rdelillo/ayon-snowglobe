@@ -39,7 +39,7 @@ async function start() {
   }
   const enter = (site: Site) => {
     world.pick = () => undefined
-    world.travelTo(site.centre, site.width)
+    world.travelTo(site.stage.centre, site.stage.width)
     new VillageLife(world, session, projects[valley.sites.indexOf(site)], valley.layout, site, () => {
       world.clear()
       world.travelTo(valley.centre, valley.width)

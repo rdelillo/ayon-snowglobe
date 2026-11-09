@@ -124,3 +124,75 @@
 #hud [hidden] {
   display: none;
 }
+
+/* The tools, in the bottom right corner, clear of the plaque at any width: large enough for a finger. */
+#tools {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+#tools [hidden] {
+  display: none;
+}
+
+#tools button {
+  min-height: 44px;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: 16px;
+  color: #3d2a1a;
+  background: #e8c97a;
+  border: 2px solid #3d2a1a;
+  border-radius: 8px;
+  box-shadow: 0 3px 0 #3d2a1a;
+  cursor: pointer;
+}
+
+/* The sign of a workshop: a wooden plate with a dot of its colour and a bar towards its next level. */
+.label.sign {
+  padding: 2px 9px 5px;
+  font-size: 14px;
+  color: #fff6dc;
+  text-shadow: 0 1px 0 #3d2a1a;
+  background: #6b4a2f;
+  border: 2px solid #3d2a1a;
+  border-radius: 7px;
+}
+
+.label.sign i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 1px solid #3d2a1a;
+  border-radius: 50%;
+}
+
+.label.sign u {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #ffd75e;
+  border-radius: 0 2px 0 5px;
+}
+
+/* A reward rising from the church. */
+.label.reward {
+  font-size: 22px;
+}
+
+/* A counter that just grew. */
+#hud .score .pulse {
+  animation: pulse 0.45s ease-out;
+}
+
+@keyframes pulse {
+  40% {
+    transform: scale(1.35);
+    background: #ffd75e;
+  }
+}

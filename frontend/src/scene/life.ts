@@ -22,8 +22,8 @@ export interface Setting {
 
 /** A walker takes this much of the way to come out of a door, or to go in. */
 const DOORSTEP = 0.6
-/** How far a helper walks in a second: a hexagon is 2 wide. */
-const HELPER_SPEED = 1.3
+/** How far a helper walks in a second, at a stroll and in haste: a hexagon is 2 wide. */
+const [STROLL, HASTE] = [1, 1.5]
 /** No two helpers take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
 /** A parachuted present comes down from this height, in this many seconds. */
@@ -64,7 +64,7 @@ function tint(color: string): THREE.Material {
 function sack(color: string): THREE.Object3D {
   const bag = copyOf('sack') as THREE.Mesh
   bag.material = tint(color)
-  bag.scale.setScalar(3)
+  bag.scale.setScalar(2.2)
   return bag
 }
 
@@ -77,7 +77,9 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
   let done = 0
   object.position.copy(line.getPointAt(0))
   const stop = world.onFrame((seconds, delta) => {
-    done += speed * delta
+    // A walker sets off and arrives slowly.
+    const pace = onFoot ? THREE.MathUtils.clamp(Math.min(done, length - done) / DOORSTEP, 0.3, 1) : 1
+    done += speed * pace * delta
     if (done >= length) {
       stop()
       onArrival?.()
@@ -89,7 +91,9 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
     object.scale.setScalar(Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP)))
     const heading = line.getTangentAt(done / length)
     object.rotation.y = Math.atan2(heading.x, heading.z)
-    object.position.y += Math.abs(Math.sin(seconds * 6 + length)) * 0.035
+    // It hops along, swaying from one foot to the other.
+    object.position.y += Math.abs(Math.sin(seconds * 6 + length)) * 0.05
+    object.rotation.z = Math.sin(seconds * 6 + length) * 0.07
   })
 }
 
@@ -105,14 +109,15 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
   const there = new THREE.CatmullRomCurve3(way, false, 'centripetal')
-  moveAlong(world, helper, there, HELPER_SPEED, true, () => {
+  const speed = inHaste ? HASTE : STROLL
+  moveAlong(world, helper, there, speed, true, () => {
     helper.remove(load)
     onArrival?.()
     if (inHaste) return world.remove(helper)
     const back = new THREE.CatmullRomCurve3([...way].reverse(), false, 'centripetal')
-    moveAlong(world, helper, back, HELPER_SPEED, true, () => world.remove(helper))
+    moveAlong(world, helper, back, speed, true, () => world.remove(helper))
   })
-  return (there.getLength() / HELPER_SPEED) * 1000
+  return (there.getLength() / speed) * 1000
 }
 
 /** A workshop at work, or one that just earned a level: sparks fly from its roof. */
@@ -247,7 +252,7 @@ export class Stock {
       // Layer by layer, each a square, each present a little askew.
       const [column, row, layer] = [nth % STOCK_SIDE, Math.floor(nth / STOCK_SIDE) % STOCK_SIDE, Math.floor(nth / STOCK_SIDE ** 2)]
       const place = new THREE.Matrix4().compose(
-        new THREE.Vector3(at.x + (column - (STOCK_SIDE - 1) / 2) * 0.3, layer * 0.25, at.z + (row - (STOCK_SIDE - 1) / 2) * 0.3),
+        new THREE.Vector3(at.x + (column - (STOCK_SIDE - 1) / 2) * 0.4, layer * 0.37, at.z + (row - (STOCK_SIDE - 1) / 2) * 0.4),
         new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (((nth * 7) % 5) - 2) * 0.12),
         new THREE.Vector3(1, 1, 1),
       )

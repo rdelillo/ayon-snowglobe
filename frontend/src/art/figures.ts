@@ -23,7 +23,7 @@ function figure(parts: Part[]): THREE.Mesh {
 
 const [FUR, RED, GREEN, SKIN, LEATHER, BARK, GOLD] = [0x6b4a2f, 0xc8402f, 0x3f8f4a, 0xf1c9a5, 0x4a3524, 0xa8683a, 0xffd75e]
 /** People are larger than life, to be seen from above the roofs. */
-const TALL = 1.5
+const TALL = 2.1
 
 /** A trapper, facing south: boots, a red coat with a belt, a beard and a fur hat with its tail. */
 export const TRAPPER = figure([
@@ -73,7 +73,7 @@ export const LANTERN_HEIGHT = 0.75
 
 /** A wrapped present: a box of the wrapping's colour, a ribbon round it both ways, a bow on top. */
 function wrapped(wrapping: Paint, ribbon: Paint): THREE.Mesh {
-  const side = 0.24
+  const side = 0.36
   return figure([
     [new THREE.BoxGeometry(side, side, side), wrapping, 0, side / 2],
     [new THREE.BoxGeometry(side + 0.012, side + 0.012, 0.05), ribbon, 0, side / 2],

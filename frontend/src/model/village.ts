@@ -116,3 +116,9 @@ export function countBy(village: Village, who: 'taskType' | 'author'): Map<strin
 export function levelOf(count: number): number {
   return Math.floor((Math.sqrt(8 * count + 1) - 1) / 2)
 }
+
+/** How far a number of publishes is on the way from its level to the next: from 0, just earned, up to 1. */
+export function levelProgress(count: number): number {
+  const level = levelOf(count)
+  return (count - (level * (level + 1)) / 2) / (level + 1)
+}

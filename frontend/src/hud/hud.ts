@@ -2,7 +2,8 @@ import './hud.css'
 import { setSound } from '../sound'
 import { announce } from './feed'
 
-// The plaque at the top of the screen: the way back, where we are, a folder to narrow the view to, the sound, the snow.
+// The plaque at the top of the screen: the way back, where we are, the score, a folder to narrow the view to.
+// The tools in the bottom right corner: replay the day, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
 const score = document.createElement('div')
@@ -14,7 +15,8 @@ const replay = document.createElement('button')
 replay.textContent = 'Replay'
 replay.hidden = true
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, score, folders, replay, sound, snow)
+document.getElementById('hud')!.append(back, title, score, folders)
+document.getElementById('tools')!.append(replay, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
@@ -54,6 +56,15 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
       // Not remembered, and that is all.
     }
   }
+}
+
+/** Make the first counter of the score jump: something was just added to it. */
+export function pulseScore() {
+  const counter = score.firstElementChild
+  // Taken off and put back, so that the animation starts again.
+  counter?.classList.remove('pulse')
+  void (counter as HTMLElement | null)?.offsetWidth
+  counter?.classList.add('pulse')
 }
 
 /** Offer to see the day again from its start; without `onAsk`, the offer is withdrawn. */

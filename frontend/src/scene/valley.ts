@@ -22,6 +22,8 @@ export interface Site {
   /** Where to look to see the whole village, and how much of the map that takes. */
   centre: THREE.Vector3
   width: number
+  /** Where the work is done, seen from close: the workshops around the church, without the mill and its fields. */
+  stage: { centre: THREE.Vector3; width: number }
   church: THREE.Object3D
   canoe: THREE.Object3D
 }
@@ -85,8 +87,10 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
 
-      const places = boundsOf([village.church, village.mill.spot, village.bridge, ...[...village.departments.values()].map((place) => place.spot)])
-      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, church, canoe: boat }
+      const workshops = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
+      const [places, work] = [boundsOf([...workshops, village.mill.spot, village.bridge]), boundsOf(workshops)]
+      const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
+      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, church, canoe: boat }
       valley.sites.push(site)
       world.label(name, toWorld(village.church, 3))
     })
