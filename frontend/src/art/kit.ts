@@ -75,7 +75,7 @@ const PIECE = 48
  * `add` them all, then `build` once.
  */
 export class Crowd {
-  private readonly places = new Map<string, THREE.Matrix4[]>()
+  private readonly places = new Map<string, { place: THREE.Matrix4; tint?: THREE.Color }[]>()
 
   /** A shared `material` replaces that of the models: this is how the trees sway. */
   constructor(
@@ -83,7 +83,8 @@ export class Crowd {
     private readonly material?: THREE.Material,
   ) {}
 
-  add(name: string, position: THREE.Vector3, turn = 0, scale = 1) {
+  /** A `tint` colours this copy alone, over the model's own colours. */
+  add(name: string, position: THREE.Vector3, turn = 0, scale = 1, tint?: THREE.Color) {
     const place = new THREE.Matrix4().compose(
       position,
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH),
@@ -92,7 +93,7 @@ export class Crowd {
     // Copies are drawn together by square piece of the map, so that the pieces out of view cost nothing.
     const key = `${name} ${Math.floor(position.x / PIECE)} ${Math.floor(position.z / PIECE)}`
     if (!this.places.has(key)) this.places.set(key, [])
-    this.places.get(key)!.push(place)
+    this.places.get(key)!.push({ place, tint })
   }
 
   build(): THREE.Group {
@@ -100,7 +101,10 @@ export class Crowd {
     for (const [key, places] of this.places) {
       const model = models.get(key.split(' ')[0]) as THREE.Mesh
       const copies = new THREE.InstancedMesh(model.geometry, this.material ?? model.material, places.length)
-      places.forEach((place, index) => copies.setMatrixAt(index, place))
+      places.forEach(({ place, tint }, index) => {
+        copies.setMatrixAt(index, place)
+        if (tint) copies.setColorAt(index, tint)
+      })
       copies.castShadow = this.castsShadows
       copies.receiveShadow = true
       group.add(copies)

@@ -6,6 +6,7 @@ import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import { writePlate } from '../hud/sign'
 import { play } from '../sound'
+import { sway } from './ground'
 import { windAt } from './sky'
 import type { Site } from './valley'
 import type { World } from './world'
@@ -30,7 +31,9 @@ const STEPS = 7
 /** No two helpers take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
 /** A parachuted present comes down from this height, in this many seconds. */
-const [SKY, FALL_S] = [9, 5]
+const [SKY, FALL_S] = [9, 3.5]
+/** Once down, a parachute takes this long to fold and blow away. */
+const FOLD_S = 0.4
 /** Someone walks to another workshop in this many seconds; the canoe takes this many to go down the river, and as many to come back. */
 const [WALK_S, SAIL_S] = [3, 12]
 /** The rank of the sign that shows before any other. */
@@ -50,12 +53,36 @@ const DUCK_S = 0.08
 
 // The few plain shapes that are neither in the pack nor figures. Each is made once and shared.
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
+
+/** A parachute: a dome of eight gores, red and cream in turn, and four cords down to what hangs under it. */
+function canopy(): THREE.Object3D {
+  const [radius, height, gores] = [0.45, 0.6, 8]
+  const dome = new THREE.SphereGeometry(radius, gores, 4, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed()
+  const points = dome.getAttribute('position')
+  // Each triangle takes the colour of the gore its middle lies in.
+  const colors = new Float32Array(points.count * 3)
+  for (let corner = 0; corner < points.count; corner += 3) {
+    const middle = [0, 1, 2].reduce((sum, nth) => sum.add(new THREE.Vector3().fromBufferAttribute(points, corner + nth)), new THREE.Vector3())
+    const gore = Math.floor(((Math.atan2(middle.z, middle.x) + Math.PI * 2) / (Math.PI * 2)) * gores) % gores
+    for (let nth = 0; nth < 3; nth++) new THREE.Color(gore % 2 ? 0xfff6e6 : 0xe0452f).toArray(colors, (corner + nth) * 3)
+  }
+  dome.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  const cloth = new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }))
+  cloth.position.y = height
+  const ends = [0, 1, 2, 3].flatMap((nth) => {
+    const [x, z] = [Math.cos((nth + 0.5) * (Math.PI / 2)), Math.sin((nth + 0.5) * (Math.PI / 2))]
+    return [new THREE.Vector3(x * radius, height, z * radius), new THREE.Vector3(x * 0.15, 0.3, z * 0.15)]
+  })
+  const cords = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: 0x3d2a1a }))
+  return new THREE.Group().add(cloth, cords)
+}
 const SHAPES = {
-  canopy: new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide })),
+  canopy: canopy(),
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
   spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffe066, toneMapped: false })),
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
-  cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02).translate(0.18, 0.78, 0),
+  // Cut in strips along its length, so that it can wave.
+  cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02, 6, 1, 1).translate(0.18, 0.78, 0),
   puff: new THREE.SphereGeometry(0.1, 8, 6),
 }
 /** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
@@ -204,10 +231,23 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
 
 /** A present comes down under its parachute, then both go. */
 function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArrival: () => void) {
-  const canopy = SHAPES.canopy.clone()
-  canopy.position.y = 0.6
-  const drop = world.add(new THREE.Group().add(load, canopy))
-  moveAlong(world, drop, new THREE.LineCurve3(to.clone().setY(SKY), to), SKY / FALL_S, false, () => {
+  const chute = SHAPES.canopy.clone()
+  const drop = world.add(new THREE.Group().add(load, chute))
+  let age = 0
+  const stop = world.onFrame((seconds, delta) => {
+    age += delta
+    // It falls fast at first and slows as it comes down, swinging less and less under its canopy.
+    const fallen = Math.min(1, age / FALL_S)
+    const left = (1 - fallen) ** 2
+    drop.position.set(to.x + 0.5 * left * Math.sin(seconds * 1.4), to.y + SKY * left, to.z)
+    drop.rotation.z = 0.25 * left * Math.sin(seconds * 2.8)
+    if (age < FALL_S) return
+    // Once down, the canopy folds and blows away.
+    const folded = (age - FALL_S) / FOLD_S
+    chute.scale.setScalar(Math.max(0.01, 1 - folded))
+    chute.position.x = folded * 0.6
+    if (folded < 1) return
+    stop()
     world.remove(drop)
     onArrival()
   })
@@ -280,8 +320,10 @@ export class Harbour {
       const heading = this.river.getTangentAt(away)
       // The canoe is drawn lying west to east.
       this.boat.rotation.y = Math.atan2(-heading.z, heading.x)
-      // It rocks on the water.
+      // It rocks and bobs on the water, and its rower pulls.
       this.boat.rotation.z = Math.sin(seconds * 2.5) * 0.06
+      this.boat.position.y += Math.sin(seconds * 2.5) * 0.03
+      if (this.rower) this.rower.rotation.x = Math.sin(seconds * 4) * 0.2
       if (age < 2 * SAIL_S) return
       stop()
       this.moor()
@@ -498,9 +540,23 @@ export class Villagers {
 }
 
 /** Flags on their poles, each in the exact colour of a department: all drawn together. */
+/** The cloth of the flags: a wave runs along it, wider towards its free end and in a gust. Each flag flies in its own time. */
+function waving(): THREE.Material {
+  const material = solid(0xffffff)
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sway)
+    shader.vertexShader = `uniform float uTime;\nuniform float uWind;\n${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      transformed.z += sin(uTime * 6.0 - position.x * 14.0 + instanceMatrix[3].x) * 0.2 * position.x * (0.4 + uWind);`,
+    )
+  }
+  return material
+}
+
 export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group {
   const poles = new THREE.InstancedMesh(SHAPES.pole, solid(0x6b4a2f), all.length)
-  const cloths = new THREE.InstancedMesh(SHAPES.cloth, solid(0xffffff), all.length)
+  const cloths = new THREE.InstancedMesh(SHAPES.cloth, waving(), all.length)
   all.forEach(({ at, color }, index) => {
     const place = new THREE.Matrix4().setPosition(at)
     poles.setMatrixAt(index, place)
