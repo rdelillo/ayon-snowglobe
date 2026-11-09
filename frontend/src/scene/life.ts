@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BLANK_PRESENT, HELPER, OVERHEAD, present, TRAPPER } from '../art/figures'
+import { BLANK_PRESENT, HELPER, IDLE_HELPER, OVERHEAD, present, TRAPPER } from '../art/figures'
 import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
@@ -84,10 +84,10 @@ const SHAPES = {
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
   // Cut in strips along its length, so that it can wave.
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02, 6, 1, 1).translate(0.18, 0.78, 0),
-  puff: new THREE.SphereGeometry(0.1, 8, 6),
+  puff: new THREE.IcosahedronGeometry(0.1, 0),
 }
 /** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
-const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xf2f2f2, transparent: true }))
+const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xfff4e6, transparent: true }))
 
 /** The pack's material in another colour, made once per colour. */
 const tinted = new Map<string, THREE.Material>()
@@ -145,7 +145,8 @@ function walkAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
 function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void) {
   // The load is carried overhead.
   load.position.y = OVERHEAD
-  const helper = world.add(new THREE.Group().add(HELPER.clone(), load))
+  const body = HELPER.clone()
+  const helper = world.add(new THREE.Group().add(body, load))
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
@@ -155,6 +156,9 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
     helper.remove(load)
     onArrival?.()
     if (inHaste) return world.remove(helper)
+    // Empty-handed, it walks back with its arms down.
+    helper.remove(body)
+    helper.add(IDLE_HELPER.clone())
     const back = new THREE.CatmullRomCurve3([...way].reverse(), false, 'centripetal')
     walkAlong(world, helper, back, speed, () => world.remove(helper))
   })
@@ -308,7 +312,7 @@ export class Harbour {
       return seat
     }
     this.load = board(present(color), 0.25)
-    this.rower = board(HELPER.clone(), -0.25)
+    this.rower = board(IDLE_HELPER.clone(), -0.25)
     // The rower looks where the canoe goes: it is drawn lying west to east, and leaves by its eastern end.
     // Turned that way first, the rower then leans forward and back.
     this.rower.rotation.order = 'YXZ'
@@ -445,8 +449,10 @@ export class Chimneys {
         const age = (seconds / 8 + index / puffs.length) % 1
         puff.visible = index < Math.ceil(smoke.thickness * puffs.length)
         puff.position.set(top.x + age * (0.3 + wind), top.y + age * 1.3, top.z)
-        puff.scale.setScalar(0.6 + age * 1.6)
-        puff.material.opacity = 0.75 * (1 - age)
+        puff.scale.setScalar(0.5 + age * 1.9)
+        puff.rotation.y = age * 2 + index
+        // It thins fast once it has left the chimney.
+        puff.material.opacity = 0.8 * (1 - age) ** 2
       })
     })
     this.smoke.set(key, smoke)
@@ -478,7 +484,7 @@ export class Workers {
     const [at, ahead] = [toWorld(place.spot), toWorld(place.gate).sub(toWorld(place.spot)).normalize()]
     const across = new THREE.Vector3(-ahead.z, 0, ahead.x)
     this.teams.set(key, [-1, 1].map((side) => {
-      const helper = this.world.add(HELPER.clone())
+      const helper = this.world.add(IDLE_HELPER.clone())
       helper.position.copy(at).addScaledVector(ahead, 0.95).addScaledVector(across, side * 0.8)
       helper.rotation.y = Math.atan2(-side * across.x, -side * across.z)
       return helper

@@ -117,7 +117,8 @@ export class World {
 
     let last = 0
     renderer.setAnimationLoop((time) => {
-      const [seconds, delta] = [time / 1000, Math.min(0.1, (time - last) / 1000)]
+      // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
+      const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
       for (const onFrame of [...this.kept.frames, ...this.view.frames]) onFrame(seconds, delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
