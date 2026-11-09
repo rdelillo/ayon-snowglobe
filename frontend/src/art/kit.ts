@@ -31,6 +31,7 @@ export async function loadKit() {
   for (const model of [...scene.children]) models.set(model.name, model)
   pack = shared().map!
   shared().map = inSummer(pack)
+  snowCapped(shared())
   // A figure of ours that is drawn in crowds, like the pack's models.
   models.set('lantern', LANTERN)
 }
@@ -120,8 +121,45 @@ const copies: THREE.MeshStandardMaterial[] = []
 
 /** A copy of the material every model shares, which can be recoloured or made to sway. */
 export function kitMaterial(): THREE.MeshStandardMaterial {
-  copies.push(shared().clone())
+  copies.push(snowCapped(shared().clone()))
   return copies.at(-1)!
+}
+
+/** How much snow lies on what faces the sky: none in summer, 1 under snow. Every material of the kit reads it. */
+const snowfall = { value: 0 }
+
+/**
+ * Let snow lie on a material: when it snows, whatever faces the sky above the ground turns white,
+ * roofs, the tips of the firs, rocks. The ground itself is whitened by its picture, and roads stay clear.
+ */
+function snowCapped(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSnow = snowfall
+    shader.vertexShader = `varying float vSkyward;
+varying float vHeight;
+${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      // How much this point faces the sky, and how high it stands, on the map.
+      vec3 facing = objectNormal;
+      vec4 standing = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        facing = mat3(instanceMatrix) * facing;
+        standing = instanceMatrix * standing;
+      #endif
+      vSkyward = normalize(mat3(modelMatrix) * facing).y;
+      vHeight = (modelMatrix * standing).y;`,
+    )
+    shader.fragmentShader = `uniform float uSnow;
+varying float vSkyward;
+varying float vHeight;
+${shader.fragmentShader}`.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), uSnow * smoothstep(0.45, 0.75, vSkyward) * step(0.2, vHeight));`,
+    )
+  }
+  return material
 }
 
 /** The pack's own picture: both seasons are painted from it. */
@@ -195,6 +233,7 @@ export function setSnow(isSnowy: boolean) {
   if (!isSnowy && !seasons) return
   seasons ??= { summer: shared().map!, winter: underSnow(pack) }
   for (const material of [shared(), ...copies]) material.map = isSnowy ? seasons.winter : seasons.summer
+  snowfall.value = isSnowy ? 1 : 0
 }
 
 // ------------------------------------------------------------ which model

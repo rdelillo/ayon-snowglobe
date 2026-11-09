@@ -27,7 +27,10 @@ let swayingMaterial: THREE.Material | undefined
 function swaying(): THREE.Material {
   if (swayingMaterial) return swayingMaterial
   const material = (swayingMaterial = kitMaterial())
-  material.onBeforeCompile = (shader) => {
+  // On top of what the kit's material already does to its shader: snow.
+  const letSnowLie = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    letSnowLie.call(material, shader, renderer)
     Object.assign(shader.uniforms, sway)
     shader.vertexShader = `uniform float uTime;\nuniform float uWind;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
