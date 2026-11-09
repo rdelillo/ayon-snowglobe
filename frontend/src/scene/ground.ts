@@ -16,6 +16,9 @@ const TREE_REACH = 0.8
 /** What the wind moves: the time in seconds and the strength of the wind, from 0 to 1. Set by the sky. */
 export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 
+/** What lightens the pack's dark earth into the packed earth of a plaza. */
+const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
+
 /** What tints a tree's own green: most stay as they are, some turn yellower, bluer or warmer. */
 const TREE_TINTS = [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0].map((tint) => new THREE.Color(tint))
 
@@ -90,7 +93,8 @@ export function layLand(world: World, land: Land): THREE.Vector3[] {
       // No two meadows are quite as bright: the land is a patchwork, not a wallpaper.
       ground.add('hex_grass', at, 0, 1, new THREE.Color().setScalar(0.95 + 0.1 * noise(hex, 9)))
       // Beaten earth all over the plaza: a hub of roads would draw a star.
-      if (kind === 'plaza') ground.add('building_dirt', at)
+      // The plaza is packed earth, lighter than the pack's: of a kind with the roads.
+      if (kind === 'plaza') ground.add('building_dirt', at, 0, 1, PACKED_EARTH)
       if (kind === 'field') {
         things.add('building_grain', at)
         // A fence on every side that is not another field: the pack's fence stands on the west side, and is turned to the others.
