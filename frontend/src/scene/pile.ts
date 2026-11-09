@@ -8,10 +8,10 @@ import type { World } from './world'
 
 /** The rank of the sign that shows before any other. */
 const FIRST = 1e9
-/** A full cartload waits as a parcel in front of the pile: so many in a row, two rows deep, then a layer on top; as large as a present. */
-const [PARCELS_IN_ROW, PARCEL_ROWS, PARCEL_SCALE] = [6, 2, 1]
-/** A parcel is wrapped in brown paper and tied in red; its side, once enlarged. */
-const [KRAFT, TWINE, PARCEL_SIDE] = [0xc58a4e, 0xe0452f, 0.36 * PARCEL_SCALE]
+/** A full cartload waits as a parcel in front of the pile: so many in a row, two rows deep, then a layer on top. */
+const [PARCELS_IN_ROW, PARCEL_ROWS] = [6, 2]
+/** A parcel is as large as a present, wrapped in brown paper and tied in red. */
+const [KRAFT, TWINE, PARCEL_SIDE] = [0xc58a4e, 0xe0452f, 0.36]
 /** The presents of the pile are paler than those carried, so that the pile does not shout. */
 const PALE = new THREE.Color(0xffffff)
 
@@ -32,12 +32,12 @@ export class Stock {
     for (let layer = 0; layer < PILE_SIDE; layer++) {
       const side = PILE_SIDE - layer
       for (let nth = 0; nth < side * side; nth++) {
-        const [stray, salt] = [0.1, places.length]
+        const [stray, salt] = [0.07, places.length]
         const position = new THREE.Vector3(at.x + ((nth % side) - (side - 1) / 2) * 0.4, layer * 0.37, at.z + (Math.floor(nth / side) - (side - 1) / 2) * 0.4)
         position.x += (((salt * 7) % 5) - 2) * (stray / 2)
         position.z += (((salt * 3) % 5) - 2) * (stray / 2)
         const askew = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (((salt * 7) % 5) - 2) * 0.2)
-        places.push(new THREE.Matrix4().compose(position, askew, new THREE.Vector3().setScalar(0.8 + (0.35 * ((salt * 13) % 7)) / 6)))
+        places.push(new THREE.Matrix4().compose(position, askew, new THREE.Vector3().setScalar(0.8 + (0.25 * ((salt * 13) % 7)) / 6)))
       }
     }
     this.pile = world.add(new THREE.InstancedMesh(BLANK_PRESENT.geometry, BLANK_PRESENT.material, places.length))
@@ -61,11 +61,10 @@ export class Stock {
     // One parcel for each full cartload, in rows in front of the pile: made as the day fills them.
     while (this.parcels.length < full) {
       const [nth, parcel] = [this.parcels.length, this.world.add(present(KRAFT, TWINE))]
-      parcel.scale.setScalar(PARCEL_SCALE)
-      // Low and wide, so that the pile shows over them.
+      // Low and wide, so that the pile shows over them; and to the east of the lane that leaves the plaza for the bridge.
       const [column, row, layer] = [nth % PARCELS_IN_ROW, Math.floor(nth / PARCELS_IN_ROW) % PARCEL_ROWS, Math.floor(nth / (PARCELS_IN_ROW * PARCEL_ROWS))]
       const step = PARCEL_SIDE + 0.05
-      parcel.position.set(this.at.x + (column - (PARCELS_IN_ROW - 1) / 2) * step, layer * PARCEL_SIDE, this.at.z + 1 + row * step)
+      parcel.position.set(this.at.x - 0.45 + column * step, layer * PARCEL_SIDE, this.at.z + 1 + row * step)
       this.parcels.push(parcel)
     }
     this.parcels.forEach((parcel, nth) => (parcel.visible = nth < full))

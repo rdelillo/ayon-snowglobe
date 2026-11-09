@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { MapControls } from 'three/addons/controls/MapControls.js'
+import { WATER } from '../art/kit'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
@@ -92,7 +93,7 @@ export class World {
     scene.background = DAY_SKY.clone()
     // The valley is an island: a lake lies around it, and the distance fades into the sky.
     scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
-    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x56bee2, roughness: 1 }))
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: WATER, roughness: 1 }))
     lake.position.y = -0.6
     lake.receiveShadow = true
     scene.add(lake)
@@ -108,11 +109,13 @@ export class World {
 
     const resize = () => {
       renderer.setSize(parent.clientWidth, parent.clientHeight)
+      // A page out of sight has no size: nothing changes until it has one again.
+      if (!(parent.clientWidth > 0 && parent.clientHeight > 0)) return
       const before = camera.aspect
-      camera.aspect = parent.clientWidth / Math.max(1, parent.clientHeight)
+      camera.aspect = parent.clientWidth / parent.clientHeight
       camera.updateProjectionMatrix()
-      // A page out of sight has no size: the view is framed when it gets one.
-      if (!(before > 0) || !(camera.aspect > 0)) return this.frame(this.framedCentre, this.framedWidth, this.room)
+      // The first size the page ever has: the view is framed.
+      if (!(before > 0)) return this.frame(this.framedCentre, this.framedWidth, this.room)
       // Otherwise the player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same village.
       this.limitZoom()
       camera.position.sub(this.controls.target).multiplyScalar(before / camera.aspect).add(this.controls.target)

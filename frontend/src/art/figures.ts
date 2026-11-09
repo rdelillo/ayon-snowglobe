@@ -112,7 +112,7 @@ const presents = new Map<string, THREE.Mesh>()
 
 /** A present wrapped in the given colour, with a golden ribbon unless told otherwise: what a workshop sends out. */
 export function present(color: Paint, ribbon: Paint = GOLD): THREE.Mesh {
-  const key = new THREE.Color(color).getHexString()
+  const key = `${new THREE.Color(color).getHexString()} ${new THREE.Color(ribbon).getHexString()}`
   if (!presents.has(key)) presents.set(key, wrapped(color, ribbon))
   return presents.get(key)!.clone()
 }

@@ -534,7 +534,7 @@ export class VillageLife {
       this.isVerdictDue = true
     } else if (as !== 'news' && old.length) {
       // A single present from earlier is no day to replay: what it made of the day is told at once.
-      this.tellMoments(old[0].publishedAt, Infinity)
+      this.tellMoments(old[0].publishedAt, old[0].publishedAt + 1)
     }
     fresh.forEach((publish, index) => {
       const isReplayed = isOld(publish)

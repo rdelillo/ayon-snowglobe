@@ -14,7 +14,7 @@ const AROUND = 6
 const CANOE_SCALE = 2
 /** The church is drawn this much larger than the pack's, and wears this star. */
 const CHURCH_SCALE = 1.4
-const STAR = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false }))
+const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
 /** The valley is never seen from closer than this, however few its villages. */
 const SMALLEST_VIEW = 44
 
@@ -87,10 +87,12 @@ export function buildValley(world: World, projects: Project[]): Valley {
       // The church is the landmark: larger than the workshops, a golden star turning on its spire.
       // It stands inside what enlarges it, so that it can spring at its own scale when a present comes in.
       const church = copyOf('building_church_blue')
-      const star = new THREE.Mesh(STAR.geometry, STAR.material)
+      const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
       star.position.y = heightOf('building_church_blue') + 0.15
       stars.push(star)
-      const landmark = world.add(new THREE.Group().add(church, star))
+      // The star is the church's own: it springs with it.
+      church.add(star)
+      const landmark = world.add(new THREE.Group().add(church))
       landmark.position.copy(toWorld(village.church))
       landmark.scale.setScalar(CHURCH_SCALE)
       const mill = world.add(copyOf('building_windmill_yellow'))

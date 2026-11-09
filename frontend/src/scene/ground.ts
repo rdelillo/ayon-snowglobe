@@ -88,7 +88,7 @@ export function layLand(world: World, land: Land): THREE.Vector3[] {
       things.add('building_bridge_A', at, -1)
     } else {
       // No two meadows are quite as bright: the land is a patchwork, not a wallpaper.
-      ground.add('hex_grass', at, 0, 1, new THREE.Color().setScalar(0.92 + 0.12 * noise(hex, 9)))
+      ground.add('hex_grass', at, 0, 1, new THREE.Color().setScalar(0.95 + 0.1 * noise(hex, 9)))
       // Beaten earth all over the plaza: a hub of roads would draw a star.
       if (kind === 'plaza') ground.add('building_dirt', at)
       if (kind === 'field') {

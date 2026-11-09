@@ -27,7 +27,7 @@ the light is that hour's. A stretch of more than a quarter of an hour without a 
 of the day as the clock passes them: its first present, the first of each department, the 100th. When the
 last present is in, a red present goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live, and "Replay the day" shows it
-all again. The pile by the church holds 55 presents: full, it becomes a crate, a cartload, and
+all again. The pile by the church holds 55 presents: full, it becomes a parcel, a cartload, and
 starts again. Each browser remembers, for the day, how many presents each village held in all
 when you left it: the valley shows it, and coming back the same day replays only what was
 published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
