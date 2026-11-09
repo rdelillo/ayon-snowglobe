@@ -94,7 +94,13 @@ server/                         declares the dashboard tab and the settings
 frontend/src/
   ayon/     reads AYON: session, queries, live events, keeping a village up to date
   model/    the rules, with no drawing and no network: fully unit-tested
-  scene/    the display, with three.js: valley, village, presents, villagers, sky
+  scene/    the display, with three.js:
+              world     the camera, the light, the names over the map
+              ground    the hexagons, the trees        sky        wind, clouds, lamps, snow
+              valley    all the villages, built once   village    one village come to life: the game
+              life      what happens to a present      pile       the day's presents and their cartloads
+              people    artists and helpers            harbour    the canoe
+              trimmings campfire, smoke, flags
   art/      the 3D models of a free pack, and the few figures it lacks (people, presents, lanterns, a canoe)
   hud/      the plaque with the day's score, the signs, the news, the ledger, the tools
   sound.ts  the sounds, synthesised by the browser

@@ -1,15 +1,15 @@
 import * as THREE from 'three'
-import { BLANK_PRESENT, HELPER, IDLE_HELPER, OVERHEAD, present, TRAPPER } from '../art/figures'
-import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
-import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
+import { HELPER, IDLE_HELPER, OVERHEAD, present } from '../art/figures'
+import { copyOf, kitMaterial, toWorld } from '../art/kit'
+import { keyOf, route, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
-import { CARTLOAD, cartloads, PILE_SIDE, type Publish } from '../model/village'
-import { writePlate } from '../hud/sign'
+import type { Publish } from '../model/village'
 import { play } from '../sound'
-import { sway } from './ground'
-import { windAt } from './sky'
+import type { Harbour } from './harbour'
 import type { Site } from './valley'
 import type { World } from './world'
+
+// What happens to a present: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.
 
 /** Where the work of a village travels: the roads of the map, the village, and what is known of its departments. */
 export interface Setting {
@@ -34,24 +34,14 @@ const STRAY = 0.28
 const [SKY, FALL_S] = [9, 3.5]
 /** Once down, a parachute takes this long to fold and blow away. */
 const FOLD_S = 0.4
-/** Someone walks to another workshop in this many seconds; the canoe takes this many to go down the river, and as many to come back. */
-const [WALK_S, SAIL_S] = [3, 12]
-/** The rank of the sign that shows before any other. */
-const FIRST = 1e9
 /** The church springs for this long when a present comes in; its sparks fly from this high. */
 const [GULP_S, CHURCH_TOP] = [0.7, 2.4]
-/** The water of the river lies this far under the grass. */
-export const WATER_LEVEL = -0.12
-/** A full cartload waits as a crate in front of the pile: so many in a row, then rows on top; drawn this much larger than the pack's. */
-const [CRATES_IN_ROW, CRATE_SCALE] = [6, 2.5]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
 const [SPARKS, SPARKS_S] = [12, 0.8]
 /** The church ducks for this long before it springs. */
 const DUCK_S = 0.08
-
-const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 
 /** A parachute: a dome of eight gores, red and cream in turn, and four cords down to what hangs under it. */
 function canopy(): THREE.Object3D {
@@ -76,18 +66,12 @@ function canopy(): THREE.Object3D {
   const cords = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: 0x3d2a1a }))
   return new THREE.Group().add(cloth, cords)
 }
-// The few plain shapes that are neither in the pack nor figures. Each is made once and shared.
+
+// The plain shapes that are neither in the pack nor figures. Each is made once and shared.
 const SHAPES = {
   canopy: canopy(),
-  flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
   spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffe066, toneMapped: false })),
-  pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
-  // Cut in strips along its length, so that it can wave.
-  cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02, 6, 1, 1).translate(0.18, 0.78, 0),
-  puff: new THREE.IcosahedronGeometry(0.1, 0),
 }
-/** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
-const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xfff4e6, transparent: true }))
 
 /** The pack's material in another colour, made once per colour. */
 const tinted = new Map<string, THREE.Material>()
@@ -270,325 +254,4 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
     play('sentBack')
     carry(setting, church, department, present(SENT_BACK_RED), false)
   }
-}
-
-/** The canoe moored by the bridge: deliveries leave the village by the river. */
-export class Harbour {
-  private readonly river: THREE.Curve<THREE.Vector3>
-  /** How the canoe lies at its mooring. */
-  private readonly home: number
-  private isAway = false
-  /** Who rows, there and back, and the present on board on the way out. */
-  private rower?: THREE.Object3D
-  private load?: THREE.Object3D
-
-  /** `way` is the river from the mooring, downstream. */
-  constructor(
-    private readonly world: World,
-    private readonly boat: THREE.Object3D,
-    way: THREE.Vector3[],
-  ) {
-    this.river = new THREE.CatmullRomCurve3(way, false, 'centripetal')
-    this.home = boat.rotation.y
-  }
-
-  /**
-   * Down the bends of the river with a present of this colour on board, then back empty to the bridge.
-   * `reward` is what rises from the mooring as it leaves.
-   * A present that comes while the canoe is away leaves no second canoe.
-   */
-  sail(color: string, reward = '+1') {
-    // Every delivery is rewarded where it leaves, also the one that has to wait for the canoe.
-    play('delivery')
-    this.world.float(reward, this.river.getPointAt(0).setY(1.5), color)
-    if (this.isAway) return
-    this.isAway = true
-    // The canoe is drawn larger than life: who rows it and what it carries are not.
-    const board = (thing: THREE.Object3D, x: number) => {
-      const seat = new THREE.Group().add(thing)
-      seat.position.set(x, 0.1, 0)
-      seat.scale.setScalar(1 / this.boat.scale.x)
-      this.boat.add(seat)
-      return seat
-    }
-    this.load = board(present(color), 0.25)
-    this.rower = board(IDLE_HELPER.clone(), -0.25)
-    // The rower looks where the canoe goes: it is drawn lying west to east, and leaves by its eastern end.
-    // Turned that way first, the rower then leans forward and back.
-    this.rower.rotation.order = 'YXZ'
-    this.rower.rotation.y = Math.PI / 2
-    let age = 0
-    const stop = this.world.onFrame((seconds, delta) => {
-      age = Math.min(2 * SAIL_S, age + delta)
-      // Half the time going away, half the time coming back: slowly near the bridge and at the far end.
-      const away = (1 - Math.cos((age / SAIL_S) * Math.PI)) / 2
-      if (age > SAIL_S) this.unload()
-      // Both ends of a canoe are alike: it comes back the way it went, without turning round.
-      this.river.getPointAt(away, this.boat.position)
-      const heading = this.river.getTangentAt(away)
-      // The canoe is drawn lying west to east.
-      this.boat.rotation.y = Math.atan2(-heading.z, heading.x)
-      // It rocks and bobs on the water, and its rower pulls.
-      this.boat.rotation.z = Math.sin(seconds * 2.5) * 0.06
-      this.boat.position.y += Math.sin(seconds * 2.5) * 0.03
-      if (this.rower) this.rower.rotation.x = Math.sin(seconds * 4) * 0.2
-      if (age < 2 * SAIL_S) return
-      stop()
-      this.moor()
-    })
-  }
-
-  /** Back at the bridge at once, empty, lying as it did: the trip is over, or the player is leaving. */
-  moor() {
-    this.unload()
-    if (this.rower) this.boat.remove(this.rower)
-    this.rower = undefined
-    this.river.getPointAt(0, this.boat.position)
-    this.boat.rotation.set(0, this.home, 0)
-    this.isAway = false
-  }
-
-  private unload() {
-    if (this.load) this.boat.remove(this.load)
-    this.load = undefined
-  }
-}
-
-/** The day's presents, piled beside the church, each in the colour of the department that made it. */
-export class Stock {
-  private readonly pile: THREE.InstancedMesh
-  private readonly crates: THREE.Object3D[] = []
-  private readonly count: HTMLElement
-  private readonly at: THREE.Vector3
-  private readonly crateHeight = heightOf('crate_B_small') * CRATE_SCALE
-
-  constructor(
-    private readonly world: World,
-    spot: Hex,
-  ) {
-    const at = (this.at = toWorld(spot))
-    // Layer by layer, each a square smaller than the one below, each present a little out of line and askew.
-    const places: THREE.Matrix4[] = []
-    for (let layer = 0; layer < PILE_SIDE; layer++) {
-      const side = PILE_SIDE - layer
-      for (let nth = 0; nth < side * side; nth++) {
-        const [stray, salt] = [0.06, places.length]
-        const position = new THREE.Vector3(at.x + ((nth % side) - (side - 1) / 2) * 0.4, layer * 0.37, at.z + (Math.floor(nth / side) - (side - 1) / 2) * 0.4)
-        position.x += (((salt * 7) % 5) - 2) * (stray / 2)
-        position.z += (((salt * 3) % 5) - 2) * (stray / 2)
-        const askew = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (((salt * 7) % 5) - 2) * 0.2)
-        places.push(new THREE.Matrix4().compose(position, askew, new THREE.Vector3(1, 1, 1)))
-      }
-    }
-    this.pile = world.add(new THREE.InstancedMesh(BLANK_PRESENT.geometry, BLANK_PRESENT.material, places.length))
-    this.pile.castShadow = true
-    places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
-    // Measured while every present is there: an empty pile has no size, and would never be drawn again.
-    this.pile.computeBoundingSphere()
-    // The pile only holds a cartload, and fills as presents come in: its plate says which cartload, and how far it is.
-    this.count = world.label('', at.clone().setY(PILE_SIDE * 0.37 + 0.5))
-    this.count.classList.add('goal')
-    this.show([], 0)
-  }
-
-  /**
-   * Show the presents that came in, one of each of the colours: each full cartload as a crate,
-   * and the latest presents, those of the cartload being filled, in the pile, the first at the bottom.
-   * `made` is how many presents the day counts, arrived or on their way: without any, the pile has no plate.
-   */
-  show(colors: string[], made: number) {
-    const { full, loose } = cartloads(colors.length)
-    // One crate for each full cartload, in rows in front of the pile: made as the day fills them.
-    const height = this.crateHeight
-    while (this.crates.length < full) {
-      const [nth, crate] = [this.crates.length, this.world.add(copyOf('crate_B_small'))]
-      crate.scale.setScalar(CRATE_SCALE)
-      crate.position.set(this.at.x + ((nth % CRATES_IN_ROW) - (CRATES_IN_ROW - 1) / 2) * 0.42, Math.floor(nth / CRATES_IN_ROW) * height, this.at.z + 0.95)
-      this.crates.push(crate)
-    }
-    this.crates.forEach((crate, nth) => (crate.visible = nth < full))
-    colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color)))
-    if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
-    this.pile.count = loose
-    this.count.hidden = made === 0
-    // The plate is the goal in sight: the cartload being filled, and how far it is, as a bar that fills.
-    // It always shows: no sign stands for more.
-    writePlate(this.count, `Cartload ${full + 1} · ${loose} / ${CARTLOAD}`, FIRST)
-    this.count.style.setProperty('--share', `${Math.round((loose / CARTLOAD) * 100)}%`)
-  }
-}
-
-/** A campfire: its flame, a little off the middle of its ground. */
-export function flame(at: THREE.Vector3): THREE.Object3D {
-  const fire = SHAPES.flame.clone()
-  fire.position.set(at.x - 0.3, 0.15, at.z + 0.45)
-  return fire
-}
-
-/** Smoke rises from a busy building and leans with the wind: the busier, the thicker. */
-export class Chimneys {
-  private readonly smoke = new Map<string, { thickness: number }>()
-
-  constructor(private readonly world: World) {}
-
-  /** The chimney named `key` is at `top`; `thickness` goes from 0 (no smoke) to 1 (four puffs at a time). */
-  set(key: string, top: THREE.Vector3, thickness: number) {
-    // A building that never smoked gets no chimney.
-    if (!thickness && !this.smoke.has(key)) return
-    const smoke = this.smoke.get(key) ?? this.build(key, top)
-    smoke.thickness = thickness
-  }
-
-  private build(key: string, top: THREE.Vector3) {
-    const smoke = { thickness: 0 }
-    const puffs = PUFFS.map((material) => this.world.add(new THREE.Mesh(SHAPES.puff, material)))
-    this.world.onFrame((seconds) => {
-      const wind = windAt(seconds)
-      puffs.forEach((puff, index) => {
-        // Each puff rises for eight seconds, one after the other; a thin smoke shows only the first ones.
-        const age = (seconds / 8 + index / puffs.length) % 1
-        puff.visible = index < Math.ceil(smoke.thickness * puffs.length)
-        puff.position.set(top.x + age * (0.3 + wind), top.y + age * 1.3, top.z)
-        puff.scale.setScalar(0.5 + age * 1.9)
-        puff.rotation.y = age * 2 + index
-        // It thins fast once it has left the chimney.
-        puff.material.opacity = 0.8 * (1 - age) ** 2
-      })
-    })
-    this.smoke.set(key, smoke)
-    return smoke
-  }
-}
-
-/** Two helpers busy themselves in the yard of each workshop that produced lately, and go when it falls quiet. */
-export class Workers {
-  private readonly teams = new Map<string, THREE.Object3D[]>()
-
-  constructor(private readonly world: World) {
-    // Each helper hops at its own pace, as if hammering.
-    world.onFrame((seconds) => {
-      for (const team of this.teams.values()) team.forEach((helper, nth) => (helper.position.y = Math.abs(Math.sin(seconds * (4 + nth) + helper.position.x)) * 0.06))
-    })
-  }
-
-  /** The workshop named `key` stands at `place`; `isBusy` tells whether it produced lately. */
-  set(key: string, place: Place, isBusy: boolean) {
-    const team = this.teams.get(key)
-    if (isBusy === !!team) return
-    if (team) {
-      for (const helper of team) this.world.remove(helper)
-      this.teams.delete(key)
-      return
-    }
-    // One on each side of the way to the door, out of the building and clear of the queue, turned towards each other.
-    const [at, ahead] = [toWorld(place.spot), toWorld(place.gate).sub(toWorld(place.spot)).normalize()]
-    const across = new THREE.Vector3(-ahead.z, 0, ahead.x)
-    this.teams.set(key, [-1, 1].map((side) => {
-      const helper = this.world.add(IDLE_HELPER.clone())
-      helper.position.copy(at).addScaledVector(ahead, 0.95).addScaledVector(across, side * 0.8)
-      helper.rotation.y = Math.atan2(-side * across.x, -side * across.z)
-      return helper
-    }))
-  }
-}
-
-/** The artists who published lately, each standing in front of their department. */
-export class Villagers {
-  private readonly people = new Map<string, { body: THREE.Object3D; tag: HTMLElement; facing: number; phase: number }>()
-
-  constructor(
-    private readonly world: World,
-    private readonly placeOf: (taskType: string) => Place | undefined,
-    /** What a click on someone's name does. */
-    private readonly onPick: (name: string) => void,
-  ) {
-    // Nobody stands like a statue: each looks about, in their own time.
-    world.onFrame((seconds) => {
-      for (const { body, facing, phase } of this.people.values()) body.rotation.y = facing + 0.35 * Math.sin(seconds * 0.6 + phase)
-    })
-  }
-
-  /** Put everyone where they belong: newcomers appear, the others walk over, the rest leave. */
-  update(places: Map<string, string>) {
-    const here = new Set<string>()
-    const queues = new Map<string, number>()
-    // In name order, so that people keep their place in the queue from one update to the next.
-    for (const name of [...places.keys()].sort()) {
-      const taskType = places.get(name)!
-      const department = this.placeOf(taskType)
-      if (!department) continue
-      const nth = queues.get(taskType) ?? 0
-      queues.set(taskType, nth + 1)
-      // People gather between the building and the street, in loose rows of four.
-      const towardsStreet = toWorld(department.gate).sub(toWorld(department.spot)).normalize()
-      const sideways = new THREE.Vector3(-towardsStreet.z, 0, towardsStreet.x)
-      const spot = toWorld(department.spot)
-        .addScaledVector(towardsStreet, 0.75 + Math.floor(nth / 4) * 0.25 + (nth % 2) * 0.08)
-        .addScaledVector(sideways, ((nth % 4) - 1.5) * 0.3)
-      this.moveTo(name, spot, towardsStreet)
-      here.add(name)
-    }
-    for (const [name, { body, tag }] of this.people) {
-      if (here.has(name)) continue
-      this.world.remove(body)
-      tag.remove()
-      this.people.delete(name)
-    }
-  }
-
-  private moveTo(name: string, spot: THREE.Vector3, towards: THREE.Vector3) {
-    const person = this.people.get(name)
-    // Wherever they stand, people look down the street.
-    const facing = Math.atan2(towards.x, towards.z)
-    if (person) person.facing = facing
-    if (!person) {
-      // The pack has no people: a trapper.
-      const body = this.world.add(TRAPPER.clone())
-      body.position.copy(spot)
-      // The name tag follows the body: it is given the body's own position.
-      const tag = this.world.label(name, body.position, 'person')
-      tag.classList.add('clickable')
-      tag.onclick = () => this.onPick(name)
-      this.people.set(name, { body, tag, facing, phase: Math.random() * Math.PI * 2 })
-    } else if (person.body.position.distanceTo(spot) > 0.01) {
-      const from = person.body.position.clone()
-      let age = 0
-      const stop = this.world.onFrame((seconds, delta) => {
-        age += delta
-        person.body.position.lerpVectors(from, spot, Math.min(1, age / WALK_S))
-        // They hop over.
-        person.body.position.y = age < WALK_S ? Math.abs(Math.sin(seconds * 6)) * 0.05 : 0
-        if (age >= WALK_S) stop()
-      })
-    }
-  }
-}
-
-/** The cloth of the flags: a wave runs along it, wider towards its free end and in a gust. Each flag flies in its own time. */
-function waving(): THREE.Material {
-  const material = solid(0xffffff)
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, sway)
-    shader.vertexShader = `uniform float uTime;\nuniform float uWind;\n${shader.vertexShader}`.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      transformed.z += sin(uTime * 6.0 - position.x * 14.0 + instanceMatrix[3].x) * 0.2 * position.x * (0.4 + uWind);`,
-    )
-  }
-  return material
-}
-
-/** Flags on their poles, each in the exact colour of a department: all drawn together. */
-export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group {
-  const poles = new THREE.InstancedMesh(SHAPES.pole, solid(0x6b4a2f), all.length)
-  const cloths = new THREE.InstancedMesh(SHAPES.cloth, waving(), all.length)
-  all.forEach(({ at, color }, index) => {
-    const place = new THREE.Matrix4().setPosition(at)
-    poles.setMatrixAt(index, place)
-    cloths.setMatrixAt(index, place)
-    cloths.setColorAt(index, new THREE.Color(color))
-  })
-  // The shadow of a waving cloth would stand still: only the pole casts one.
-  poles.castShadow = true
-  return new THREE.Group().add(poles, cloths)
 }
