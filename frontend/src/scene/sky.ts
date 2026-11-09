@@ -37,7 +37,7 @@ function glow(color: string): THREE.Texture {
 }
 
 // Made once and shared by every lamp, firefly and snowflake.
-// Lights are added to the picture: in the haze they must fade to nothing, not to the colour of the sky.
+// Lights are added to the picture: the haze, which would add the colour of the sky to them, leaves them alone.
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.4 wide.
 const lampMaterial = new THREE.PointsMaterial({ map: glow('255, 200, 97'), size: 9.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 const fireflyMaterial = new THREE.PointsMaterial({ color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })

@@ -10,6 +10,7 @@ import type { World } from './world'
 
 /** How much forest is in view on each side of a village: three hexagons. */
 const AROUND = 6
+const CANOE_SCALE = 2
 /** The valley is never seen from closer than this, however few its villages. */
 const SMALLEST_VIEW = 44
 
@@ -86,6 +87,8 @@ export function buildValley(world: World, projects: Project[]): Valley {
       flames.push(world.add(flame(toWorld(village.fire))))
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
+      // Larger than life, to be seen from the village.
+      boat.scale.setScalar(CANOE_SCALE)
 
       const workshops = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...workshops, village.mill.spot, village.bridge]), boundsOf(workshops)]

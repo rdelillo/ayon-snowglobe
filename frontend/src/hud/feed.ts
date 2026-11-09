@@ -4,11 +4,13 @@ import './feed.css'
 const feed = document.getElementById('feed')!
 const MOST_LINES = 6
 
-/** Tell a piece of news, with the time it is. */
-export function announce(news: string) {
+/** Tell a piece of news, with the time it is. A click on it does `onClick`, if given. */
+export function announce(news: string, onClick?: () => void) {
   const line = document.createElement('p')
   const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   line.textContent = `${time}  ${news}`
+  if (onClick) line.className = 'clickable'
+  line.onclick = onClick ?? null
   // The stylesheet fades a line out; it is then taken away.
   line.onanimationend = () => line.remove()
   feed.prepend(line)

@@ -2,7 +2,8 @@
 #feed {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  /* Above the tools, which a narrow screen puts under it. */
+  bottom: 68px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -29,4 +30,11 @@
   to {
     opacity: 0;
   }
+}
+
+/* A piece of news that leads somewhere. */
+#feed p.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+  text-decoration: underline dotted;
 }

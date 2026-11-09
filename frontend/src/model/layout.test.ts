@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIRECTIONS, eastOf, hexOf, isWild, keyOf, layoutValley, route, type Hex, type Land, type VillagePlan } from './layout'
+import { DIRECTIONS, downriver, eastOf, hexOf, isWild, keyOf, layoutValley, route, type Hex, type Land, type VillagePlan } from './layout'
 
 function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
@@ -128,5 +128,25 @@ describe('the valley', () => {
     const [easts, souths] = [hexes.map(eastOf), hexes.map((hex) => hex.r * 0.87)]
     const [wide, deep] = [Math.max(...easts) - Math.min(...easts), Math.max(...souths) - Math.min(...souths)]
     expect(Math.max(wide, deep) / Math.min(wide, deep)).toBeLessThan(1.6)
+  })
+})
+
+describe('downriver', () => {
+  it('follows the river westwards from the dock, one neighbour at a time', () => {
+    const { land, village: plan } = village(6)
+    const way = downriver(land, plan.dock.spot, 8)
+    expect(way[0]).toEqual(plan.dock.spot)
+    expect(way.length).toBeGreaterThan(3)
+    way.slice(1).forEach((hex, index) => {
+      expect(land.rivers.has(keyOf(hex))).toBe(true)
+      expect(eastOf(hex)).toBeLessThan(eastOf(way[index]))
+      expect(DIRECTIONS.some(({ q, r }) => way[index].q + q === hex.q && way[index].r + r === hex.r)).toBe(true)
+    })
+  })
+
+  it('stops where the river ends, and goes nowhere from dry land', () => {
+    const { land, village: plan } = village(6)
+    expect(downriver(land, plan.dock.spot, 10_000).length).toBeLessThan(10_000)
+    expect(downriver(land, plan.church, 8)).toEqual([plan.church])
   })
 })

@@ -6,6 +6,8 @@ const SILENCE_MS = 15_000
 
 export interface LiveEvent {
   topic: string
+  /** The project the event happened in, if it happened in one. */
+  project?: string
   summary: {
     /** The entity an `entity.*` event is about. */
     entityId?: string
@@ -23,13 +25,13 @@ interface Handlers {
 }
 
 /**
- * Listen to the live events of one project whose topic is in `topics`.
+ * Listen to the live events whose topic is in `topics`: those of one project, or without one, of every project.
  * AYON only sends events of projects the user can access.
  * AYON matches topics as prefixes, and some are chatty: `activity.created` brings a few small
  * messages per publish (watchers, status notes) besides the comments. They cost no request.
  * Reconnects by itself; call the returned function to stop.
  */
-export function listen(session: Session, project: string, topics: string[], handlers: Handlers): () => void {
+export function listen(session: Session, project: string | undefined, topics: string[], handlers: Handlers): () => void {
   let socket: WebSocket
   let silence: ReturnType<typeof setTimeout>
   let stopped = false

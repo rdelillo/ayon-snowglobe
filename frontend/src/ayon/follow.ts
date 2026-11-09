@@ -3,7 +3,7 @@ import { fetchPublishesById, fetchPublishesSince } from './api'
 import { listen, type LiveEvent } from './live'
 import type { Session } from './session'
 
-const CREATED = 'entity.version.created'
+export const CREATED = 'entity.version.created'
 const STATUS_CHANGED = 'entity.version.status_changed'
 const DELETED = 'entity.version.deleted'
 const ACTIVITY = 'activity.created'

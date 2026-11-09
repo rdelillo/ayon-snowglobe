@@ -89,6 +89,18 @@ export function route(land: Land, from: Hex, to: Hex): Hex[] {
   return way
 }
 
+/** The hexagons a river runs through westwards from one of its own, that one included: at most `most` of them. */
+export function downriver(land: Land, from: Hex, most: number): Hex[] {
+  const way = [from]
+  while (way.length < most) {
+    const here = way[way.length - 1]
+    const next = (land.rivers.get(keyOf(here)) ?? []).map((direction) => step(here, direction)).find((hex) => eastOf(hex) < eastOf(here))
+    if (!next) break
+    way.push(next)
+  }
+  return way
+}
+
 /** A repeatable pseudo-random number in [0, 1) for a hexagon; `salt` gives other numbers for the same one. */
 export function noise({ q, r }: Hex, salt = 0): number {
   const value = Math.sin(q * 127.1 + r * 311.7 + salt * 74.7) * 43758.5453

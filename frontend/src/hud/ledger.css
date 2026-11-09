@@ -116,3 +116,10 @@
   top: 10px;
   right: 12px;
 }
+
+/* On a narrow screen the plaque takes two lines: the ledger starts under them. */
+@media (max-width: 900px) {
+  #ledger {
+    top: 128px;
+  }
+}

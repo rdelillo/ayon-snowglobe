@@ -60,11 +60,12 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
 
 /** Make the first counter of the score jump: something was just added to it. */
 export function pulseScore() {
-  const counter = score.firstElementChild
+  const counter = score.firstElementChild as HTMLElement | null
+  if (!counter) return
   // Taken off and put back, so that the animation starts again.
-  counter?.classList.remove('pulse')
-  void (counter as HTMLElement | null)?.offsetWidth
-  counter?.classList.add('pulse')
+  counter.classList.remove('pulse')
+  void counter.offsetWidth
+  counter.classList.add('pulse')
 }
 
 /** Offer to see the day again from its start; without `onAsk`, the offer is withdrawn. */

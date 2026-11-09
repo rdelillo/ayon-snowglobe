@@ -7,7 +7,7 @@ const TILT = 0.75
 const JOURNEY_MS = 1800
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0x9fd8ea), new THREE.Color(0x101d3a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xfff1d6), new THREE.Color(0x9db4ff)]
-/** The room a name takes on screen, to keep names off each other: about this wide per letter, by kind of name, and this tall. */
+/** What a label names: places give way to one another by size, a reward passes over them. */
 type Kind = 'place' | 'person' | 'reward'
 /** The lake around the valley is this wide: far beyond any map. */
 const LAKE = 20_000
@@ -60,6 +60,7 @@ export class World {
   private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean }[] = []
   /** The width of map the current view was framed on: the player can zoom out a little further. */
   private framedWidth = 1
+  private room = 1
   /** From where the camera looks at the map: at first from the south, tilted down. */
   private readonly bearing = new THREE.Vector3(0, Math.cos(TILT), Math.sin(TILT))
   /** Take away the hint and the ring of what the pointer was over. */
@@ -203,10 +204,11 @@ export class World {
     return this.camera.position.distanceTo(this.controls.target)
   }
 
-  /** Look at `centre` with `width` of the map in view, and let the player move and zoom from there. */
-  frame(centre: THREE.Vector3, width: number) {
+  /** Look at `centre` with `width` of the map in view, and let the player move and zoom from there: back until `room` is in view. */
+  frame(centre: THREE.Vector3, width: number, room = width) {
     this.framedCentre = centre
     this.framedWidth = width
+    this.room = room
     // Without a size, there is nothing to frame yet.
     if (!(this.camera.aspect > 0)) return
     this.limitZoom()
@@ -214,7 +216,7 @@ export class World {
   }
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
-  travelTo(centre: THREE.Vector3, width: number) {
+  travelTo(centre: THREE.Vector3, width: number, room = width) {
     const from = { centre: this.controls.target.clone(), distance: this.distance }
     const to = { centre, distance: this.distanceFor(width) }
     // The player keeps the side they chose to look from.
@@ -232,16 +234,15 @@ export class World {
       this.lookAt(from.centre.clone().lerp(to.centre, eased), from.distance * (to.distance / from.distance) ** eased)
       if (progress < 1) return
       stop()
-      this.frame(centre, width)
+      this.frame(centre, width, room)
       this.controls.enabled = true
     })
   }
 
   /** The player can come close, and step back a little further than the framed view: also after a resize. */
   private limitZoom() {
-    const distance = this.distanceFor(this.framedWidth)
-    this.controls.minDistance = Math.min(12, distance)
-    this.controls.maxDistance = distance * 1.6
+    this.controls.minDistance = Math.min(12, this.distanceFor(this.framedWidth))
+    this.controls.maxDistance = this.distanceFor(this.room) * 1.6
   }
 
   private distanceFor(width: number): number {
@@ -281,7 +282,7 @@ export class World {
     const canvas = this.renderer.domElement
     const ray = new THREE.Raycaster()
     let pressedAt = { x: 0, y: 0 }
-    /** What a finger tapped last, by its hint. */
+    /** Where what a finger tapped last stands. */
     let touched: string | undefined
 
     // A golden ring lies on the ground around what the pointer is over.
@@ -308,14 +309,16 @@ export class World {
     canvas.addEventListener('pointerup', (event) => {
       const moved = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y)
       // Only the first finger down can click, and a second finger moves where the press began: a pinch never clicks.
-      if (moved >= 8 || !event.isPrimary) return
+      if (moved >= 8 || !event.isPrimary) return this.forgetPointer()
       const target = targetAt(event)
+      const place = target?.at && `${target.at.x},${target.at.z}`
       // A finger cannot hover: its first tap on something says what it is, the next one acts.
-      if (event.pointerType === 'touch' && target && target.hint !== touched) {
-        touched = target.hint
-        return point(target, event)
+      if (event.pointerType === 'touch' && place !== touched) {
+        point(target, event)
+        touched = place
+        return
       }
-      touched = undefined
+      this.forgetPointer()
       target?.onClick?.()
     })
     /** Say what something is, beside the pointer, with a ring around it; or take both away. */
@@ -339,8 +342,11 @@ export class World {
     this.forgetPointer = () => {
       hint.hidden = true
       ring.visible = false
+      touched = undefined
     }
-    for (const gone of ['pointerleave', 'wheel']) canvas.addEventListener(gone, this.forgetPointer)
+    canvas.addEventListener('wheel', this.forgetPointer)
+    // A finger leaves the screen after every tap: what it tapped stays pointed at.
+    canvas.addEventListener('pointerleave', (event) => event.pointerType !== 'touch' && this.forgetPointer())
     canvas.addEventListener('pointerdown', () => {
       hint.hidden = true
     })
@@ -357,7 +363,7 @@ export class World {
       if (element.hidden) continue
       const point = position.clone().project(this.camera)
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
-      // Their sizes are read without cost: moving a name does not lay the page out again.
+      // Reading their sizes is cheap: moving a name does not lay the page out again.
       const [halfWidth, height] = [element.offsetWidth / 2, element.offsetHeight]
       // Beyond the far plane means behind the camera: the name would show mirrored, in the sky. Nor does a name float over the haze.
       const isHidden = point.z > 1 || position.distanceTo(this.camera.position) > haze || (kind !== 'reward' && shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < Math.max(other.height, height)))

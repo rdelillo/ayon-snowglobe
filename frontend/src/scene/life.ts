@@ -29,7 +29,7 @@ const STRAY = 0.28
 /** A parachuted present comes down from this height, in this many seconds. */
 const [SKY, FALL_S] = [9, 5]
 const WALK_S = 3
-const SAIL_S = 9
+const SAIL_S = 12
 /** The water of the river lies this far under the grass. */
 export const WATER_LEVEL = -0.12
 /** The pile of the day's presents is this many presents wide and deep, and this many high. */
@@ -69,8 +69,8 @@ function sack(color: string): THREE.Object3D {
 }
 
 /**
- * Move an object along a line at a steady speed, then call `onArrival`.
- * `onFoot`, it hops a little and faces where it goes.
+ * Move an object along a line, then call `onArrival`.
+ * `onFoot`, it sets off and arrives slowly, hops a little and faces where it goes.
  */
 function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onFoot: boolean, onArrival?: () => void) {
   const length = Math.max(0.01, line.getLength())
@@ -99,9 +99,9 @@ function moveAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
 
 /**
  * A helper carries a load out of a building, along the roads, into another, then walks back
- * empty-handed unless `inHaste`. Returns how long the way there takes, in milliseconds.
+ * empty-handed unless `inHaste`.
  */
-function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void): number {
+function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void) {
   // The load is carried overhead.
   load.position.y = OVERHEAD
   const helper = world.add(new THREE.Group().add(HELPER.clone(), load))
@@ -117,7 +117,6 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
     const back = new THREE.CatmullRomCurve3([...way].reverse(), false, 'centripetal')
     moveAlong(world, helper, back, speed, true, () => world.remove(helper))
   })
-  return (there.getLength() / speed) * 1000
 }
 
 /** A workshop at work, or one that just earned a level: sparks fly from its roof. */
@@ -170,12 +169,14 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   }
   // The work only leaves once everything it is made from has come in to its workshop.
   const suppliers = inputs.filter((input) => village.departments.has(input) && input !== taskType)
-  const wait = Math.max(0, ...suppliers.map((input) => carry(setting, village.departments.get(input)!, department, sack(wrappingOf(input)), inHaste)))
-  world.after(wait, () => {
+  let awaited = suppliers.length
+  const send = () => {
     if (arrival === 'harvest') return carry(setting, village.mill, door, present(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
     if (!inHaste) bustle(world, roofs.get(taskType!)!)
     carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce)
-  })
+  }
+  for (const input of suppliers) carry(setting, village.departments.get(input)!, department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
+  if (!suppliers.length) send()
 }
 
 /** A present comes down under its parachute, then both go. */
@@ -196,7 +197,7 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
   const department = village.departments.get(taskType ?? '')
   if (fate === 'delivered') {
     // The present goes down the lane to the last road before the bridge, where the canoe waits.
-    carry(setting, church, { spot: village.dock.gate, gate: village.dock.gate }, present(setting.wrappingOf(taskType)), false, () => harbour.sail())
+    carry(setting, church, { spot: village.dock.gate, gate: village.dock.gate }, present(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)))
   } else if (fate === 'sentBack' && department) {
     play('sentBack')
     carry(setting, church, department, present(SENT_BACK_RED), false)
@@ -205,38 +206,66 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
 
 /** The canoe moored by the bridge: deliveries leave the village by the river. */
 export class Harbour {
-  private readonly mooring: THREE.Vector3
+  private readonly river: THREE.Curve<THREE.Vector3>
   private isAway = false
+  private load?: THREE.Object3D
 
+  /** `way` is the river from the mooring, downstream. */
   constructor(
     private readonly world: World,
     private readonly boat: THREE.Object3D,
+    way: THREE.Vector3[],
   ) {
-    this.mooring = boat.position.clone()
+    this.river = new THREE.CatmullRomCurve3(way, false, 'centripetal')
   }
 
-  /** Downriver and out of sight, then back to the bridge. A present that comes while the canoe is away leaves no second canoe. */
-  sail() {
+  /**
+   * Down the bends of the river with a present of this colour on board, then back empty to the bridge.
+   * A present that comes while the canoe is away leaves no second canoe.
+   */
+  sail(color: string) {
     if (this.isAway) return
     this.isAway = true
     play('delivery')
+    this.load = present(color)
+    // The canoe is drawn larger than life: what it carries is not.
+    this.load.scale.setScalar(1 / this.boat.scale.x)
+    this.load.position.y = 0.1
+    this.boat.add(this.load)
     let age = 0
-    const stop = this.world.onFrame((_seconds, delta) => {
+    const stop = this.world.onFrame((seconds, delta) => {
       age = Math.min(2 * SAIL_S, age + delta)
-      // Half the time going west and shrinking out of sight, half the time coming back.
-      const away = Math.sin((age / (2 * SAIL_S)) * Math.PI)
-      this.boat.position.x = this.mooring.x - 6 * away
-      this.boat.scale.setScalar(1 - 0.9 * away)
+      // Half the time going away, half the time coming back: slowly near the bridge and at the far end.
+      const away = (1 - Math.cos((age / SAIL_S) * Math.PI)) / 2
+      if (age > SAIL_S) this.unload()
+      this.place(away, age > SAIL_S)
+      // It rocks on the water.
+      this.boat.rotation.z = Math.sin(seconds * 2.5) * 0.06
       if (age < 2 * SAIL_S) return
       stop()
-      this.isAway = false
+      this.moor()
     })
   }
 
-  /** Back at the bridge at once: the player is leaving. */
+  /** Back at the bridge at once and empty: the trip is over, or the player is leaving. */
   moor() {
-    this.boat.position.copy(this.mooring)
-    this.boat.scale.setScalar(1)
+    this.unload()
+    this.place(0, true)
+    this.boat.rotation.z = 0
+    this.isAway = false
+  }
+
+  /** Put the canoe this far down the river, from 0 to 1, its bow where it goes. */
+  private place(away: number, isReturning: boolean) {
+    this.river.getPointAt(away, this.boat.position)
+    const heading = this.river.getTangentAt(away)
+    // The canoe is drawn lying west to east.
+    this.boat.rotation.y = Math.atan2(-heading.z, heading.x) + (isReturning ? Math.PI : 0)
+  }
+
+  private unload() {
+    if (this.load) this.boat.remove(this.load)
+    this.load = undefined
   }
 }
 
