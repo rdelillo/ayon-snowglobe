@@ -42,7 +42,18 @@ A click on a counter of the score lists what it counts.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
 is the snow, which turns the valley into a winter village.
 
-Click a building to read its ledger: the presents it sent today, latest first.
+Click a building to read its ledger: the presents it sent today, latest first. The camera comes
+a little closer to it. Point at a workshop to light up its buildings and see, as golden arcs over
+the roofs, the workshops whose work it used today. Click a present rolling on its cart to follow it.
+
+The village keeps the screen calm: the signs only name the workshops, a red bubble counts what was
+sent back, a green light shows someone at work (a workfile saved in the last half hour). The
+**Info** tool shows each workshop's count, coloured from grey to red. Busy workshops take a larger
+parcel, built behind scaffolding; a fountain rises on the plaza at 50 presents in the day, a golden
+statue at 100. In October and November the forests turn red and gold. At the end of a replay, a
+card sums up the day and names the busiest land (never a person). **Photo** saves a picture of
+the view. Keys: 1, 2 and 3 go to the lands, R replays, the space bar shows the whole village,
+Escape closes the ledger or goes back to the valley.
 A few secrets are hidden in the village, for who looks closely. The church holds
 them all. Pick a present to open it in AYON or to comment on it, as yourself: AYON refuses what
 you may not do.
