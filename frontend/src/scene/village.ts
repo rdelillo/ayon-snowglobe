@@ -20,7 +20,7 @@ import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
-import { LANDS, quarterOf, type Quarter } from '../model/quarters'
+import { LANDS, quarterOf } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
@@ -56,6 +56,9 @@ const REVIEW_QUIET_MS = 10 * 60_000
 const REFRESH_MS = 60_000
 /** The workfiles saved lately are read again this often, while the village is open: one small request. */
 const SESSIONS_MS = 60_000
+/** The ledger is this wide, with its margin, on the right: what it lists is brought to the middle of the rest of the screen. */
+const LEDGER_PX = 452
+const ledgerShare = () => Math.min(0.6, LEDGER_PX / Math.max(1, innerWidth))
 /** How long ago a moment was, in words: 'just now', '4 min ago'. */
 const agoOf = (at: number) => {
   const minutes = Math.round((Date.now() - at) / 60_000)
@@ -149,8 +152,6 @@ export class VillageLife {
   /** Where each sign floats: over its building, which grows. */
   private readonly signSpots = new Map<string, THREE.Vector3>()
   private growth!: Growth
-  /** The middle of each land's workshops, where a click on it takes the eye. */
-  private readonly landMiddles = new Map<Quarter, THREE.Vector3>()
   private hasLeft = false
 
   /** `onLeave` takes the player back to the valley. */
@@ -391,8 +392,8 @@ export class VillageLife {
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
         return [`${taskType} workshop`, `${presents(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
-      // A click on a workshop also takes the eye a little closer to its land.
-      const closer = () => this.world.lookCloser(this.landMiddles.get(quarterOf(taskType)) ?? toWorld(spot))
+      // A click on a workshop also takes the eye a little closer to it, beside its ledger.
+      const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
       // Pointed at, all the buildings of the workshop light up, wherever on its parcel the pointer is.
       const shapes = () => this.growth.shapesOf(taskType)
       offer(spot, taskType, holds, say, undefined, closer, shapes)
@@ -404,11 +405,10 @@ export class VillageLife {
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     // A land's sign lists what the land made, and takes the eye a little closer to it.
     for (const [land, { sign, middle }] of themeLands(world, this.roofs)) {
-      this.landMiddles.set(land, middle)
       sign.classList.add('clickable')
       sign.onclick = () => {
         this.openLedger(LANDS[land].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === land)
-        world.lookCloser(middle)
+        world.lookCloser(middle, undefined, ledgerShare())
       }
     }
     letBirdsFly(world, toWorld(place.church), place.reach * 2)

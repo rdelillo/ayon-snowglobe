@@ -270,9 +270,16 @@ export class World {
     })
   }
 
-  /** A light zoom towards `centre`, closer than the framed view by `share`; the player keeps the room to step back. */
-  lookCloser(centre: THREE.Vector3, share = 0.8) {
-    this.travelTo(centre, this.framedWidth * share, this.room)
+  /**
+   * A light zoom towards `centre`, closer than the framed view by `share`; the player keeps the room to step back.
+   * `aside` is the share of the screen covered on the right, as by the ledger: `centre` comes to the middle of the rest.
+   */
+  lookCloser(centre: THREE.Vector3, share = 0.8, aside = 0) {
+    const width = this.framedWidth * share
+    // The camera's right, along the ground: the view is moved that way by half of what is covered.
+    const back = this.camera.position.clone().sub(this.controls.target)
+    const right = new THREE.Vector3(back.z, 0, -back.x).normalize()
+    this.travelTo(centre.clone().addScaledVector(right, (width * aside) / 2), width, this.room)
   }
 
   /** The player can come close, and step back a little further than the framed view: also after a resize. */

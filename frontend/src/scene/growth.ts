@@ -120,6 +120,13 @@ export class Growth {
     return this.shown.get(taskType)?.lots ?? 0
   }
 
+  /** The middle of a workshop's parcel as it is now: its own lot and those it took. */
+  middleOf(taskType: string): THREE.Vector3 {
+    const workshop = this.workshops.get(taskType)!
+    const hexes = [workshop.spot, ...workshop.yard.slice(0, this.spread(taskType))]
+    return hexes.reduce((sum, hex) => sum.add(toWorld(hex)), new THREE.Vector3()).divideScalar(hexes.length)
+  }
+
   /** The buildings a workshop stands in now: its own, and those on the lots it took. */
   shapesOf(taskType: string): Shape[] {
     const workshop = this.workshops.get(taskType)
