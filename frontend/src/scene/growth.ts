@@ -15,6 +15,41 @@ const [CORNER, EDGE] = [2 / Math.sqrt(3), 0.13]
 /** A whole hexagon of ground, its corners where the pack's tiles have theirs. */
 const HEXAGON = new THREE.CircleGeometry(CORNER, 6, Math.PI / 6).rotateX(-Math.PI / 2)
 
+/** A building rises behind scaffolding for this long, a crane turning over it, before it shows. */
+const SITE_S = 1.8
+const [WOOD, CRANE] = [0x9a6a3a, 0xffc23a].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true }))
+const POLE = new THREE.BoxGeometry(0.05, 1, 0.05).translate(0, 0.5, 0)
+const PLANK = new THREE.BoxGeometry(1, 0.04, 0.06)
+const JIB = new THREE.BoxGeometry(1.5, 0.07, 0.07).translate(0.45, 0, 0)
+
+/** A building site: four poles with planks between them, and a crane; it returns the site and the crane's jib, to turn. */
+function buildingSite(): [THREE.Group, THREE.Object3D] {
+  const site = new THREE.Group()
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const pole = new THREE.Mesh(POLE, WOOD)
+    pole.position.set(x * 0.45, 0, z * 0.45)
+    pole.scale.y = 1.1
+    site.add(pole)
+  }
+  for (const height of [0.4, 0.8]) {
+    for (const side of [0, 1, 2, 3]) {
+      const plank = new THREE.Mesh(PLANK, WOOD)
+      plank.rotation.y = (side * Math.PI) / 2
+      plank.position.set(side % 2 ? (side === 1 ? 0.45 : -0.45) : 0, height, side % 2 ? 0 : side === 0 ? 0.45 : -0.45)
+      plank.scale.x = 0.9
+      site.add(plank)
+    }
+  }
+  const mast = new THREE.Mesh(POLE, CRANE)
+  mast.position.set(0.6, 0, -0.6)
+  mast.scale.set(1.4, 2.1, 1.4)
+  const jib = new THREE.Mesh(JIB, CRANE)
+  jib.position.set(0.6, 2.1, -0.6)
+  site.add(mast, jib)
+  site.traverse((part) => (part.castShadow = true))
+  return [site, jib]
+}
+
 /** A plain material of a colour, made once per colour: the ground of a land, the edge of a parcel. */
 const plain = new Map<string, THREE.Material>()
 const plainOf = (color: string | number) => {
@@ -104,7 +139,7 @@ export class Growth {
           this.world.remove(shown.parcel)
           ;(shown.parcel.userData.edge as THREE.Mesh).geometry.dispose()
         }
-        shown.parcel = lots ? this.lay(workshop, lots) : undefined
+        shown.parcel = lots ? this.lay(workshop, lots, shown.lots) : undefined
         workshop.own(!lots)
         shown.lots = lots
       }
@@ -156,8 +191,11 @@ export class Growth {
     })
   }
 
-  /** One large parcel over a workshop's lot and `lots` more: the ground of its land, its edge, a building on each lot taken. */
-  private lay(workshop: Workshop, lots: number): THREE.Object3D {
+  /**
+   * One large parcel over a workshop's lot and `lots` more: the ground of its land, its edge, a building on each lot taken.
+   * The buildings beyond the `had` it had before rise on a building site; the others stand as they were.
+   */
+  private lay(workshop: Workshop, lots: number, had: number): THREE.Object3D {
     const middles = [workshop.spot, ...workshop.yard.slice(0, lots)].map((hex) => toWorld(hex))
     const parcel = new THREE.Group()
     for (const middle of middles) {
@@ -175,7 +213,20 @@ export class Growth {
       annex.position.copy(toWorld(hex))
       annex.rotation.y = workshop.turn
       parcel.add(annex)
-      this.grow((size) => annex.scale.setScalar(size), 0.01, ANNEXES[nth])
+      if (nth < had) return void annex.scale.setScalar(ANNEXES[nth])
+      annex.scale.setScalar(0.01)
+      const [site, jib] = buildingSite()
+      site.position.copy(annex.position)
+      parcel.add(site)
+      let age = 0
+      const stop = this.world.onFrame((_seconds, delta) => {
+        age += delta
+        jib.rotation.y = Math.sin(age * 1.7) * 1.2
+        if (age < SITE_S) return
+        stop()
+        parcel.remove(site)
+        this.grow((size) => annex.scale.setScalar(size), 0.01, ANNEXES[nth])
+      })
     })
     return this.world.add(parcel)
   }

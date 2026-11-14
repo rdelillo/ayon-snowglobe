@@ -261,6 +261,18 @@
   box-shadow: 0 0 6px #7dff8a;
 }
 
+/* Versions sent back: a small red bubble at the end of the sign, the one need a workshop shows. */
+.label.sign .bubble {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  color: #fff;
+  text-shadow: none;
+  background: #d8432f;
+  border: 1px solid #3d2a1a;
+  border-radius: 8px;
+}
+
 /* A place that counts nothing today keeps a low profile. */
 .label.sign.idle {
   padding: 1px 6px 2px;

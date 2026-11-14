@@ -7,6 +7,8 @@ interface Standing {
   made: number
   /** Whether someone works there now: a small light glows by its name. */
   isBusy: boolean
+  /** How many of its versions were sent back: a red bubble says it, as in a game a building's need does. */
+  sentBack: number
 }
 
 /** A count of presents, in words: '1 present', '12 presents'. */
@@ -23,12 +25,18 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
   sign.textContent = text
 }
 
-/** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there. */
-export function writeSign(sign: HTMLElement, { name, color, made, isBusy }: Standing) {
+/** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there; a bubble for what was sent back. */
+export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBack }: Standing) {
   const dot = document.createElement('i')
   dot.style.background = color
   writePlate(sign, name, made)
   sign.prepend(dot)
+  if (sentBack) {
+    const bubble = document.createElement('b')
+    bubble.className = 'bubble'
+    bubble.textContent = `↩ ${sentBack}`
+    sign.append(bubble)
+  }
   sign.classList.toggle('busy', isBusy)
   if (isBusy) sign.classList.remove('idle')
 }

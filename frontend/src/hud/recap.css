@@ -1,0 +1,44 @@
+/* The card of the day: a wooden board in the middle of the top of the screen, under the plaque. */
+#recap {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 240px;
+  padding: 10px 22px 12px;
+  color: #3d2a1a;
+  background: #f1e2b8;
+  border: 3px solid #3d2a1a;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #3d2a1a;
+  cursor: pointer;
+  animation: recap-in 0.4s ease-out;
+}
+
+#recap[hidden] {
+  display: none;
+}
+
+#recap h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  text-align: center;
+}
+
+#recap p {
+  margin: 2px 0;
+  font-size: 14px;
+}
+
+#recap b {
+  display: inline-block;
+  min-width: 34px;
+  text-align: right;
+}
+
+@keyframes recap-in {
+  from {
+    transform: translateX(-50%) translateY(-12px);
+    opacity: 0;
+  }
+}

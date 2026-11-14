@@ -9,6 +9,7 @@ import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, offerReplay, pulseScore, showPlaque, showScore } from '../hud/hud'
 import { presents, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
+import { hideRecap, showRecap } from '../hud/recap'
 import { distance, downriver, keyOf, neighbours, type Land } from '../model/layout'
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
@@ -20,12 +21,12 @@ import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
-import { LANDS, quarterOf } from '../model/quarters'
+import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Stock } from './pile'
-import { Chimneys } from './trimmings'
+import { Chimneys, Windows } from './trimmings'
 import type { Site } from './valley'
 import type { Shape, Target, World } from './world'
 
@@ -97,6 +98,7 @@ export class VillageLife {
   /** How the project reads statuses and machines; nothing counts as delivered or sent back until it is known. */
   private rules = NO_RULES
   private chimneys!: Chimneys
+  private windows!: Windows
   /** When the next live present may leave its workshop. */
   private nextLive = 0
   private stock?: Stock
@@ -144,7 +146,7 @@ export class VillageLife {
   /** The open ledger, if any: its title (a building, an artist, an hour, a counter, a present) and the presents it lists. */
   private ledger?: { title: string; holds: (publish: Publish) => boolean; isCounted: boolean }
   /** What to undo when the player leaves. */
-  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => offerReplay()]
+  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, hideRecap, clearFeed, () => showScore(), () => offerReplay()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
   /** The workfiles of the project saved last: who works where. */
@@ -404,13 +406,32 @@ export class VillageLife {
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     // A land's sign lists what the land made, and takes the eye a little closer to it.
-    for (const [land, { sign, middle }] of themeLands(world, this.roofs)) {
+    const lands = themeLands(world, this.roofs)
+    for (const [land, { sign, middle }] of lands) {
       sign.classList.add('clickable')
       sign.onclick = () => {
         this.openLedger(LANDS[land].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === land)
         world.lookCloser(middle, undefined, ledgerShare())
       }
     }
+    // The keyboard, as in any game on a computer: Escape closes the ledger, 1, 2 and 3 go to the lands,
+    // R replays, the space bar shows the whole village again. Not while something is being typed or chosen.
+    const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'escape') closeLedger()
+      else if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
+      else if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
+      else if (key === ' ') {
+        event.preventDefault()
+        closeLedger()
+        world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
+      }
+    }
+    addEventListener('keydown', onKey)
+    this.undo.push(() => removeEventListener('keydown', onKey))
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
     // The campfire lights the plaza.
@@ -421,6 +442,7 @@ export class VillageLife {
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight())
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
+    this.windows = new Windows(world)
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
     // A workshop's sign and sparks follow the top of its building as it grows.
@@ -514,7 +536,12 @@ export class VillageLife {
     // The busier a workshop, the larger it is drawn, on more lots: by what a day holds, over a longer span too.
     this.growth.show(byDepartment, SPANS[this.span].days)
     for (const [taskType, sign] of this.signs) {
-      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, isBusy: !!sessions.get(taskType)?.length })
+      // What was sent back is told once the day's fates are known: during a replay, not yet.
+      const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
+      // Someone at work there now: its door glows warm, as a lit window.
+      const { spot, gate } = this.setting.site.village.departments.get(taskType)!
+      this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !!sessions.get(taskType)?.length)
+      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, isBusy: !!sessions.get(taskType)?.length, sentBack })
     }
   }
 
@@ -674,7 +701,17 @@ export class VillageLife {
     // The numbers come with the canoe: the verdict is played, then told.
     this.world.after(sentBackFrom.length * VERDICT_MS, () => {
       if (delivered) this.harbour.sail(DELIVERED_GOLD, `${delivered} delivered`)
-      announce(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}: ${presents(made)} · ${inReview} in review · ${sentBack.length} sent back · ${delivered} delivered`)
+      // The card of the day: what happened, and the land that made the most; never a person.
+      const byLand = new Map<Quarter, number>()
+      for (const { taskType } of publishes) if (taskType) byLand.set(quarterOf(taskType), (byLand.get(quarterOf(taskType)) ?? 0) + 1)
+      const [busiest] = [...byLand].sort(([, one], [, other]) => other - one)
+      showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
+        [made, made === 1 ? 'present' : 'presents'],
+        [inReview, 'in review'],
+        [sentBack.length, 'sent back'],
+        [delivered, 'delivered'],
+        ...(busiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`] as [number, string]] : []),
+      ])
       this.tellFates()
     })
   }

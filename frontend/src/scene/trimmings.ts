@@ -88,3 +88,40 @@ export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group 
   poles.castShadow = true
   return new THREE.Group().add(poles, cloths)
 }
+
+/** The warm glow of a lit window: a soft round light, brighter in the middle, made once. */
+const GLOW = (() => {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const pen = canvas.getContext('2d')!
+  const fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32)
+  fade.addColorStop(0, 'rgba(255, 214, 120, 1)')
+  fade.addColorStop(1, 'rgba(255, 170, 60, 0)')
+  pen.fillStyle = fade
+  pen.fillRect(0, 0, 64, 64)
+  return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), blending: THREE.AdditiveBlending, depthWrite: false })
+})()
+
+/** A workshop where someone works now glows warm at its door, as a lit window; it goes dark when nobody does. */
+export class Windows {
+  private readonly lit = new Map<string, THREE.Sprite>()
+
+  constructor(private readonly world: World) {
+    // A lit window flickers a little, as a lamp does.
+    world.onFrame((seconds) => this.lit.forEach((glow, key) => glow.scale.setScalar(0.9 + 0.08 * Math.sin(seconds * 3 + key.length))))
+  }
+
+  /** The workshop named `key` has its door at `at`; `isLit` tells whether someone works there now. */
+  set(key: string, at: THREE.Vector3, isLit: boolean) {
+    const glow = this.lit.get(key)
+    if (isLit === !!glow) return
+    if (glow) {
+      this.world.remove(glow)
+      this.lit.delete(key)
+      return
+    }
+    const window = this.world.add(new THREE.Sprite(GLOW))
+    window.position.copy(at)
+    this.lit.set(key, window)
+  }
+}
