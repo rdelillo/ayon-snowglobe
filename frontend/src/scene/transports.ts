@@ -7,11 +7,11 @@ import type { World } from './world'
 // The ways a present travels besides being carried: down a zipline, under a drone, along a conveyor belt.
 
 /** A zipline sags this much in its middle; a load runs down it in this many seconds, slower at first. */
-const [SAG, ZIP_S] = [0.5, 1.6]
+const [SAG, ZIP_S] = [0.5, 5]
 /** A drone flies this high over the village, at this speed; it rises and lands in this many seconds. */
-const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 2.2, 0.6]
+const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 1.1, 1]
 /** A conveyor belt carries a load at this speed. */
-const BELT_SPEED = 0.9
+const BELT_SPEED = 0.5
 
 const CABLE = new THREE.MeshBasicMaterial({ color: 0x2a1c14 })
 const DARK = new THREE.MeshStandardMaterial({ color: 0x3a3a44, flatShading: true })

@@ -27,7 +27,7 @@ export interface Setting {
 /** A cart takes this much of the way to come out of a door, or to go in. */
 const DOORSTEP = 0.6
 /** How far a cart rolls in a second, at its pace and in haste: a hexagon is 2 wide. */
-const [STROLL, HASTE] = [1, 1.5]
+const [STROLL, HASTE] = [0.55, 0.8]
 /** What a cart carries sits this high. */
 const CART_TOP = 0.12
 /** No two loads take quite the same line: each strays this far from the middle of the road, at most. */
