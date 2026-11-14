@@ -20,6 +20,7 @@ import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
+import { Monuments } from './monument'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
@@ -99,6 +100,7 @@ export class VillageLife {
   private rules = NO_RULES
   private chimneys!: Chimneys
   private windows!: Windows
+  private monuments!: Monuments
   /** When the next live present may leave its workshop. */
   private nextLive = 0
   private stock?: Stock
@@ -448,6 +450,10 @@ export class VillageLife {
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
     this.windows = new Windows(world)
+    // The monuments of the day stand on the free side of the plaza, on the way to the review.
+    const forecourt = neighbours(place.church).find((hex) => distance(hex, place.tent) === 1) ?? place.church
+    // A little towards the church: those in review stand on its other side, facing the screen.
+    this.monuments = new Monuments(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
     // A workshop's sign and sparks follow the top of its building as it grows.
@@ -540,6 +546,8 @@ export class VillageLife {
     const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
     // The busier a workshop, the larger it is drawn, on more lots: by what a day holds, over a longer span too.
     this.growth.show(byDepartment, SPANS[this.span].days)
+    // The monuments count the presents of a day, so many times over on a longer span.
+    this.monuments.show(publishes.length / SPANS[this.span].days, (name, milestone) => announce(`${name} rises on the plaza: ${presents(milestone * SPANS[this.span].days)} ${this.words}.`))
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
       const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
