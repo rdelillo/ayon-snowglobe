@@ -29,7 +29,11 @@ export function flame(at: THREE.Vector3): THREE.Object3D {
 export class Chimneys {
   private readonly smoke = new Map<string, { thickness: number }>()
 
-  constructor(private readonly world: World) {}
+  /** `size` draws the smoke larger, as seen from the sky over the valley. */
+  constructor(
+    private readonly world: World,
+    private readonly size = 1,
+  ) {}
 
   /** The chimney named `key` is at `top`; `thickness` goes from 0 (no smoke) to 1 (four puffs at a time). */
   set(key: string, top: THREE.Vector3, thickness: number) {
@@ -48,8 +52,8 @@ export class Chimneys {
         // Each puff rises for eight seconds, one after the other; a thin smoke shows only the first ones.
         const age = (seconds / 8 + index / puffs.length) % 1
         puff.visible = index < Math.ceil(smoke.thickness * puffs.length)
-        puff.position.set(top.x + age * (0.3 + wind), top.y + age * 1.3, top.z)
-        puff.scale.setScalar(0.5 + age * 1.9)
+        puff.position.set(top.x + age * (0.3 + wind) * this.size, top.y + age * 1.3 * this.size, top.z)
+        puff.scale.setScalar((0.5 + age * 1.9) * this.size)
         puff.rotation.y = age * 2 + index
         // It thins fast once it has left the chimney.
         puff.material.opacity = 0.8 * (1 - age) ** 2

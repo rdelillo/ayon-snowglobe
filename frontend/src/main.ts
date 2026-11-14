@@ -12,9 +12,14 @@ import { addMist } from './scene/sky'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
+import { Chimneys } from './scene/trimmings'
 
 /** A version created, seen from the valley, rises haloed with this colour. */
 const VALLEY_GOLD = '#ffd75e'
+/** Seen from the valley, a village smokes with the versions created there in the last hour: this many make the thickest smoke. */
+const [SMOKE_MS, THICKEST] = [3_600_000, 20]
+/** How large the smoke of a village is drawn, seen from the sky. */
+const VALLEY_SMOKE = 3
 
 /** The village shows one day: start afresh at midnight. Tabs reload a few minutes apart. */
 function reloadTomorrow() {
@@ -46,6 +51,19 @@ async function start() {
   /** What the browser remembers of the villages seen today, as last read. */
   let seen = recall()
   let visited: Site | undefined
+  /** When each version was created in each village, since the page opened: the smoke of the last hour. */
+  const lately = new Map<Site, number[]>()
+  let smoke: Chimneys | undefined
+  /** Each village smokes as thick as it was busy in the last hour, as far as this page has seen. */
+  const puffVillages = () => {
+    const now = Date.now()
+    for (const site of valley.sites) {
+      const times = (lately.get(site) ?? []).filter((time) => now - time < SMOKE_MS)
+      lately.set(site, times)
+      smoke?.set(site.project.name, toWorld(site.village.church, 2.6), Math.min(1, times.length / THICKEST))
+    }
+  }
+  setInterval(puffVillages, 60_000)
   /**
    * Seen from the sky, a village wears what is known of it without asking AYON: how many presents it held
    * when the player last left it today, and how many versions were created there since the connection opened, or since the player last left it.
@@ -72,7 +90,9 @@ async function start() {
       if (!site) return
       const counted = created.get(site) ?? { count: 0, since }
       created.set(site, { ...counted, count: counted.count + 1 })
+      lately.set(site, [...(lately.get(site) ?? []), Date.now()])
       nameVillages()
+      puffVillages()
       // The village the player is in shows its own presents.
       if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
     },
@@ -83,6 +103,9 @@ async function start() {
     for (const site of valley.sites) site.sign.hidden = false
     visited = undefined
     nameVillages()
+    // The smoke is drawn again over the valley: leaving a village cleared it.
+    smoke = new Chimneys(world, VALLEY_SMOKE)
+    puffVillages()
     showPlaque(projects.length ? 'The Valley · pick a village' : 'The Valley: no village yet')
     world.pick = (point) => {
       const site = siteAt(valley, point)
@@ -97,6 +120,9 @@ async function start() {
     visited = site
     // In a village, the plaque says its name: those floating over the valley would only be in the way.
     for (const each of valley.sites) each.sign.hidden = true
+    // The valley's smoke dies down in a village: it is cleared with the village on leaving.
+    for (const each of valley.sites) smoke?.set(each.project.name, toWorld(each.village.church, 2.6), 0)
+    smoke = undefined
     world.pick = () => undefined
     // Seen from a village, the rest of the valley lies under a sea of mist.
     addMist(world, toWorld(site.village.church), site.radius)
