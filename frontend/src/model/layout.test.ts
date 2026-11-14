@@ -74,6 +74,20 @@ describe('a village', () => {
     }
   })
 
+  it.each([8, 16])('keeps for each of %i workshops lots of its own beside it, to grow onto', (count) => {
+    const { land, village: { departments, yards } } = village(count)
+    const all = [...yards.values()].flat().map(keyOf)
+    expect(new Set(all).size).toBe(all.length)
+    for (const [taskType, lots] of yards) {
+      expect(lots.length).toBeLessThanOrEqual(2)
+      for (const lot of lots) {
+        expect(areNeighbours(lot, departments.get(taskType)!.spot)).toBe(true)
+        expect(groundAt(land, lot)).toBe('built')
+      }
+    }
+    expect(all.length).toBeGreaterThan(count)
+  })
+
   it.each([8, 16, 40])('never stands two of %i workshops side by side, even across quarters', (count) => {
     const names = ['Modeling', 'Rigging', 'Animation', 'Lighting', 'Compositing', 'Generic']
     const types = taskTypes(count).map((name, nth) => `${names[nth % names.length]} ${name}`)

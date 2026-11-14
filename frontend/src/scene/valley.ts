@@ -7,6 +7,7 @@ import { CANOE } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { flame, flags } from './trimmings'
 import { addGarlands, addLamps, addSky, windAt } from './sky'
+import type { Workshop } from './growth'
 import type { World } from './world'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
@@ -31,6 +32,8 @@ export interface Site {
   stage: { centre: THREE.Vector3; width: number }
   church: THREE.Object3D
   canoe: THREE.Object3D
+  /** Each department's workshop, to grow with what it makes. */
+  workshops: Map<string, Workshop>
   /** How far the village reaches from its church, mill and bridge included: beyond lies the rest of the valley. */
   radius: number
   /** The project, and its name floating over the village. */
@@ -72,13 +75,16 @@ export function buildValley(world: World, projects: Project[]): Valley {
     const lamps: THREE.Vector3[] = []
     layout.villages.forEach((village, index) => {
       const { name, departments } = projects[index]
+      const workshops = new Map<string, Workshop>()
       departments.forEach(({ taskType, color }, nth) => {
         const { spot, gate } = village.departments.get(taskType)!
         const [at, door] = [toWorld(spot), toWorld(gate)]
         // The building is the closest the pack has to the colour AYON gives the task type; its flag wears it exactly.
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
-        buildings.add(buildingFor(nth, color), at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
+        const building = buildingFor(nth, color)
+        const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
+        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), height: heightOf(building), color, yard: village.yards.get(taskType) ?? [] })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]
@@ -132,10 +138,10 @@ export function buildValley(world: World, projects: Project[]): Valley {
       // Larger than life, to be seen from the village.
       boat.scale.setScalar(CANOE_SCALE)
 
-      const workshops = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
-      const [places, work] = [boundsOf([...workshops, village.mill.spot, village.bridge]), boundsOf(workshops)]
+      const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
+      const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: (village.reach + 3.5) * 2, church, canoe: boat, project: projects[index], sign: world.label(name, toWorld(village.church, 4)) }
+      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: (village.reach + 3.5) * 2, workshops, church, canoe: boat, project: projects[index], sign: world.label(name, toWorld(village.church, 4)) }
       valley.sites.push(site)
     })
     world.add(buildings.build())

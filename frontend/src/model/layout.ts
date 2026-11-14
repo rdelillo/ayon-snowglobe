@@ -138,6 +138,8 @@ export interface VillagePlan {
   warehouse: Hex
   /** The small squares the streets open on. */
   squares: Hex[]
+  /** For each department, the lots beside its own it can spread onto: at most `MOST_LOTS - 1`. */
+  yards: Map<string, Hex[]>
   /** The mill, by the wheat fields at the end of the road that leaves the village westwards. */
   mill: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
@@ -196,6 +198,8 @@ const SIDES = [
 ]
 /** A street runs this many hexagons at most before it ends; this share of them end on a small square. */
 const [LONGEST_STREET, SQUARE_SHARE] = [4, 0.35]
+/** A workshop stands on one lot, and spreads onto at most this many in all. */
+export const MOST_LOTS = 3
 /** How far the lane and the road to the mill could ever have to go: their way is kept free that far. */
 const KEPT = 60
 
@@ -345,6 +349,16 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     land.tiles.set(keyOf(spot), 'built')
     departments.set(taskType, { spot, gate })
   }
+  // Each workshop keeps up to two lots of free ground beside its own, one each in turn: it spreads onto them as it grows busy.
+  const yards = new Map<string, Hex[]>([...departments.keys()].map((taskType) => [taskType, []]))
+  for (let round = 1; round < MOST_LOTS; round++) {
+    for (const [taskType, { spot }] of departments) {
+      const lot = neighbours(spot).find(isFree)
+      if (!lot) continue
+      land.tiles.set(keyOf(lot), 'built')
+      yards.get(taskType)!.push(lot)
+    }
+  }
   const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), church)))
 
   // The road to the mill goes on until it is out of the village; the mill and its wheat fields close it.
@@ -360,7 +374,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, fire: plaza[FIRE_SIDE], tent: plaza[REVIEW_SIDE], stock: plaza[PILE_SIDE], warehouse: plaza[WAREHOUSE_SIDE], squares, mill, reach }
+  const village = { church, departments, yards, fire: plaza[FIRE_SIDE], tent: plaza[REVIEW_SIDE], stock: plaza[PILE_SIDE], warehouse: plaza[WAREHOUSE_SIDE], squares, mill, reach }
   return { land, village, lane }
 }
 
@@ -428,6 +442,7 @@ export function layoutValley(villages: string[][], seeds: number[] = villages.ma
       stock: add(village.stock, by),
       warehouse: add(village.warehouse, by),
       squares: village.squares.map((hex) => add(hex, by)),
+      yards: new Map([...village.yards].map(([taskType, lots]) => [taskType, lots.map((hex) => add(hex, by))])),
       mill: moved(village.mill, by),
       dock: moved(village.dock, by),
       bridge: add(village.bridge, by),

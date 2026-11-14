@@ -15,6 +15,7 @@ import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTi
 import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
+import { Growth } from './growth'
 import { Villagers, Workers } from './people'
 import { Stock } from './pile'
 import { Chimneys } from './trimmings'
@@ -122,6 +123,9 @@ export class VillageLife {
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => showHours(), () => offerReplay()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
+  /** Where each sign floats: over its building, which grows. */
+  private readonly signSpots = new Map<string, THREE.Vector3>()
+  private growth!: Growth
   private hasLeft = false
 
   /** `onLeave` takes the player back to the valley. */
@@ -313,7 +317,9 @@ export class VillageLife {
       const { spot } = place.departments.get(taskType)!
       const roof = toWorld(spot, heightOf(buildingFor(nth, color)))
       this.roofs.set(taskType, roof)
-      this.signs.set(taskType, world.label(taskType, roof.clone().setY(roof.y + 0.4)))
+      const above = roof.clone().setY(roof.y + 0.4)
+      this.signs.set(taskType, world.label(taskType, above))
+      this.signSpots.set(taskType, above)
       offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
         return [`${taskType} workshop`, `${presents(made)} today`, ...(artists.length ? [`here now: ${artists.join(', ')}`] : [])].join(' · ')
@@ -332,6 +338,12 @@ export class VillageLife {
     this.workers = new Workers(world)
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting, false))
+    // A workshop's sign and sparks follow the top of its building as it grows.
+    this.growth = new Growth(world, this.setting.site.workshops, (taskType, top) => {
+      this.roofs.get(taskType)?.setY(top)
+      this.signSpots.get(taskType)?.setY(top + 0.4)
+    })
+    this.undo.push(() => this.growth.undo())
     // A click on an artist's name lists what they made today.
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name, false))
     // The signs show at once, also on a day without a present yet.
@@ -400,6 +412,8 @@ export class VillageLife {
       writePlate(this.plates.dock, isOver ? `Delivered · ${delivered}` : 'Delivered', isOver ? delivered : 0)
     }
     const byDepartment = countByDepartment({ ...village, publishes })
+    // The busier a workshop, the larger it is drawn, on more lots.
+    this.growth.show(byDepartment)
     for (const [taskType, sign] of this.signs) {
       const sentBack = publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, sentBack: isOver ? sentBack : 0 })

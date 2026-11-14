@@ -77,8 +77,21 @@ const PIECE = 96
  * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.
  * `add` them all, then `build` once.
  */
+/** One copy in a crowd, to resize once the crowd is built. */
+export interface Copy {
+  key: string
+  index: number
+  position: THREE.Vector3
+  turn: number
+}
+
+/** Where a copy stands, how it is turned, in sixths, and how large it is. */
+const placing = (position: THREE.Vector3, turn: number, scale: number) =>
+  new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH), new THREE.Vector3(scale, scale, scale))
+
 export class Crowd {
   private readonly places = new Map<string, { place: THREE.Matrix4; tint?: THREE.Color }[]>()
+  private readonly built = new Map<string, THREE.InstancedMesh>()
 
   /** A shared `material` replaces that of the models: this is how the trees sway. */
   constructor(
@@ -87,16 +100,22 @@ export class Crowd {
   ) {}
 
   /** A `tint` colours this copy alone, over the model's own colours. */
-  add(name: string, position: THREE.Vector3, turn = 0, scale = 1, tint?: THREE.Color) {
-    const place = new THREE.Matrix4().compose(
-      position,
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH),
-      new THREE.Vector3(scale, scale, scale),
-    )
+  add(name: string, position: THREE.Vector3, turn = 0, scale = 1, tint?: THREE.Color): Copy {
     // Copies are drawn together by square piece of the map, so that the pieces out of view cost nothing.
     const key = `${name} ${Math.floor(position.x / PIECE)} ${Math.floor(position.z / PIECE)}`
     if (!this.places.has(key)) this.places.set(key, [])
-    this.places.get(key)!.push({ place, tint })
+    const places = this.places.get(key)!
+    places.push({ place: placing(position, turn, scale), tint })
+    return { key, index: places.length - 1, position: position.clone(), turn }
+  }
+
+  /** Draw a copy at another size, once the crowd is built. */
+  resize({ key, index, position, turn }: Copy, scale: number) {
+    const copies = this.built.get(key)!
+    copies.setMatrixAt(index, placing(position, turn, scale))
+    copies.instanceMatrix.needsUpdate = true
+    // What tells whether the piece is in view is measured again.
+    copies.boundingSphere = null
   }
 
   build(): THREE.Group {
@@ -110,6 +129,7 @@ export class Crowd {
       })
       copies.castShadow = this.castsShadows
       copies.receiveShadow = true
+      this.built.set(key, copies)
       group.add(copies)
     }
     return group
