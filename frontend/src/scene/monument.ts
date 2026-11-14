@@ -2,17 +2,19 @@ import * as THREE from 'three'
 import type { World } from './world'
 
 /** The presents of a day that raise the monuments of the plaza: a fountain, then a golden statue in it. */
-export const MILESTONES = [50, 100]
+const MILESTONES = [50, 100]
 const STONE = new THREE.MeshStandardMaterial({ color: 0xb8b0a0, flatShading: true })
 const WATER = new THREE.MeshStandardMaterial({ color: 0x6fd0f0, emissive: 0x2a8ab0, emissiveIntensity: 0.3, roughness: 0.2 })
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffd75e, metalness: 0.6, roughness: 0.3, flatShading: true })
 const JET = new THREE.ConeGeometry(0.05, 0.5, 6).translate(0, 0.25, 0)
+// The shapes of the monuments, made once: a replay raises them again.
+const [BASIN, POOL, PEDESTAL, STAR] = [new THREE.CylinderGeometry(0.55, 0.6, 0.25, 12), new THREE.CylinderGeometry(0.48, 0.48, 0.05, 12), new THREE.BoxGeometry(0.28, 0.5, 0.28), new THREE.OctahedronGeometry(0.22)]
 
 /** A fountain: a round stone basin with water in it and a jet that rises and falls. Returns it and its jet. */
 function fountain(): [THREE.Group, THREE.Object3D] {
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.25, 12), STONE)
+  const basin = new THREE.Mesh(BASIN, STONE)
   basin.position.y = 0.125
-  const water = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.05, 12), WATER)
+  const water = new THREE.Mesh(POOL, WATER)
   water.position.y = 0.24
   const jet = new THREE.Mesh(JET, WATER)
   jet.position.y = 0.26
@@ -21,9 +23,9 @@ function fountain(): [THREE.Group, THREE.Object3D] {
 
 /** A golden statue on a pedestal: a star held high, as on the church's spire. */
 function statue(): THREE.Group {
-  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.5, 0.28), STONE)
+  const pedestal = new THREE.Mesh(PEDESTAL, STONE)
   pedestal.position.y = 0.5
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), GOLD)
+  const star = new THREE.Mesh(STAR, GOLD)
   star.position.y = 1.0
   return new THREE.Group().add(pedestal, star)
 }

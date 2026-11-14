@@ -4,6 +4,7 @@ import { toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
 import { bustle } from './life'
+import { play } from '../sound'
 import type { World } from './world'
 
 // The lands of a village, as in a theme park, and what keeps it alive: each land shows its theme, birds fly over, ducks swim.
@@ -28,6 +29,15 @@ const GATE_BEAM = new THREE.BoxGeometry(1.9, 0.22, 0.16)
 const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, flatShading: true })
 const DUCK = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: true })
 const BEAK = new THREE.MeshStandardMaterial({ color: 0xff9a3c, flatShading: true })
+const [DUCK_BODY, DUCK_HEAD, DUCK_BEAK] = [new THREE.SphereGeometry(0.09, 6, 4).scale(1.3, 0.8, 1), new THREE.SphereGeometry(0.05, 6, 4), new THREE.ConeGeometry(0.02, 0.05, 4).rotateZ(-Math.PI / 2)]
+const CORD = new THREE.LineBasicMaterial({ color: 0x3d2a1a })
+const PENNANT_CLOTHS = PENNANTS.map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
+/** A plain material of a colour, made once per colour: the beams of the gates. */
+const plain = new Map<number, THREE.Material>()
+const plainOf = (color: number) => {
+  if (!plain.has(color)) plain.set(color, new THREE.MeshStandardMaterial({ color, flatShading: true }))
+  return plain.get(color)!
+}
 
 /**
  * Each land of a village shows its theme: its name over it, searchlights sweeping the sky over Studio Row,
@@ -72,7 +82,7 @@ export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, grou
 function gate(world: World, at: THREE.Vector3, from: THREE.Vector3, colour: number): THREE.Vector3 {
   const arch = new THREE.Group()
   for (const side of [-0.85, 0.85]) arch.add(new THREE.Mesh(GATE_POST, POST_WOOD).translateX(side))
-  const beam = new THREE.Mesh(GATE_BEAM, new THREE.MeshStandardMaterial({ color: colour, flatShading: true }))
+  const beam = new THREE.Mesh(GATE_BEAM, plainOf(colour))
   beam.position.y = 1.5
   arch.add(beam)
   arch.traverse((part) => (part.castShadow = true))
@@ -91,14 +101,18 @@ function forge(world: World, top: THREE.Vector3, nth: number) {
     if (seconds < next) return
     next = seconds + FORGE_S * (0.7 + Math.random() * 0.6)
     bustle(world, top)
+    play('forge')
   })
 }
 
 /** A searchlight on a roof: a pale beam that sweeps round the sky. */
 function searchlight(world: World, top: THREE.Vector3, nth: number) {
   const beam = world.add(new THREE.Mesh(BEAM_SHAPE, BEAM_LIGHT))
-  beam.position.copy(top)
-  world.onFrame((seconds) => beam.rotation.set(0.5 + 0.15 * Math.sin(seconds * 0.7 + nth), seconds * SWEEP + nth * Math.PI, 0, 'YXZ'))
+  // On the roof as it is: a workshop grows and shrinks.
+  world.onFrame((seconds) => {
+    beam.position.copy(top)
+    beam.rotation.set(0.5 + 0.15 * Math.sin(seconds * 0.7 + nth), seconds * SWEEP + nth * Math.PI, 0, 'YXZ')
+  })
 }
 
 /** A string of pennants from one roof to another, sagging between them and fluttering in the wind. */
@@ -107,12 +121,12 @@ function bunting(world: World, from: THREE.Vector3, to: THREE.Vector3) {
   const line = new THREE.QuadraticBezierCurve3(from, sag, to)
   const pennants = Array.from({ length: Math.max(4, Math.round(line.getLength() * 2.5)) }, (_, nth) => nth)
   const flags = pennants.map((nth) => {
-    const flag = world.add(new THREE.Mesh(PENNANT, new THREE.MeshBasicMaterial({ color: PENNANTS[nth % PENNANTS.length], side: THREE.DoubleSide })))
+    const flag = world.add(new THREE.Mesh(PENNANT, PENNANT_CLOTHS[nth % PENNANT_CLOTHS.length]))
     line.getPointAt((nth + 0.5) / pennants.length, flag.position)
     flag.rotation.y = Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2
     return flag
   })
-  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line.getPoints(16)), new THREE.LineBasicMaterial({ color: 0x3d2a1a })))
+  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line.getPoints(16)), CORD))
   world.onFrame((seconds) => flags.forEach((flag, nth) => (flag.rotation.x = Math.sin(seconds * 3 + nth) * 0.35)))
 }
 
@@ -134,10 +148,10 @@ export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number)
 export function letDucksSwim(world: World, canals: Hex[][]) {
   canals.forEach((canal, nth) => {
     const line = courseOf(canal)
-    const duck = world.add(new THREE.Group().add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4).scale(1.3, 0.8, 1), DUCK)))
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), DUCK)
+    const duck = world.add(new THREE.Group().add(new THREE.Mesh(DUCK_BODY, DUCK)))
+    const head = new THREE.Mesh(DUCK_HEAD, DUCK)
     head.position.set(0.1, 0.08, 0)
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.05, 4).rotateZ(-Math.PI / 2), BEAK)
+    const beak = new THREE.Mesh(DUCK_BEAK, BEAK)
     beak.position.set(0.16, 0.08, 0)
     duck.add(head, beak)
     const [length, heading] = [line.getLength(), new THREE.Vector3()]

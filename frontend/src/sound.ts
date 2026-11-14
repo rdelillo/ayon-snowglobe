@@ -3,7 +3,7 @@
  * Silent until the player turns the sound on.
  */
 
-type Sound = 'arrival' | 'delivery' | 'sentBack'
+type Sound = 'arrival' | 'delivery' | 'sentBack' | 'forge' | 'fanfare'
 
 /** One note: its pitch slides from `from` to `to` hertz while it fades out over `seconds`. */
 interface Note {
@@ -24,6 +24,17 @@ const NOTES: Record<Sound, Note[]> = {
   sentBack: [
     { wave: 'sine', from: 392, to: 392, seconds: 0.14 },
     { wave: 'sine', from: 294, to: 294, seconds: 0.22, after: 0.14 },
+  ],
+  // A hammer on an anvil in Makers' Hollow: two bright clinks.
+  forge: [
+    { wave: 'square', from: 1320, to: 1250, seconds: 0.06 },
+    { wave: 'square', from: 1320, to: 1250, seconds: 0.08, after: 0.18 },
+  ],
+  // A monument rises: three rising notes.
+  fanfare: [
+    { wave: 'triangle', from: 523, to: 523, seconds: 0.18 },
+    { wave: 'triangle', from: 659, to: 659, seconds: 0.18, after: 0.16 },
+    { wave: 'triangle', from: 784, to: 784, seconds: 0.4, after: 0.32 },
   ],
 }
 

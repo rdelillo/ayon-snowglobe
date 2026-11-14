@@ -173,6 +173,7 @@ export class Growth {
 
   /** Every building back to the size the valley draws it at, and the lots it spread onto back to woods. */
   undo() {
+    for (const { parcel } of this.shown.values()) (parcel?.userData.edge as THREE.Mesh | undefined)?.geometry.dispose()
     for (const workshop of this.workshops.values()) {
       workshop.resize(1)
       workshop.own(true)

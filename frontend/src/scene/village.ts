@@ -6,6 +6,7 @@ import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
+import { play } from '../sound'
 import { offerFolders, offerReplay, pulseScore, showPlaque, showScore } from '../hud/hud'
 import { presents, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
@@ -39,6 +40,8 @@ const ALONE_MS = 5 * 60_000
 const MOST_REPLAYED = 25
 /** Live presents leave one at a time, at least this far apart: a batch of publishes is not a rush. */
 const LIVE_GAP_MS = 1800
+/** Live presents queued further ahead than this go straight to the pile: the pile is never minutes behind. */
+const LIVE_BACKLOG_MS = 30_000
 /** When the replay ends, what became of the day's presents is shown one thing after the other, this far apart. */
 const VERDICT_MS = 600
 /** The canoe that takes the whole day's deliveries away rises its count in this colour. */
@@ -101,6 +104,10 @@ export class VillageLife {
   private chimneys!: Chimneys
   private windows!: Windows
   private monuments!: Monuments
+  /** Whether the monuments raised from now on are news: not those standing already on arriving or on narrowing the view. */
+  private areMonumentsTold = false
+  /** What the pointer was last over, worked out once per hexagon; forgotten whenever the day changes. */
+  private pointed?: { key: string; target: Target | undefined }
   /** When the next live present may leave its workshop. */
   private nextLive = 0
   private stock?: Stock
@@ -296,6 +303,7 @@ export class VillageLife {
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
+      this.areMonumentsTold = false
       // The review of another folder is not known to be live.
       this.reviewLiveUntil = 0
       this.updateHud()
@@ -409,7 +417,12 @@ export class VillageLife {
       // The lots it spread onto answer as its own does.
       place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
     })
-    world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
+    // What the pointer is over is worked out again only when it moves onto another hexagon, or the day changes.
+    world.pick = (point) => {
+      const key = keyOf(toHex(point))
+      if (this.pointed?.key !== key) this.pointed = { key, target: targets.get(key)?.() }
+      return this.pointed.target
+    }
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     // A land's sign lists what the land made, and takes the eye a little closer to it.
@@ -421,19 +434,18 @@ export class VillageLife {
         world.lookCloser(middle, undefined, ledgerShare())
       }
     }
-    // The keyboard, as in any game on a computer: Escape closes the ledger, 1, 2 and 3 go to the lands,
+    // The keyboard, as in any game on a computer (Escape is handled above): 1, 2 and 3 go to the lands,
     // R replays, the space bar shows the whole village again. Not while something is being typed or chosen.
     const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const key = event.key.toLowerCase()
-      if (key === 'escape') closeLedger()
-      else if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
+      if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
       else if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
       else if (key === ' ') {
         event.preventDefault()
-        closeLedger()
+        if (this.ledger) dismissLedger()
         world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
       }
     }
@@ -456,8 +468,7 @@ export class VillageLife {
     this.monuments = new Monuments(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
-    // A workshop's sign and sparks follow the top of its building as it grows.
-    // A workshop that takes a large parcel has its top in the parcel's middle: its sign, sparks and zipline follow.
+    // A workshop's sign, sparks and zipline follow the top of its building as it grows.
     this.growth = new Growth(world, this.setting.site.workshops, (taskType, top) => {
       this.roofs.get(taskType)?.copy(top)
       this.signSpots.get(taskType)?.copy(top).setY(top.y + 0.4)
@@ -471,7 +482,6 @@ export class VillageLife {
       }),
       letFoxesRoam(world, this.setting.land, place),
     )
-    // A click on an artist's name lists what they made today.
     // Who is in review stands between the plaza and the screen, facing it.
     const atReview = { spot: neighbours(place.tent).sort((one, other) => distance(one, place.church) - distance(other, place.church))[0], gate: place.tent }
     this.villagers = new Villagers(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)))
@@ -529,6 +539,7 @@ export class VillageLife {
    * says yet what became of the presents, sent back, in review or delivered: that has no hour, and is for the end.
    */
   private showSigns() {
+    this.pointed = undefined
     const village = this.inView
     const publishes = village.publishes.filter((publish) => publish.publishedAt < this.upTo)
     const isOver = this.areFatesTold
@@ -547,7 +558,14 @@ export class VillageLife {
     // The busier a workshop, the larger it is drawn, on more lots: by what a day holds, over a longer span too.
     this.growth.show(byDepartment, SPANS[this.span].days)
     // The monuments count the presents of a day, so many times over on a longer span.
-    this.monuments.show(publishes.length / SPANS[this.span].days, (name, milestone) => announce(`${name} rises on the plaza: ${presents(milestone * SPANS[this.span].days)} ${this.words}.`))
+    // Said only of a milestone passed while one looks: not on arriving, nor on narrowing the view again.
+    const raised = (name: string, milestone: number) => {
+      if (!this.areMonumentsTold) return
+      play('fanfare')
+      announce(`${name} rises on the plaza, for passing ${presents(milestone * SPANS[this.span].days)}${this.where()} ${this.words}.`)
+    }
+    this.monuments.show(publishes.length / SPANS[this.span].days, raised)
+    this.areMonumentsTold = true
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
       const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
@@ -717,13 +735,16 @@ export class VillageLife {
       // The card of the day: what happened, and the land that made the most; never a person.
       const byLand = new Map<Quarter, number>()
       for (const { taskType } of publishes) if (taskType) byLand.set(quarterOf(taskType), (byLand.get(quarterOf(taskType)) ?? 0) + 1)
-      const [busiest] = [...byLand].sort(([, one], [, other]) => other - one)
+      // A land is the busiest only if it made more than every other.
+      const [busiest, next] = [...byLand].sort(([, one], [, other]) => other - one)
+      const isBusiest = busiest && (!next || busiest[1] > next[1])
       showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
-        [made, made === 1 ? 'present' : 'presents'],
+        // AYON tells at most so many: beyond, the count is that and more.
+        [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'present' : 'presents'],
         [inReview, 'in review'],
         [sentBack.length, 'sent back'],
         [delivered, 'delivered'],
-        ...(busiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`] as [number, string]] : []),
+        ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`] as [number, string]] : []),
       ])
       this.tellFates()
     })
@@ -787,16 +808,19 @@ export class VillageLife {
         this.stockUp(publish, isSeen)
         if (isReplayed && --this.replaying === 0) this.endReplay()
       }
-      // Live, presents queue up instead of all leaving at once.
-      let delay = delays[index]
+      // Live, presents queue up instead of all leaving at once; in a hidden tab, or behind a long queue, they go straight to the pile.
+      let [delay, isWalked] = [delays[index], isShown]
       if (!isReplayed && isShown) {
         const leaves = Math.max(now, this.nextLive)
-        this.nextLive = leaves + LIVE_GAP_MS
-        delay = leaves - now
+        if (document.hidden || leaves - now > LIVE_BACKLOG_MS) isWalked = false
+        else {
+          this.nextLive = leaves + LIVE_GAP_MS
+          delay = leaves - now
+        }
       }
       this.world.after(delay, () => {
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.
-        const isSeen = isShown && !document.hidden && inFolder(publish, this.folder)
+        const isSeen = isWalked && !document.hidden && inFolder(publish, this.folder)
         if (!isSeen) return arrive(false)
         // Whatever goes wrong setting it off, the present is counted in: a replay must end.
         try {

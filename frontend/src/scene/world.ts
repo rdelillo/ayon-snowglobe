@@ -249,15 +249,19 @@ export class World {
   }
 
   /** Look at `centre` with `width` of the map in view, and let the player move and zoom from there: back until `room` is in view. */
-  frame(centre: THREE.Vector3, width: number, room = width) {
+  frame(centre: THREE.Vector3, width: number, room = width, isGlance = false) {
     this.framedWidth = width
+    // A glance closer is measured from the view framed last, not from the previous glance.
+    if (!isGlance) this.homeWidth = width
     this.room = room
     this.limitZoom()
     this.lookAt(centre, this.distanceFor(width))
   }
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
-  travelTo(centre: THREE.Vector3, width: number, room = width) {
+  travelTo(centre: THREE.Vector3, width: number, room = width, isGlance = false) {
+    // A journey that starts ends the one under way.
+    this.journey?.()
     const from = { centre: this.controls.target.clone(), distance: this.distance }
     const to = { centre, distance: this.distanceFor(width) }
     // The player keeps the side they chose to look from.
@@ -275,10 +279,19 @@ export class World {
       this.lookAt(from.centre.clone().lerp(to.centre, eased), from.distance * (to.distance / from.distance) ** eased)
       if (progress < 1) return
       stop()
-      this.frame(centre, width, room)
+      this.journey = undefined
+      this.frame(centre, width, room, isGlance)
       this.controls.enabled = true
     })
+    this.journey = () => {
+      stop()
+      this.controls.enabled = true
+    }
   }
+
+  /** The width of the view framed last, before any glance closer; and how to stop the journey under way. */
+  private homeWidth = 1
+  private journey?: () => void
 
   /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
   private readonly travelling = new Map<THREE.Object3D, string>()
@@ -317,11 +330,11 @@ export class World {
    * `aside` is the share of the screen covered on the right, as by the ledger: `centre` comes to the middle of the rest.
    */
   lookCloser(centre: THREE.Vector3, share = 0.8, aside = 0) {
-    const width = this.framedWidth * share
+    const width = this.homeWidth * share
     // The camera's right, along the ground: the view is moved that way by half of what is covered.
     const back = this.camera.position.clone().sub(this.controls.target)
     const right = new THREE.Vector3(back.z, 0, -back.x).normalize()
-    this.travelTo(centre.clone().addScaledVector(right, (width * aside) / 2), width, this.room)
+    this.travelTo(centre.clone().addScaledVector(right, (width * aside) / 2), width, this.room, true)
   }
 
   /** The player can come close, and step back a little further than the framed view: also after a resize. */
@@ -385,7 +398,6 @@ export class World {
     const glow = new THREE.Group()
     let glowing = ''
     this.scene.add(glow)
-    // The dashes run along the links, towards what they feed.
     // The beads run along the links shown. Kept for good, as the pointer is: not cleared with a view.
     let beads: { bead: THREE.Object3D; arc: THREE.Curve<THREE.Vector3>; phase: number }[] = []
     this.kept.frames.add((seconds) => beads.forEach(({ bead, arc, phase }) => arc.getPointAt((seconds * 0.35 + phase) % 1, bead.position)))
