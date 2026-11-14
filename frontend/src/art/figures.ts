@@ -133,6 +133,21 @@ export const BELT = figure([
   [new THREE.BoxGeometry(0.06, BELT_HEIGHT, 0.06), LEATHER, 0.17, BELT_HEIGHT / 2, BELT_LENGTH / 2 - 0.1],
 ])
 
+/** A fox, facing south: orange body, white-tipped tail, pointed ears. It is rarely seen. */
+export const FOX = figure([
+  [new THREE.BoxGeometry(0.14, 0.12, 0.3), 0xe0702a, 0, 0.16],
+  [new THREE.BoxGeometry(0.12, 0.11, 0.12), 0xe0702a, 0, 0.24, 0.18],
+  [new THREE.ConeGeometry(0.04, 0.09, 4).rotateX(Math.PI / 2), 0xfff3d6, 0, 0.22, 0.27],
+  [new THREE.ConeGeometry(0.025, 0.07, 4), 0x3d2a1a, -0.035, 0.32, 0.17],
+  [new THREE.ConeGeometry(0.025, 0.07, 4), 0x3d2a1a, 0.035, 0.32, 0.17],
+  [new THREE.ConeGeometry(0.05, 0.22, 5).rotateX(-Math.PI / 2.6), 0xe0702a, 0, 0.2, -0.24],
+  [new THREE.SphereGeometry(0.035, 6, 4), 0xfff3d6, 0, 0.25, -0.34],
+  [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, -0.05, 0.05, 0.1],
+  [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, 0.05, 0.05, 0.1],
+  [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, -0.05, 0.05, -0.1],
+  [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, 0.05, 0.05, -0.1],
+])
+
 /** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
 export const CANOE = figure([
   [new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.11, 0.15), BARK, 0, 0.03],

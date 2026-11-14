@@ -19,6 +19,8 @@ import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
+import { fireworks, letFoxesRoam, watchSecret } from './eggs'
+import { versionNote } from '../model/eggs'
 import { Villagers, Workers } from './people'
 import { Stock } from './pile'
 import { Chimneys } from './trimmings'
@@ -394,6 +396,14 @@ export class VillageLife {
       this.signSpots.get(taskType)?.setY(top + 0.4)
     })
     this.undo.push(() => this.growth.undo())
+    // The secrets: fireworks for who types the code, and now and then a fox in the streets.
+    this.undo.push(
+      watchSecret(() => {
+        fireworks(world, toWorld(place.church))
+        announce('You found a secret: fireworks over the church!')
+      }),
+      letFoxesRoam(world, this.setting.land, place),
+    )
     // A click on an artist's name lists what they made today.
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name, false))
     // The signs show at once, also on a day without a present yet.
@@ -524,7 +534,12 @@ export class VillageLife {
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
     if (live.length) this.lastStirAt = Date.now()
-    for (const publish of live) announce(`${publish.author} published ${publish.name}`, this.showing(publish))
+    for (const publish of live) {
+      announce(`${publish.author} published ${publish.name}`, this.showing(publish))
+      // A few version numbers are worth a word.
+      const note = versionNote(publish.name)
+      if (note) announce(`${publish.name}: ${note}`, this.showing(publish))
+    }
     // A live present that makes a moment of the day is told as one, too: unless a replay is on its way to telling it.
     const made = this.timelapse ? [] : this.moments().filter(({ id }) => live.some((publish) => publish.id === id))
     if (made.length) announce(made.map(({ text }) => text).join(' · '))
