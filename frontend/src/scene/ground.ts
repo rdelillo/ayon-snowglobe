@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { seasonOf } from '../model/season'
 import { Crowd, kitMaterial, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
 import { LANTERN_HEIGHT } from '../art/figures'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land } from '../model/layout'
@@ -21,8 +22,8 @@ export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 /** What lightens the pack's dark earth into the packed earth of a plaza. */
 const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
 
-/** What tints a tree's own green: most stay as they are, some turn yellower, bluer or warmer. */
-const TREE_TINTS = [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0].map((tint) => new THREE.Color(tint))
+/** What tints a tree's own colour: most stay as they are, some turn yellower, bluer or warmer; in autumn, redder, golder or browner. */
+const TREE_TINTS = (seasonOf(new Date()) === 'autumn' ? [0xffffff, 0xffb8a8, 0xff9c8c, 0xfff2c0, 0xd8c8a8] : [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0]).map((tint) => new THREE.Color(tint))
 
 /** The material of the trees, made once: the higher a point of a tree, the more the wind pushes it. */
 let swayingMaterial: THREE.Material | undefined

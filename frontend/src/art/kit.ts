@@ -1,4 +1,5 @@
 import { LANDS, quarterOf } from '../model/quarters'
+import { seasonOf } from '../model/season'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Hex } from '../model/layout'
@@ -31,7 +32,8 @@ export async function loadKit() {
   const { scene } = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), '')
   for (const model of [...scene.children]) models.set(model.name, model)
   pack = shared().map!
-  shared().map = inSummer(pack)
+  // The forests follow the real season: red and gold in autumn.
+  shared().map = inSummer(pack, seasonOf(new Date()) === 'autumn')
   snowCapped(shared())
   // A figure of ours that is drawn in crowds, like the pack's models.
   models.set('lantern', LANTERN)
@@ -230,11 +232,20 @@ const PACK_WATER = 217
 /** The water of the rivers in our colour, as light or dark as the pack shaded it. */
 const waterOf = (blue: number) => [WATER >> 16, (WATER >> 8) & 255, WATER & 255].map((part) => (part * blue) / PACK_WATER)
 
-/** The pack's grass is an acid yellow: ours is a meadow green. Trees keep their own. */
-function inSummer(picture: THREE.Texture): THREE.Texture {
+/** In autumn the leaves turn: dark ones to a deep red, light ones to gold, keeping a little of their own green. */
+const AUTUMN = 0.85
+const leafIn = (red: number, green: number, blue: number) => {
+  const light = Math.min(1, Math.max(0, (green - 60) / 120))
+  const turned = [190 + 60 * light, 55 + 135 * light, 25 + 25 * light]
+  return [red, green, blue].map((own, nth) => own + (turned[nth] - own) * AUTUMN)
+}
+
+/** The pack's grass is an acid yellow: ours is a meadow green. Trees keep their own, unless `isAutumn`. */
+function inSummer(picture: THREE.Texture, isAutumn = false): THREE.Texture {
   return repainted(picture, (red, green, blue) => {
     const part = partOf(red, green, blue)
     if (part === 'grass') return [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)]
+    if (part === 'tree' && isAutumn) return leafIn(red, green, blue)
     return part === 'water' ? waterOf(blue) : [red, green, blue]
   })
 }
