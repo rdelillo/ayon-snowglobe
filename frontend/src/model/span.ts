@@ -1,0 +1,19 @@
+// The stretch of time a village shows: today as it goes, or the last day or week seen again.
+import { hourAt } from './time'
+
+export type Span = 'live' | 'day' | 'week'
+
+const DAY_MS = 24 * 60 * 60_000
+
+/** How each span is offered, said in a sentence, and where it starts. */
+export const SPANS: Record<Span, { label: string; words: string; startAt: (now: number) => number }> = {
+  live: { label: 'Live', words: 'today', startAt: (now) => new Date(now).setHours(0, 0, 0, 0) },
+  day: { label: 'Last day', words: 'in the last 24 hours', startAt: (now) => now - DAY_MS },
+  week: { label: 'Last week', words: 'in the last 7 days', startAt: (now) => now - 7 * DAY_MS },
+}
+
+/** The clock of a moment, as a span shows it: the hour, and the day of the week over a week, in English as the rest. */
+export function clockIn(span: Span, time: number): string {
+  if (span !== 'week') return hourAt(time)
+  return `${new Date(time).toLocaleDateString('en', { weekday: 'short' })} ${hourAt(time)}`
+}

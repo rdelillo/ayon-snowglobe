@@ -246,6 +246,21 @@
   letter-spacing: 0.04em;
 }
 
+/* The replay menu, over the tools. */
+#tools .spans {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Closed until its button is pressed: over the rule above, which would show it. */
+#tools .spans[hidden] {
+  display: none;
+}
+
 /* A tool that is on stays pressed in. */
 #tools button[aria-pressed='true'] {
   transform: translateY(2px);

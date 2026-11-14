@@ -7,6 +7,7 @@ import { offerSnow, showPlaque } from './hud/hud'
 import { presents } from './hud/sign'
 import { recall } from './memory'
 import { darkness, hourAt, hourOf } from './model/time'
+import type { Span } from './model/span'
 import { addMist } from './scene/sky'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
@@ -92,7 +93,7 @@ async function start() {
       return { hint: `${site.project.name}${left}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
     }
   }
-  const enter = (site: Site) => {
+  const enter = (site: Site, span: Span = 'live') => {
     visited = site
     // In a village, the plaque says its name: those floating over the valley would only be in the way.
     for (const each of valley.sites) each.sign.hidden = true
@@ -106,6 +107,10 @@ async function start() {
       world.clear()
       world.travelTo(valley.centre, valley.width)
       overValley()
+    }, span, (next) => {
+      // Another span: the same village, over another stretch of time.
+      world.clear()
+      enter(site, next)
     })
   }
   world.frame(valley.centre, valley.width)

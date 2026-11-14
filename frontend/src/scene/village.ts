@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
 import { fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
+import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Workfile } from '../model/sessions'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
@@ -151,8 +152,11 @@ export class VillageLife {
     land: Land,
     site: Site,
     private readonly onLeave: () => void,
+    /** The stretch of time shown: today as it goes, or the last day or week seen again; `onSpan` shows another. */
+    private readonly span: Span = 'live',
+    private readonly onSpan: (span: Span) => void = () => {},
   ) {
-    this.village = { project: project.name, since: new Date().setHours(0, 0, 0, 0), publishes: [] }
+    this.village = { project: project.name, since: SPANS[span].startAt(Date.now()), publishes: [] }
     const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
     this.setting = { world, land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
@@ -220,15 +224,32 @@ export class VillageLife {
   }
 
   private wayBack() {
-    return {
-      label: 'Valley',
-      onClick: () => {
-        this.rememberSeen()
-        this.hasLeft = true
-        for (const undo of this.undo) undo()
-        this.onLeave()
-      },
-    }
+    return { label: 'Valley', onClick: () => this.leave(this.onLeave) }
+  }
+
+  /** Leave the village as it is, then do what comes next: back to the valley, or the village over another span. */
+  private leave(then: () => void) {
+    this.rememberSeen()
+    this.hasLeft = true
+    for (const undo of this.undo) undo()
+    then()
+  }
+
+  /** A span picked in the replay menu: the one shown is seen again from its start, another is shown instead. */
+  private pickSpan(span: Span) {
+    if (span !== this.span) return this.leave(() => this.onSpan(span))
+    if (this.village.publishes.length > 1) return this.replayDay()
+    announce(`Not enough presents ${this.words} to replay.`)
+  }
+
+  /** The span shown, in words: 'today', 'in the last 7 days'. */
+  private get words(): string {
+    return SPANS[this.span].words
+  }
+
+  /** What the plaque adds to the village's name over a span other than today. */
+  private get spanTag(): string {
+    return this.span === 'live' ? '' : ` · ${SPANS[this.span].label.toLowerCase()}`
   }
 
   /** The day of the village, narrowed to the folder in view. */
@@ -247,20 +268,20 @@ export class VillageLife {
     } else {
       // The score of the day; before the rules are known, only what was published.
       const { made, inReview, sentBack, delivered } = tallyOf(publishes, this.rules)
-      showPlaque(this.named(project), this.wayBack())
-      const published = { name: 'published', count: made, about: 'Versions published today: each one is a present', onClick: () => this.openLedger('Published', () => true) }
+      showPlaque(`${this.named(project)}${this.spanTag}`, this.wayBack())
+      const published = { name: 'published', count: made, about: `Versions published ${this.words}: each one is a present`, onClick: () => this.openLedger('Published', () => true) }
       showScore(!this.isTold ? [] : !this.areFatesTold ? [published] : [
         published,
-        { name: 'in review', count: inReview, about: "Of today's presents, those in a review session (they may also be delivered or sent back)", onClick: () => this.openLedger('In review', (publish) => publish.inReview) },
-        { name: 'sent back', count: sentBack, about: "Of today's presents, those now sent back to their workshop", onClick: () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack') },
-        { name: 'delivered', count: delivered, about: "Of today's presents, those now delivered", onClick: () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered') },
+        { name: 'in review', count: inReview, about: `Of the presents published ${this.words}, those in a review session (they may also be delivered or sent back)`, onClick: () => this.openLedger('In review', (publish) => publish.inReview) },
+        { name: 'sent back', count: sentBack, about: `Of the presents published ${this.words}, those now sent back to their workshop`, onClick: () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack') },
+        { name: 'delivered', count: delivered, about: `Of the presents published ${this.words}, those now delivered`, onClick: () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered') },
       ])
       // Up to now, or to the latest present if AYON's clock is ahead of this one: the bars add up to the score.
       this.showHours(publishes, Math.max(Date.now(), publishes.at(-1)?.publishedAt ?? 0))
     }
     // Once the village is awake, the day can be seen again: one replay at a time.
     // A day of a single present, or none, is no day to replay.
-    if (this.stock) offerReplay(this.village.publishes.length > 1 ? () => this.replayDay() : undefined, this.replaying > 0)
+    if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
       // The review of another folder is not known to be live.
@@ -272,7 +293,7 @@ export class VillageLife {
       const listed = publishes.filter(this.ledger.holds).reverse()
       // A person's ledger wears their name only: nobody is counted against anybody.
       const { title, isCounted } = this.ledger
-      fillLedger(isCounted ? `${title} · ${presents(listed.length)} today${this.where()}` : `${title}${this.where()}`, listed)
+      fillLedger(isCounted ? `${title} · ${presents(listed.length)} ${this.words}${this.where()}` : `${title}${this.where()}`, listed)
     }
   }
 
@@ -325,19 +346,19 @@ export class VillageLife {
         return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => this.openLedger(name, holds) } : { hint: say(count), at: toWorld(hex) }
       })
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · all of today${this.where()}: ${presents(count)}`)
+    offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${presents(count)}`)
     offer(place.stock, 'Pile', () => true, (count) => {
       const { full, loose, toNext } = cartloads(count)
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
-      return `Pile · ${presents(count)} today${filled}, ${toNext} more to cartload ${full + 1}`
+      return `Pile · ${presents(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
-      return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} of today put away (${presents(full * CARTLOAD)})`
+      return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} put away ${this.words} (${presents(full * CARTLOAD)})`
     })
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => `Open-air review · ${presents(count)} in a review session`)
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${presents(count)} rendered today`)
-    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${presents(count)} rendered ${this.words}`)
+    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of the presents published ${this.words} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     // The review's plate stands low, before its stage, under the screen rather than over it.
     this.plates = { tent: world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.45)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
@@ -351,7 +372,7 @@ export class VillageLife {
       offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
         const working = (openSessions(this.workfiles, Date.now()).get(taskType) ?? []).map(({ author, app, savedAt }) => `${author} in ${app} (saved ${agoOf(savedAt)})`)
-        return [`${taskType} workshop`, `${presents(made)} today`, ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        return [`${taskType} workshop`, `${presents(made)} ${this.words}`, ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       })
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
@@ -378,7 +399,7 @@ export class VillageLife {
     // The signs show at once, also on a day without a present yet.
     this.showLife()
     this.updateHud()
-    if (!isMetaphorTold) announce('A present is a version published today. Point at anything, or tap it, to see its count; once more to list its presents.')
+    if (!isMetaphorTold) announce(`A present is a version published ${this.words}. Point at anything, or tap it, to see its count; once more to list its presents.`)
     isMetaphorTold = true
   }
 
@@ -418,7 +439,7 @@ export class VillageLife {
     // when the pile is behind the day; nor for a present of another folder than the one in view.
     const { full, loose } = cartloads(stocked.length)
     if (isSeen && publish && !this.replaying && inFolder(publish, this.folder) && full && !loose) {
-      announce(`Cartload ${full} is full: ${presents(stocked.length)} today`, () => this.openLedger('Church', () => true))
+      announce(`Cartload ${full} is full: ${presents(stocked.length)} ${this.words}`, () => this.openLedger('Church', () => true))
     }
   }
 
@@ -469,7 +490,7 @@ export class VillageLife {
         .catch(() => {})
     }
     this.projection.show({
-      heading: isLive ? `Review on now · ${presents(inReview)} in review` : `Last in review · ${presents(inReview)} today`,
+      heading: isLive ? `Review on now · ${presents(inReview)} in review` : `Last in review · ${presents(inReview)} ${this.words}`,
       title: publish.name,
       subtitle: `${publish.author} · ${publish.taskType ?? 'no task'} · ${publish.status}`,
       color: this.setting.wrappingOf(publish.taskType),
@@ -497,7 +518,9 @@ export class VillageLife {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
-    if (!this.isTold && !this.village.publishes.length) announce('No present yet today: the first publish wakes the village.')
+    if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No present yet today: the first publish wakes the village.' : `No present ${this.words}.`)
+    // Over a long span, AYON is asked for no more than its latest presents at once: said, not hidden.
+    if (!this.isTold && this.village.publishes.length >= MOST_PUBLISHES) announce(`Only the latest ${MOST_PUBLISHES} presents ${this.words} are shown.`)
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
     if (live.length) this.lastStirAt = Date.now()
@@ -528,12 +551,12 @@ export class VillageLife {
    * What became of each present has no hour: the rest of the score shows when the clock stops.
    */
   private showClock() {
-    const hour = hourAt(this.upTo - 1)
+    const hour = clockIn(this.span, this.upTo - 1)
     // Written only when the minute changes.
     if (hour === this.shownClock) return
     this.shownClock = hour
     const { project, publishes } = this.inView
-    showPlaque(`${this.named(project)} · ${hour}`, this.wayBack())
+    showPlaque(`${this.named(project)}${this.spanTag} · ${hour}`, this.wayBack())
     showScore([{ name: 'published', count: publishes.filter((publish) => publish.publishedAt < this.upTo).length, about: `Versions published by ${hour}` }])
     this.showHours(publishes, this.upTo - 1)
     this.showSigns()
@@ -544,6 +567,8 @@ export class VillageLife {
    * While the day is replayed a bar keeps its count to itself: its ledger lists the whole hour, also what the clock has not reached.
    */
   private showHours(publishes: Publish[], upTo: number) {
+    // The hours are those of a day: over another span, the strip is hidden.
+    if (this.span !== 'live') return showHours()
     const hours = byHour(publishes.map((publish) => publish.publishedAt), upTo)
     const run = steadyRun(hours)
     showHours(
@@ -581,7 +606,8 @@ export class VillageLife {
    * A day too long for AYON to tell whole has none: its true first present, and so the rank of every other, are not known.
    */
   private moments(): Moment[] {
-    return this.folder || this.village.publishes.length >= MOST_PUBLISHES ? [] : momentsOf(this.village.publishes)
+    // The moments are those of a day: over another span, there are none.
+    return this.span !== 'live' || this.folder || this.village.publishes.length >= MOST_PUBLISHES ? [] : momentsOf(this.village.publishes)
   }
 
   /** Tell the moments of the day that happened from one moment up to another, at the hour of the first: in one line, so that the news is not flooded. */
@@ -617,7 +643,7 @@ export class VillageLife {
     // The numbers come with the canoe: the verdict is played, then told.
     this.world.after(sentBackFrom.length * VERDICT_MS, () => {
       if (delivered) this.harbour.sail(DELIVERED_GOLD, `${delivered} delivered`)
-      announce(`Today so far${this.where()}: ${presents(made)} · ${inReview} in review · ${sentBack.length} sent back · ${delivered} delivered`)
+      announce(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}: ${presents(made)} · ${inReview} in review · ${sentBack.length} sent back · ${delivered} delivered`)
       this.tellFates()
     })
   }
@@ -634,7 +660,8 @@ export class VillageLife {
    * On a later one, what was published by then is already in the pile: only what is new since is replayed.
    */
   private showDay(day: Publish[]) {
-    const seen = recall()[this.village.project]
+    // What the player last saw counts for today only: another span is replayed whole.
+    const seen = this.span === 'live' ? recall()[this.village.project] : undefined
     const isNew = (publish: Publish) => publish.publishedAt > (seen?.upTo ?? 0)
     for (const publish of day) if (!isNew(publish)) this.stocked.add(publish.id)
     const news = day.filter(isNew)

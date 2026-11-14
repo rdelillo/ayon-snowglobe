@@ -1,4 +1,5 @@
 import './hud.css'
+import { SPANS, type Span } from '../model/span'
 import { setSound } from '../sound'
 import { announce } from './feed'
 
@@ -16,9 +17,13 @@ const sound = document.createElement('button')
 const snow = document.createElement('button')
 const replay = document.createElement('button')
 replay.hidden = true
+// The replay menu opens over its button: today live, the last day, the last week.
+const spans = document.createElement('div')
+spans.className = 'spans'
+spans.hidden = true
 folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, hours, folders)
-document.getElementById('tools')!.append(replay, sound, snow)
+document.getElementById('tools')!.append(spans, replay, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
@@ -76,12 +81,28 @@ export function pulseScore() {
   counter.classList.add('pulse')
 }
 
-/** Offer to see the day again from its start, unless it is being replayed now; without `onAsk`, the offer is withdrawn. */
-export function offerReplay(onAsk?: () => void, isReplaying = false) {
-  replay.hidden = !onAsk
+/**
+ * Offer the replay menu: live, the last day, the last week. `onPick` is told the span picked: the one shown now
+ * is seen again from its start, another is shown instead. Without `onPick`, the menu is withdrawn.
+ */
+export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live', isReplaying = false) {
+  replay.hidden = !onPick
   replay.disabled = isReplaying
-  replay.textContent = isReplaying ? 'Replaying…' : 'Replay the day'
-  replay.onclick = onAsk ?? null
+  replay.textContent = isReplaying ? 'Replaying…' : `${shown === 'live' ? 'Replay' : SPANS[shown].label} ▾`
+  if (!onPick || isReplaying) spans.hidden = true
+  replay.onclick = () => (spans.hidden = !spans.hidden)
+  spans.replaceChildren(
+    ...(Object.keys(SPANS) as Span[]).map((span) => {
+      const choice = document.createElement('button')
+      choice.textContent = span === shown ? `${span === 'live' ? 'Replay today' : `Replay ${SPANS[span].label.toLowerCase()}`} again` : span === 'live' ? 'Live: today' : `Replay ${SPANS[span].label.toLowerCase()}`
+      choice.setAttribute('aria-pressed', String(span === shown))
+      choice.onclick = () => {
+        spans.hidden = true
+        onPick?.(span)
+      }
+      return choice
+    }),
+  )
 }
 
 /**
