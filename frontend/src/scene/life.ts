@@ -139,14 +139,19 @@ function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
   })
 }
 
-/** A load rolls by itself on a little cart out of a building, along the roads, and into another. */
-function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void) {
+/**
+ * A load rolls by itself on a little cart out of a building, along the roads, and into another.
+ * Given a `name`, it can be pointed at and followed on its way.
+ */
+function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, name?: string) {
   load.position.y = CART_TOP
   const cart = world.add(new THREE.Group().add(SHAPES.cart.clone(), load))
+  const untrack = name ? world.track(cart, name) : () => {}
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
   rollAlong(world, cart, new THREE.CatmullRomCurve3(way, false, 'centripetal'), inHaste ? HASTE : STROLL, () => {
+    untrack()
     world.remove(cart)
     onArrival?.()
   })
@@ -180,7 +185,7 @@ export function bustle(world: World, roof: THREE.Vector3) {
  * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
-export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs }: Pick<Publish, 'taskType' | 'inputs'>, inHaste: boolean, onArrival: () => void) {
+export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void) {
   const { world, site, wrappingOf, roofs } = setting
   const { village } = site
   // A present is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
@@ -213,11 +218,11 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     if (canal) {
       const at = canal.findIndex((hex) => keyOf(hex) === keyOf(department.gate))
       const load = present(wrappingOf(taskType))
-      return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
+      return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce, name))
     }
     const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
     if (way === 'zipline') return zipline(world, roof, pileTop(), present(wrappingOf(taskType)), inHaste, bounce)
-    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce)
+    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce, name)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.
   for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())

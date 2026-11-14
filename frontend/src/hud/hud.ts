@@ -13,6 +13,9 @@ const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
 const replay = document.createElement('button')
+const photo = document.createElement('button')
+photo.textContent = 'Photo'
+photo.title = 'Save a picture of the village, without the signs'
 replay.hidden = true
 // The replay menu opens over its button: today live, the last day, the last week.
 const spans = document.createElement('div')
@@ -20,7 +23,7 @@ spans.className = 'spans'
 spans.hidden = true
 folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, folders)
-document.getElementById('tools')!.append(spans, replay, sound, snow)
+document.getElementById('tools')!.append(spans, replay, photo, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
@@ -67,6 +70,16 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
     } catch {
       // Not remembered, and that is all.
     }
+  }
+}
+
+/** The photo tool: `take` gives the picture, which is saved under `name` and a time stamp. */
+export function offerPhoto(take: () => string, name: () => string) {
+  photo.onclick = () => {
+    const link = document.createElement('a')
+    link.href = take()
+    link.download = `${name()} ${new Date().toISOString().slice(0, 16).replace(':', 'h')}.png`
+    link.click()
   }
 }
 

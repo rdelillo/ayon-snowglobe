@@ -52,6 +52,8 @@ export interface Shape {
 /** A building pointed at is outlined in gold, a little larger than itself. */
 const GLOW = new THREE.MeshBasicMaterial({ color: 0xffd75e, side: THREE.BackSide })
 const GLOW_GROWTH = 1.08
+/** A travelling thing this close to the pointer, on screen, can be pointed at and followed. */
+const FOLLOW_PX = 28
 /** A link of the chain: a thin golden arc over the roofs, with beads of light running along it towards what it feeds. */
 const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
 const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
@@ -230,6 +232,8 @@ export class World {
     })
     this.scene.remove(this.view.group)
     for (const timer of this.view.timers) clearTimeout(timer)
+    this.travelling.clear()
+    this.followed = undefined
     this.view = { group: new THREE.Group(), frames: new Set(), timers: new Set() }
     this.scene.add(this.view.group)
     for (const tag of this.tags) if (!tag.isKept) tag.element.remove()
@@ -274,6 +278,38 @@ export class World {
       this.frame(centre, width, room)
       this.controls.enabled = true
     })
+  }
+
+  /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
+  private readonly travelling = new Map<THREE.Object3D, string>()
+  /** The thing the camera follows, if any: the player takes the camera back by pressing on the map. */
+  private followed?: THREE.Object3D
+
+  /** Say that `thing` travels, named `name`, until it is told to stop: it can then be pointed at and followed. */
+  track(thing: THREE.Object3D, name: string): () => void {
+    this.travelling.set(thing, name)
+    return () => this.travelling.delete(thing)
+  }
+
+  /** The camera follows `thing` until it arrives, gently, keeping the distance and side it looks from. */
+  private follow(thing: THREE.Object3D) {
+    this.followed = thing
+    const stop = this.onFrame(() => {
+      if (this.followed !== thing || !thing.parent) {
+        if (this.followed === thing) this.followed = undefined
+        return stop()
+      }
+      const step = thing.getWorldPosition(new THREE.Vector3()).sub(this.controls.target).multiplyScalar(0.12)
+      this.controls.target.add(step)
+      this.camera.position.add(step)
+    })
+  }
+
+  /** A picture of the map as it is now, without anything floating over it: a PNG, as a data URL. */
+  photo(): string {
+    // Drawn again just before it is read: the picture on screen may already have been handed over.
+    this.renderer.render(this.scene, this.camera)
+    return this.renderer.domElement.toDataURL('image/png')
   }
 
   /**
@@ -391,9 +427,16 @@ export class World {
     canvas.after(hint)
 
     /** What is under the pointer: nothing during a journey, or off the map. */
-    const targetAt = (event: PointerEvent) => {
+    const targetAt = (event: PointerEvent): Target | undefined => {
       if (!this.controls.enabled) return undefined
       const { left, top, width, height } = canvas.getBoundingClientRect()
+      // Something travelling close to the pointer comes first: a click follows it.
+      for (const [thing, name] of this.travelling) {
+        if (!thing.parent) continue
+        const on = thing.getWorldPosition(new THREE.Vector3()).project(this.camera)
+        const [x, y] = [left + ((on.x + 1) / 2) * width, top + ((1 - on.y) / 2) * height]
+        if (Math.hypot(x - event.clientX, y - event.clientY) < FOLLOW_PX) return { hint: `${name} · click to follow`, onClick: () => this.follow(thing) }
+      }
       ray.setFromCamera(new THREE.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), this.camera)
       const point = ray.ray.intersectPlane(CLICK_HEIGHT, new THREE.Vector3())
       return point ? this.pick(point) : undefined
@@ -449,6 +492,8 @@ export class World {
     canvas.addEventListener('pointerleave', (event) => event.pointerType !== 'touch' && this.forgetPointer())
     canvas.addEventListener('pointerdown', () => {
       hint.hidden = true
+      // Pressing on the map takes the camera back.
+      this.followed = undefined
     })
   }
 

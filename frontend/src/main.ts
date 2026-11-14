@@ -3,7 +3,7 @@ import { fetchActiveProjects } from './ayon/api'
 import { CREATED } from './ayon/follow'
 import { listen } from './ayon/live'
 import { waitForSession } from './ayon/session'
-import { offerSnow, showPlaque } from './hud/hud'
+import { offerPhoto, offerSnow, showPlaque } from './hud/hud'
 import { presents } from './hud/sign'
 import { recall } from './memory'
 import { darkness, hourAt, hourOf } from './model/time'
@@ -143,6 +143,8 @@ async function start() {
   overValley()
   reloadTomorrow()
   followDaylight(world)
+  // A picture of what is in view, named after the village visited or the valley.
+  offerPhoto(() => world.photo(), () => visited?.project.name ?? 'valley')
   offerSnow((isSnowy) => {
     setSnow(isSnowy)
     world.isSnowing = isSnowy
