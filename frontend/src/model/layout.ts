@@ -122,30 +122,58 @@ export interface Place {
 }
 
 /**
- * A village is built around its church, which stands in the middle of a small plaza.
- * The main street winds away from the plaza westwards and eastwards, with the departments
- * on both sides; a lane leaves the plaza for the bridge over the river.
+ * A village is built in rounds around its church, which stands in the middle of a small plaza
+ * with the warehouse, the review ground, the pile of the day and the campfire.
+ * A round street circles the plaza, and the departments stand in a crown around that street;
+ * a large village has a second street and a second crown around the first. A lane leaves southwards
+ * for the bridge over the river, and a road westwards for the mill.
  */
 export interface VillagePlan {
   church: Hex
   departments: Map<string, Place>
-  /** The campfire, the review tent and the pile of the day's presents, on the plaza. */
+  /** On the plaza: the campfire, the review ground, the pile of the day's presents, the warehouse. */
   fire: Hex
   tent: Hex
   stock: Hex
-  /** The mill, by the wheat fields at the west end of the street. */
+  warehouse: Hex
+  /** The mill, by the wheat fields at the end of the road that leaves the village westwards. */
   mill: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
   dock: Place
   bridge: Hex
+  /** How many hexagons the village reaches from its church: its last crown. */
+  reach: number
 }
 
-/** The street never runs straight for long: west, north-west, west, south-west, and again. */
-const WESTWARDS = [WEST, NORTH_WEST, WEST, SOUTH_WEST]
-const EASTWARDS = [EAST, NORTH_EAST, EAST, SOUTH_EAST]
-/** The lane from the plaza to the far bank: the second step crosses the bridge. */
-const LANE = [SOUTH_EAST, SOUTH_WEST, SOUTH_WEST]
-/** The sides of a street hexagon a building can stand on: to the north of it, then to the south. */
+/** How many steps lie between two hexagons. */
+export function distance(a: Hex, b: Hex): number {
+  const [q, r] = [a.q - b.q, a.r - b.r]
+  return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r))
+}
+
+/** The hexagons at `radius` steps from one, in a round: from the east, anticlockwise. */
+export function ringOf(centre: Hex, radius: number): Hex[] {
+  const ring: Hex[] = []
+  let hex = step(centre, EAST, radius)
+  for (const direction of [NORTH_WEST, WEST, SOUTH_WEST, SOUTH_EAST, EAST, NORTH_EAST]) {
+    for (let nth = 0; nth < radius; nth++) {
+      ring.push(hex)
+      hex = step(hex, direction)
+    }
+  }
+  return ring
+}
+
+/** The direction that leads from a hexagon to a neighbour of it. */
+const towards = (from: Hex, to: Hex) => DIRECTIONS.findIndex(({ q, r }) => from.q + q === to.q && from.r + r === to.r)
+
+/** The road to the mill crosses the crown straight, then never runs straight for long: north-west, west, south-west, and again. */
+const WESTWARDS = [WEST, WEST, NORTH_WEST, WEST, SOUTH_WEST]
+/** The lane to the bridge zigzags southwards. */
+const SOUTHWARDS = [SOUTH_EAST, SOUTH_WEST]
+/** Around the church: who stands on which side of the plaza. The east and the south-west are left free to walk through. */
+const [WAREHOUSE_SIDE, REVIEW_SIDE, FIRE_SIDE, PILE_SIDE] = [NORTH_EAST, NORTH_WEST, WEST, SOUTH_EAST]
+/** The sides of a road hexagon a building can stand on: to the north of it, then to the south. */
 const SIDES = [
   [NORTH_WEST, NORTH_EAST],
   [SOUTH_WEST, SOUTH_EAST],
@@ -154,38 +182,61 @@ const SIDES = [
 /** Lay a village on a land, around the origin. The river is not its own: see `layoutValley`. */
 function layVillage(land: Land, taskTypes: string[]): VillagePlan {
   const church = { q: 0, r: 0 }
-  const ring = DIRECTIONS.map((_, direction) => step(church, direction))
-  for (const hex of [church, ...ring]) land.tiles.set(keyOf(hex), 'plaza')
+  const plaza = ringOf(church, 1)
+  for (const hex of [church, ...plaza]) land.tiles.set(keyOf(hex), 'plaza')
   // Every side of the plaza leads to the church.
-  ring.forEach((hex, direction) => trace(land, 'road', hex, [(direction + 3) % 6]))
+  plaza.forEach((hex) => trace(land, 'road', hex, [towards(hex, church)]))
 
-  const [, bridge] = trace(land, 'road', ring[SOUTH_WEST], LANE)
+  // As many crowns as the departments need. A street runs round at every even distance from the church,
+  // a crown of buildings at every odd one after it: six hexagons per step from the church, less the two
+  // that the lane and the road to the mill cross. The first crown holds 16, the second 28.
+  let [crowns, room] = [1, 16]
+  while (room < taskTypes.length) room += 12 * ++crowns + 4
+  const reach = 2 * crowns + 1
+  const streets = Array.from({ length: crowns }, (_, nth) => ringOf(church, 2 * nth + 2))
+  for (const street of streets) {
+    trace(land, 'road', street[0], street.map((hex, nth) => towards(hex, street[(nth + 1) % street.length])))
+  }
+
+  // The first street is joined to the plaza where the plaza is free: from its east and from its south-west.
+  const first = streets[0]
+  for (const [nth, side] of [[1, EAST], [11, EAST], [7, SOUTH_WEST], [9, SOUTH_WEST]]) trace(land, 'road', first[nth], [towards(first[nth], plaza[side])])
+
+  /** A road that leaves the first street outwards, crossing the crowns and the streets, until it is out of the village. */
+  const leave = (from: Hex, pattern: number[]): Hex[] => {
+    const steps: number[] = []
+    for (let hex = from; distance(hex, church) <= reach; hex = step(hex, steps.at(-1)!)) steps.push(pattern[steps.length % pattern.length])
+    return trace(land, 'road', from, steps)
+  }
+
+  // The lane leaves by the south, and crosses the river two steps further: the bridge is the first of them.
+  const lane = leave(first[9], SOUTHWARDS)
+  const [bridge] = trace(land, 'road', lane.at(-1)!, [SOUTH_WEST, SOUTH_WEST])
   land.tiles.set(keyOf(bridge), 'bridge')
+  // The road to the mill leaves by the west.
+  const end = leave(first[7], WESTWARDS).at(-1)!
 
-  // A street hexagon has room for a building on each side, less where the street bends:
-  // both streets are made long enough for three buildings out of four places, and two to spare.
-  const length = Math.ceil(taskTypes.length / 3) + 2
-  const streets = [trace(land, 'road', ring[WEST], repeat(WESTWARDS, length)), trace(land, 'road', ring[EAST], repeat(EASTWARDS, length))]
+  // Departments settle around each street, spread evenly round the crown: the first crown first.
+  const departments = new Map<string, Place>()
+  let settled = 0
+  streets.forEach((street, nth) => {
+    const crown = ringOf(church, 2 * nth + 3).filter((hex) => !land.tiles.has(keyOf(hex)))
+    const here = Math.min(crown.length, taskTypes.length - settled)
+    for (let slot = 0; slot < here; slot++) {
+      const spot = crown[Math.floor((slot * crown.length) / here)]
+      const gate = street.find((hex) => towards(spot, hex) >= 0)!
+      land.tiles.set(keyOf(spot), 'built')
+      departments.set(taskTypes[settled++], { spot, gate })
+    }
+  })
 
-  /** Take the first free hexagon on a side of a street hexagon, if any. */
+  /** Take the first free hexagon on a side of a road hexagon, if any. */
   const settle = (gate: Hex, side: number[]): Place | undefined => {
     const spot = side.map((direction) => step(gate, direction)).find((hex) => !land.tiles.has(keyOf(hex)))
     if (spot) land.tiles.set(keyOf(spot), 'built')
     return spot && { spot, gate }
   }
-
-  // Departments settle from the plaza outwards: by turns on the west and east streets, north then south.
-  const slots = streets[0].flatMap((_, along) => SIDES.flatMap((side) => streets.map((street) => ({ gate: street[along], side }))))
-  const departments = new Map<string, Place>()
-  let next = 0
-  for (const taskType of taskTypes) {
-    let place: Place | undefined
-    while (!place && next < slots.length) place = settle(slots[next].gate, slots[next++].side)
-    if (place) departments.set(taskType, place)
-  }
-
-  // The mill and its wheat fields close the west street.
-  const end = streets[0].at(-1)!
+  // The mill and its wheat fields close the road to the west.
   const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
@@ -194,12 +245,14 @@ function layVillage(land: Land, taskTypes: string[]): VillagePlan {
   return {
     church,
     departments,
-    fire: ring[NORTH_EAST],
-    tent: ring[NORTH_WEST],
-    stock: ring[SOUTH_EAST],
+    fire: plaza[FIRE_SIDE],
+    tent: plaza[REVIEW_SIDE],
+    stock: plaza[PILE_SIDE],
+    warehouse: plaza[WAREHOUSE_SIDE],
     mill,
     dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) },
     bridge,
+    reach,
   }
 }
 
@@ -215,7 +268,7 @@ export interface ValleyLayout extends Land {
 }
 
 /** Hexagons of forest between two villages, and around the outermost ones. */
-const FOREST = 4
+const FOREST = 6
 /** The river goes two hexagons east, the first being straight enough for a bridge, then winds south and back. */
 const RIVERWARDS = [EAST, EAST, SOUTH_EAST, EAST, NORTH_EAST]
 /** How far east the river is after each round of its pattern: bridges must stand that far apart. */
@@ -250,9 +303,11 @@ export function layoutValley(villages: string[][]): ValleyLayout {
       fire: add(village.fire, by),
       tent: add(village.tent, by),
       stock: add(village.stock, by),
+      warehouse: add(village.warehouse, by),
       mill: moved(village.mill, by),
       dock: moved(village.dock, by),
       bridge: add(village.bridge, by),
+      reach: village.reach,
     })
   })
 

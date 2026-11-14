@@ -51,6 +51,11 @@ export class World {
   darkness = 0
   /** Whether snow is falling. */
   isSnowing = false
+  /** The colour of the sky, and of the haze: it changes with the hour. */
+  get skyColor(): THREE.Color {
+    return this.scene.background as THREE.Color
+  }
+
   /** While a day is replayed, the light is that of the hour replayed: the real hour waits. */
   isLightHeld = false
   /** The point of the map the camera looks at. */

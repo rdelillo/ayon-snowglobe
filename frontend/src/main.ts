@@ -7,6 +7,7 @@ import { offerSnow, showPlaque } from './hud/hud'
 import { presents } from './hud/sign'
 import { recall } from './memory'
 import { darkness, hourAt, hourOf } from './model/time'
+import { addMist } from './scene/sky'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
@@ -96,6 +97,8 @@ async function start() {
     // In a village, the plaque says its name: those floating over the valley would only be in the way.
     for (const each of valley.sites) each.sign.hidden = true
     world.pick = () => undefined
+    // Seen from a village, the rest of the valley lies under a sea of mist.
+    addMist(world, toWorld(site.village.church), site.radius)
     world.travelTo(site.stage.centre, site.stage.width, site.width)
     new VillageLife(world, session, site.project, valley.layout, site, () => {
       // What was created while the player was in the village is no news to them: the count starts again, and says since when.

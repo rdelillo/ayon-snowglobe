@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIRECTIONS, downriver, eastOf, hexOf, isWild, keyOf, layoutValley, route, type Hex, type Land, type VillagePlan } from './layout'
+import { DIRECTIONS, distance, downriver, eastOf, hexOf, isWild, keyOf, layoutValley, ringOf, route, type Hex, type Land, type VillagePlan } from './layout'
 
 function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
@@ -22,14 +22,38 @@ describe('a village', () => {
     expect(route(land, empty.mill.gate, empty.dock.gate).length).toBeGreaterThan(2)
   })
 
-  it('has its church in the middle of a plaza, with the fire, the tent and the stock', () => {
-    const { land, village: { church, fire, tent, stock } } = village(4)
+  it('has its church in the middle of a plaza, with the fire, the review ground, the pile and the warehouse', () => {
+    const { land, village: { church, fire, tent, stock, warehouse } } = village(4)
     expect(groundAt(land, church)).toBe('plaza')
     for (const step of DIRECTIONS) expect(groundAt(land, { q: church.q + step.q, r: church.r + step.r })).toBe('plaza')
-    expect(areNeighbours(fire, church)).toBe(true)
-    expect(areNeighbours(tent, church)).toBe(true)
-    expect(areNeighbours(stock, church)).toBe(true)
-    expect(new Set([fire, tent, stock].map(keyOf)).size).toBe(3)
+    for (const place of [fire, tent, stock, warehouse]) expect(areNeighbours(place, church)).toBe(true)
+    expect(new Set([fire, tent, stock, warehouse].map(keyOf)).size).toBe(4)
+  })
+
+  it.each([1, 8, 16])('stands %i departments in one crown around the street that circles the plaza', (count) => {
+    const { land, village: { church, departments, reach } } = village(count)
+    expect(reach).toBe(3)
+    for (const { spot, gate } of departments.values()) {
+      expect(distance(spot, church)).toBe(3)
+      expect(distance(gate, church)).toBe(2)
+    }
+    // The street goes all the way round.
+    for (const hex of ringOf(church, 2)) expect(groundAt(land, hex)).toBe('road')
+  })
+
+  it('builds a second street and a second crown for a large project', () => {
+    const { land, village: { church, departments, reach } } = village(30)
+    expect(reach).toBe(5)
+    expect(new Set([...departments.values()].map(({ spot }) => distance(spot, church)))).toEqual(new Set([3, 5]))
+    for (const hex of ringOf(church, 4)) expect(groundAt(land, hex)).toBe('road')
+  })
+
+  it('spreads a few departments round the crown instead of crowding one side', () => {
+    const { village: { church, departments } } = village(4)
+    const easts = [...departments.values()].map(({ spot }) => Math.sign(eastOf(spot) - eastOf(church)))
+    const souths = [...departments.values()].map(({ spot }) => Math.sign(spot.r - church.r))
+    expect(new Set(easts).size).toBeGreaterThan(1)
+    expect(new Set(souths).size).toBeGreaterThan(1)
   })
 
   it.each([1, 2, 8, 16, 30, 40])('gives each of %i departments its own ground, beside its gate', (count) => {
@@ -56,12 +80,6 @@ describe('a village', () => {
       way.slice(1).forEach((hex, index) => expect(areNeighbours(hex, way[index])).toBe(true))
       for (const hex of way) expect(['road', 'plaza']).toContain(groundAt(land, hex))
     }
-  })
-
-  it('has a street that winds from one row to another', () => {
-    const { land, village: { mill, church } } = village(16)
-    const rows = route(land, mill.gate, church).map((hex) => hex.r)
-    expect(new Set(rows).size).toBeGreaterThan(1)
   })
 
   it('crosses the river by a bridge, where the river runs straight, and moors the canoe on the water', () => {

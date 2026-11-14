@@ -133,3 +133,36 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     fireflies.position.y = 0.15 * Math.sin(seconds)
   })
 }
+
+/** A sea of mist lies this high: over the roofs and the trees. Its inner edge thins out over this distance. */
+const [MIST_HEIGHT, MIST_EDGE, MIST_REACH] = [3.6, 7, 4000]
+
+/**
+ * A sea of mist around a clearing: from a village, the rest of the valley is out of sight.
+ * A flat ring over the roofs, of the colour of the sky, clear at its inner edge and thick a little further out.
+ */
+export function addMist(world: World, centre: THREE.Vector3, radius: number) {
+  const [SIDES, rings] = [48, [radius, radius + MIST_EDGE, MIST_REACH]]
+  const [points, shades, faces]: [number[], number[], number[]] = [[], [], []]
+  rings.forEach((reach, ring) => {
+    for (let side = 0; side < SIDES; side++) {
+      const bearing = (side / SIDES) * Math.PI * 2
+      points.push(Math.cos(bearing) * reach, 0, Math.sin(bearing) * reach)
+      // White, and as thick as the ring is far out: nothing at the inner edge.
+      shades.push(1, 1, 1, ring === 0 ? 0 : 1)
+      if (ring === 0) continue
+      const [here, next] = [ring * SIDES + side, ring * SIDES + ((side + 1) % SIDES)]
+      faces.push(here - SIDES, next - SIDES, here, next - SIDES, next, here)
+    }
+  })
+  const shape = new THREE.BufferGeometry()
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(shades, 4))
+  shape.setIndex(faces)
+  const veil = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })
+  const mist = world.add(new THREE.Mesh(shape, veil))
+  mist.position.copy(centre).setY(MIST_HEIGHT)
+  mist.renderOrder = 2
+  // The mist is of the colour of the sky, whatever the hour.
+  world.onFrame(() => veil.color.copy(world.skyColor))
+}
