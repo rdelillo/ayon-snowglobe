@@ -64,11 +64,6 @@ const SESSIONS_MS = 60_000
 /** The ledger is this wide, with its margin, on the right: what it lists is brought to the middle of the rest of the screen. */
 const LEDGER_PX = 452
 const ledgerShare = () => Math.min(0.6, LEDGER_PX / Math.max(1, innerWidth))
-/** How long ago a moment was, in words: 'just now', '4 min ago'. */
-const agoOf = (at: number) => {
-  const minutes = Math.round((Date.now() - at) / 60_000)
-  return minutes < 1 ? 'just now' : `${minutes} min ago`
-}
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
 const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
 
@@ -400,7 +395,11 @@ export class VillageLife {
       const holds = (publish: Publish) => publish.taskType === taskType
       const say = (made: number) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
-        const working = (this.timelapse ? [] : (openSessions(this.workfiles, Date.now()).get(taskType) ?? [])).map(({ author, app, savedAt }) => `${author} in ${app} (saved ${agoOf(savedAt)})`)
+        // Who works there now, counted by application: a long list of names would hide the rest.
+        const sittings = this.timelapse ? [] : (openSessions(this.workfiles, Date.now()).get(taskType) ?? [])
+        const byApp = new Map<string, number>()
+        for (const { app } of sittings) byApp.set(app, (byApp.get(app) ?? 0) + 1)
+        const working = [...byApp].map(([app, count]) => `${count} in ${app}`)
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
         return [`${taskType} workshop`, `${presents(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
