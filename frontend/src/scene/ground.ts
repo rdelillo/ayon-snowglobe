@@ -12,6 +12,8 @@ const [HILLS, ROCKS] = [0.05, 0.12]
 const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
 /** A hexagon is 2 wide: trees stay this far from its centre at most, within its own ground. */
 const TREE_REACH = 0.8
+/** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
+const IN_VILLAGE = 2.6
 
 /** What the wind moves: the time in seconds and the strength of the wind, from 0 to 1. Set by the sky. */
 export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
@@ -112,8 +114,8 @@ export function layLand(world: World, land: Land): THREE.Vector3[] {
       else if (isOpen && what < HILLS) things.add(`hills_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_trees`, at, Math.floor(noise(hex, 2) * 6))
       else {
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
-        // The forest is thick in the wild; beside roads and buildings a tree at most, so that who walks there is seen.
-        plant(trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, 0.7))
+        // The forest is thick in the wild; in the village, a grove between the streets and the workshops.
+        plant(trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE))
       }
     }
   }

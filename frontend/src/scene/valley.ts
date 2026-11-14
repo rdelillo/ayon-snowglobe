@@ -23,6 +23,9 @@ const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.M
 /** The valley is never seen from closer than this, however few its villages. */
 const SMALLEST_VIEW = 44
 
+/** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
+const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
+const GROVE_SIZE = 1.1
 /** What lies about the yard of a workshop: each gets three of these, by turns. */
 const YARD = ['barrel', 'resource_lumber', 'sack', 'crate_B_small', 'pallet', 'wheelbarrow', 'bucket_water']
 
@@ -89,7 +92,11 @@ export function buildValley(world: World, projects: Project[]): Valley {
         const building = buildingFor(departments.map((each) => each.taskType), nth, color)
         const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
         const turn = Math.atan2(door.x - at.x, door.z - at.z)
-        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), building, spot, turn, height: heightOf(building), color, yard: village.yards.get(taskType) ?? [] })
+        // The lots it may spread onto are woods until it does: two trees on each, cleared when it grows over them.
+        const yard = village.yards.get(taskType) ?? []
+        const groves = yard.map((hex, lot) => GROVE.map(([name, x, z], nth) => buildings.add(name, toWorld(hex).add(new THREE.Vector3(x, 0, z)), lot + nth * 2, GROVE_SIZE)))
+        const clear = (lot: number, isCleared: boolean) => groves[lot]?.forEach((tree) => buildings.resize(tree, isCleared ? 0 : GROVE_SIZE))
+        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), clear, building, spot, turn, height: heightOf(building), color, yard })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]

@@ -38,6 +38,8 @@ export interface Workshop {
   color: string
   /** The lots beside its own it can spread onto. */
   yard: Hex[]
+  /** Clear the trees off the nth of those lots as it spreads onto it, or let them grow back. */
+  clear: (lot: number, isCleared: boolean) => void
 }
 
 /**
@@ -65,14 +67,23 @@ export class Growth {
       shown.size = size
       this.onSize(taskType, workshop.height * size)
       // The lots it covers beyond its own: added or taken away, one by one.
-      while (shown.lots.length < lots) shown.lots.push(this.lay(workshop, workshop.yard[shown.lots.length]))
-      while (shown.lots.length > lots) this.world.remove(shown.lots.pop()!)
+      while (shown.lots.length < lots) {
+        workshop.clear(shown.lots.length, true)
+        shown.lots.push(this.lay(workshop, workshop.yard[shown.lots.length]))
+      }
+      while (shown.lots.length > lots) {
+        this.world.remove(shown.lots.pop()!)
+        workshop.clear(shown.lots.length, false)
+      }
     }
   }
 
-  /** Every building back to the size the valley draws it at. */
+  /** Every building back to the size the valley draws it at, and the lots it spread onto back to woods. */
   undo() {
-    for (const workshop of this.workshops.values()) workshop.resize(1)
+    for (const workshop of this.workshops.values()) {
+      workshop.resize(1)
+      workshop.yard.forEach((_, lot) => workshop.clear(lot, false))
+    }
   }
 
   /** A building grows from one size to another, overshooting a little, as if it sprang up. */
