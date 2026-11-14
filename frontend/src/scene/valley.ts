@@ -95,10 +95,12 @@ export function buildValley(world: World, projects: Project[]): Valley {
         const yard = village.yards.get(taskType) ?? []
         const groves = yard.map((hex, lot) => GROVE.map(([name, x, z], nth) => buildings.add(name, toWorld(hex).add(new THREE.Vector3(x, 0, z)), lot + nth * 2, GROVE_SIZE)))
         const clear = (lot: number, isCleared: boolean) => groves[lot]?.forEach((tree) => buildings.resize(tree, isCleared ? 0 : GROVE_SIZE))
-        const { props, ground } = LANDS[quarterOf(taskType)]
+        const { props, ground, buildings: kinds, roof } = LANDS[quarterOf(taskType)]
+        // The other kinds of its land first, so that a large parcel is not one building three times.
+        const annexes = [...kinds.filter((kind) => !building.includes(`_${kind}_`)), ...kinds].map((kind) => `building_${kind}_${roof}`)
         const things: [Copy, number][] = []
         const own = (isShown: boolean) => things.forEach(([thing, size]) => buildings.resize(thing, isShown ? size : 0))
-        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, spot, turn, height: heightOf(building), color, ground, yard })
+        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]

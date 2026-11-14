@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { copyOf, toWorld } from '../art/kit'
 import { lotsFor, sizeFor } from '../model/growth'
 import type { Hex } from '../model/layout'
-import type { World } from './world'
+import type { Shape, World } from './world'
 
-/** The building of a large parcel is drawn this much larger than the pack's: on two lots, on three. */
-const LARGE = [1, 1.45, 1.75]
+/** On a large parcel, the workshop's own building grows a little: on two lots, on three. */
+const MAIN = [1, 1.15, 1.25]
+/** The other buildings of a large parcel are smaller, and not all alike: the first, the second. */
+const ANNEXES = [0.8, 0.62]
 /** How long a building takes to grow or shrink to its new size, with a small overshoot. */
 const GROW_S = 0.8
 /** A hexagon is 2 wide between two sides: this far from its middle to a corner. The edge of a parcel is this thick. */
@@ -25,10 +27,13 @@ const plainOf = (color: string | number) => {
 export interface Workshop {
   /** Draws the building at a size, 1 being the pack's. */
   resize: (size: number) => void
-  /** Shows the lot it stands on as the valley draws it, its edge and its things, or hides it under a large parcel. */
+  /** Shows the edge and the things of the lot it stands on, or hides them under a large parcel. */
   own: (isShown: boolean) => void
   /** The pack's name of its building, where it stands and which way it faces. */
   building: string
+  at: THREE.Vector3
+  /** The buildings of its land it adds on a large parcel, in turn: of other kinds, under the same roofs. */
+  annexes: string[]
   spot: Hex
   turn: number
   /** How tall the building is at size 1. */
@@ -72,8 +77,9 @@ function outline(middles: THREE.Vector3[]): THREE.BufferGeometry {
 
 /**
  * The workshops of a village grow with what they made, as in a city builder: a busy workshop takes the lots beside
- * its own into one large parcel, edged in its colour on the ground of its land, with one large building in its middle.
- * `onSize` is told where the top of a building now is, for its sign to follow.
+ * its own into one large parcel, edged in its colour on the ground of its land. Its own building grows a little,
+ * and smaller buildings of its land, each of its own size, stand on the lots it took.
+ * `onSize` is told where the top of its building now is, for its sign to follow.
  */
 export class Growth {
   private readonly shown = new Map<string, { size: number; lots: number; parcel?: THREE.Object3D }>()
@@ -102,18 +108,25 @@ export class Growth {
         workshop.own(!lots)
         shown.lots = lots
       }
-      // On a large parcel, its own building gives way to the large one.
-      const size = lots ? 0 : sizeFor(count)
-      if (size !== shown.size) lots ? workshop.resize(0) : this.grow(workshop.resize, shown.size, size)
+      const size = lots ? MAIN[lots] : sizeFor(count)
+      if (size !== shown.size) this.grow(workshop.resize, shown.size, size)
       shown.size = size
-      const middle = this.middleOf(workshop, lots)
-      this.onSize(taskType, middle.setY(workshop.height * (lots ? LARGE[lots] : size)))
+      this.onSize(taskType, toWorld(workshop.spot, workshop.height * size))
     }
   }
 
   /** How many lots beyond its own a workshop covers now. */
   spread(taskType: string): number {
     return this.shown.get(taskType)?.lots ?? 0
+  }
+
+  /** The buildings a workshop stands in now: its own, and those on the lots it took. */
+  shapesOf(taskType: string): Shape[] {
+    const workshop = this.workshops.get(taskType)
+    if (!workshop) return []
+    const { size, lots } = this.shown.get(taskType) ?? { size: 1, lots: 0 }
+    const annexes = workshop.yard.slice(0, lots).map((hex, nth) => ({ name: workshop.annexes[nth % workshop.annexes.length], at: toWorld(hex), turn: workshop.turn, size: ANNEXES[nth] }))
+    return [{ name: workshop.building, at: workshop.at, turn: workshop.turn, size }, ...annexes]
   }
 
   /** Every building back to the size the valley draws it at, and the lots it spread onto back to woods. */
@@ -123,12 +136,6 @@ export class Growth {
       workshop.own(true)
       workshop.yard.forEach((_, lot) => workshop.clear(lot, false))
     }
-  }
-
-  /** The middle of a workshop's parcel, its own lot and those it took. */
-  private middleOf({ spot, yard }: Workshop, lots: number): THREE.Vector3 {
-    const hexes = [spot, ...yard.slice(0, lots)]
-    return hexes.reduce((sum, hex) => sum.add(toWorld(hex)), new THREE.Vector3()).divideScalar(hexes.length)
   }
 
   /** Something grows from one size to another, overshooting a little, as if it sprang up. */
@@ -142,7 +149,7 @@ export class Growth {
     })
   }
 
-  /** One large parcel over a workshop's lot and `lots` more: the ground of its land, its edge, and a large building. */
+  /** One large parcel over a workshop's lot and `lots` more: the ground of its land, its edge, a building on each lot taken. */
   private lay(workshop: Workshop, lots: number): THREE.Object3D {
     const middles = [workshop.spot, ...workshop.yard.slice(0, lots)].map((hex) => toWorld(hex))
     const parcel = new THREE.Group()
@@ -155,11 +162,14 @@ export class Growth {
     parcel.add(new THREE.Mesh(outline(middles), plainOf(workshop.color)))
     // Its edge is its own shape: let go of when the parcel is.
     parcel.userData.edge = parcel.children.at(-1)
-    const building = copyOf(workshop.building)
-    building.position.copy(this.middleOf(workshop, lots))
-    building.rotation.y = workshop.turn
-    parcel.add(building)
-    this.grow((size) => building.scale.setScalar(size), 0.01, LARGE[lots])
+    workshop.yard.slice(0, lots).forEach((hex, nth) => {
+      // Facing the way the workshop does: one place of work, not neighbours.
+      const annex = copyOf(workshop.annexes[nth % workshop.annexes.length])
+      annex.position.copy(toWorld(hex))
+      annex.rotation.y = workshop.turn
+      parcel.add(annex)
+      this.grow((size) => annex.scale.setScalar(size), 0.01, ANNEXES[nth])
+    })
     return this.world.add(parcel)
   }
 }

@@ -27,7 +27,7 @@ import { Villagers } from './people'
 import { Stock } from './pile'
 import { Chimneys } from './trimmings'
 import type { Site } from './valley'
-import type { Target, World } from './world'
+import type { Shape, Target, World } from './world'
 
 /** The day so far is replayed in at most this many milliseconds: when entering a village, or on request. */
 const REPLAY_MS = 45_000
@@ -349,12 +349,12 @@ export class VillageLife {
      * Something at `hex` that holds some of the day's presents: `say` tells how many, a click lists them.
      * `isThere` tells whether it stands there now: a lot answers only once its workshop has spread onto it.
      */
-    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}) => {
+    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, shapes = (): Shape[] => []) => {
       targets.set(keyOf(hex), () => {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Nothing to list is not offered as a list.
-        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds), onPick()) } : { hint: say(count), at: toWorld(hex) }
+        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds), onPick()), shapes: shapes() } : { hint: say(count), at: toWorld(hex), shapes: shapes() }
       })
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${presents(count)}`)
@@ -393,9 +393,11 @@ export class VillageLife {
       }
       // A click on a workshop also takes the eye a little closer to its land.
       const closer = () => this.world.lookCloser(this.landMiddles.get(quarterOf(taskType)) ?? toWorld(spot))
-      offer(spot, taskType, holds, say, undefined, closer)
+      // Pointed at, all the buildings of the workshop light up, wherever on its parcel the pointer is.
+      const shapes = () => this.growth.shapesOf(taskType)
+      offer(spot, taskType, holds, say, undefined, closer, shapes)
       // The lots it spread onto answer as its own does.
-      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer))
+      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
 

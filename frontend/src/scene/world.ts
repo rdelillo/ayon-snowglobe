@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { MapControls } from 'three/addons/controls/MapControls.js'
-import { WATER } from '../art/kit'
+import { copyOf, WATER } from '../art/kit'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
@@ -37,7 +37,19 @@ export interface Target {
   /** Where it stands and how far it reaches, in hexagon widths: a ring shows there while it is pointed at. */
   at?: THREE.Vector3
   reach?: number
+  /** The buildings it is, lit up while it is pointed at, in place of the ring. */
+  shapes?: Shape[]
 }
+/** A building of the pack as it stands: its name, where, turned how far, at what size. */
+export interface Shape {
+  name: string
+  at: THREE.Vector3
+  turn: number
+  size: number
+}
+/** A building pointed at is outlined in gold, a little larger than itself. */
+const GLOW = new THREE.MeshBasicMaterial({ color: 0xffd75e, side: THREE.BackSide })
+const GLOW_GROWTH = 1.08
 type Pick = (point: THREE.Vector3) => Target | undefined
 
 /**
@@ -320,6 +332,26 @@ export class World {
     ring.visible = false
     ring.renderOrder = 1
     this.scene.add(ring)
+    // The buildings pointed at, outlined: drawn again only when what is pointed at changes.
+    const glow = new THREE.Group()
+    let glowing = ''
+    this.scene.add(glow)
+    const light = (shapes: Shape[] = []) => {
+      const key = shapes.map(({ name, at, size }) => `${name}${at.x}${at.z}${size}`).join()
+      if (key === glowing) return
+      glowing = key
+      glow.clear()
+      for (const { name, at, turn, size } of shapes) {
+        const outline = copyOf(name)
+        outline.traverse((part) => {
+          if (part instanceof THREE.Mesh) part.material = GLOW
+        })
+        outline.position.copy(at)
+        outline.rotation.y = turn
+        outline.scale.setScalar(size * GLOW_GROWTH)
+        glow.add(outline)
+      }
+    }
     const hint = document.createElement('span')
     hint.className = 'label hint'
     hint.hidden = true
@@ -352,7 +384,9 @@ export class World {
     /** Say what something is, beside the pointer, with a ring around it; or take both away. */
     const point = (target: Target | undefined, event: PointerEvent) => {
       hint.hidden = !target
-      ring.visible = !!target?.at
+      // Buildings light up; a place without one has a ring around it.
+      light(target?.shapes)
+      ring.visible = !!target?.at && !target.shapes?.length
       if (target?.at) ring.position.copy(target.at).setY(0.06)
       ring.scale.setScalar(target?.reach ?? 1)
       if (!target) return
@@ -374,6 +408,7 @@ export class World {
     this.forgetPointer = () => {
       hint.hidden = true
       ring.visible = false
+      light()
       touched = undefined
     }
     canvas.addEventListener('wheel', this.forgetPointer)
