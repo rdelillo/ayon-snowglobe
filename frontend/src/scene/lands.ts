@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import type { Hex } from '../model/layout'
+import { distance, keyOf, neighbours, type Hex, type Land as Ground } from '../model/layout'
+import { toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
 import { bustle } from './life'
@@ -20,6 +21,11 @@ PENNANT.computeVertexNormals()
 const BIRD = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.25, 0.06, 0), new THREE.Vector3(0, 0, 0.08), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0.25, 0.06, 0), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0, 0, 0.08)])
 BIRD.computeVertexNormals()
 const DARK = new THREE.MeshBasicMaterial({ color: 0x33263a, side: THREE.DoubleSide })
+/** The gate of a land: two posts and a beam over its street, the beam in the land's roof colour. */
+const ROOF_COLOURS = { red: 0xc8402f, blue: 0x3a6fc4, yellow: 0xe8b830, green: 0x4a9a4a }
+const GATE_POST = new THREE.BoxGeometry(0.12, 1.5, 0.12).translate(0, 0.75, 0)
+const GATE_BEAM = new THREE.BoxGeometry(1.9, 0.22, 0.16)
+const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, flatShading: true })
 const DUCK = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: true })
 const BEAK = new THREE.MeshStandardMaterial({ color: 0xff9a3c, flatShading: true })
 
@@ -28,16 +34,31 @@ const BEAK = new THREE.MeshStandardMaterial({ color: 0xff9a3c, flatShading: true
  * sparks flying from the forges of Makers' Hollow, pennants strung between the shops of Market Lane.
  * `roofs` gives the top of each department's building. Returns the sign of each land and the middle of its workshops.
  */
-export function themeLands(world: World, roofs: Map<string, THREE.Vector3>): Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }> {
+export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, church: Hex): Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }> {
   const shown = new Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }>()
+  // The streets that leave the plaza: where a land's gate can stand, each used once.
+  const entrances = neighbours(church).flatMap((side) => neighbours(side).filter((hex) => distance(hex, church) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))).map((hex) => ({ hex, from: side })))
+  const taken = new Set<string>()
   const lands = new Map<Quarter, THREE.Vector3[]>()
   for (const [taskType, roof] of roofs) lands.set(quarterOf(taskType), [...(lands.get(quarterOf(taskType)) ?? []), roof])
   for (const [land, tops] of lands) {
-    // Its name stands high over the workshop nearest the middle of the land: a land round the plaza has its middle on it.
     const middle = tops.reduce((sum, top) => sum.add(top), new THREE.Vector3()).divideScalar(tops.length)
-    const heart = tops.reduce((best, top) => (top.distanceTo(middle) < best.distanceTo(middle) ? top : best))
+    // Its gate stands on the street leaving the plaza that points the most towards it, its name on the beam;
+    // without a free street, its name stands high over the workshop nearest its middle.
+    const centre = toWorld(church)
+    const bearing = (at: THREE.Vector3) => Math.atan2(at.z - centre.z, at.x - centre.x)
+    const gap = (one: number, other: number) => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)))
+    const entrance = entrances.filter(({ hex }) => !taken.has(keyOf(hex))).sort((one, other) => gap(bearing(toWorld(one.hex)), bearing(middle)) - gap(bearing(toWorld(other.hex)), bearing(middle)))[0]
+    let signAt: THREE.Vector3
+    if (entrance) {
+      taken.add(keyOf(entrance.hex))
+      signAt = gate(world, toWorld(entrance.hex), toWorld(entrance.from), ROOF_COLOURS[LANDS[land].roof])
+    } else {
+      const heart = tops.reduce((best, top) => (top.distanceTo(middle) < best.distanceTo(middle) ? top : best))
+      signAt = heart.clone().setY(heart.y + 1.4)
+    }
     // It is shown before any sign: it is what tells the village apart at a glance.
-    const sign = world.label(LANDS[land].name, heart.clone().setY(heart.y + 1.4), 'land')
+    const sign = world.label(LANDS[land].name, signAt, 'land')
     sign.dataset.rank = '1000000'
     shown.set(land, { sign, middle: middle.setY(0) })
     if (land === 'shots') tops.slice(0, 2).forEach((top, nth) => searchlight(world, top, nth))
@@ -45,6 +66,21 @@ export function themeLands(world: World, roofs: Map<string, THREE.Vector3>): Map
     if (land === 'others') for (let nth = 1; nth < tops.length; nth++) if (tops[nth].distanceTo(tops[nth - 1]) < 7) bunting(world, tops[nth - 1], tops[nth])
   }
   return shown
+}
+
+/** A gate over a street, across it, from the plaza at `from`; returns where its name goes, over its beam. */
+function gate(world: World, at: THREE.Vector3, from: THREE.Vector3, colour: number): THREE.Vector3 {
+  const arch = new THREE.Group()
+  for (const side of [-0.85, 0.85]) arch.add(new THREE.Mesh(GATE_POST, POST_WOOD).translateX(side))
+  const beam = new THREE.Mesh(GATE_BEAM, new THREE.MeshStandardMaterial({ color: colour, flatShading: true }))
+  beam.position.y = 1.5
+  arch.add(beam)
+  arch.traverse((part) => (part.castShadow = true))
+  // Halfway between the plaza and the street's first hexagon, across the way.
+  arch.position.copy(at).lerp(from, 0.45)
+  arch.rotation.y = Math.atan2(at.x - from.x, at.z - from.z)
+  world.add(arch)
+  return arch.position.clone().setY(1.75)
 }
 
 /** A forge throws sparks from its roof now and then, each in its own time. */

@@ -411,7 +411,7 @@ export class VillageLife {
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     // A land's sign lists what the land made, and takes the eye a little closer to it.
-    const lands = themeLands(world, this.roofs)
+    const lands = themeLands(world, this.roofs, this.setting.land, place.church)
     for (const [land, { sign, middle }] of lands) {
       sign.classList.add('clickable')
       sign.onclick = () => {
