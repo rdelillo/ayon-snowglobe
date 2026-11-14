@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchRules, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { openSessions, type Workfile } from '../model/sessions'
 import type { Session } from '../ayon/session'
@@ -17,6 +17,7 @@ import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_P
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
+import { Projection } from './screen'
 import { Villagers, Workers } from './people'
 import { Stock } from './pile'
 import { Chimneys } from './trimmings'
@@ -95,6 +96,10 @@ export class VillageLife {
   private plates!: { tent: HTMLElement; mill: HTMLElement; dock: HTMLElement }
   /** The review is live until then: someone just acted on a version in review. */
   private reviewLiveUntil = 0
+  /** The open-air review, the version on its screen, and the thumbnails already asked for (null: none). */
+  private projection!: Projection
+  private onScreen?: string
+  private readonly thumbnails = new Map<string, ImageBitmap | null>()
   /** Whether AYON has told the day: until then, nothing is counted. */
   private isTold = false
   private harbour!: Harbour
@@ -330,10 +335,12 @@ export class VillageLife {
       const { full } = cartloads(count)
       return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} of today put away (${presents(full * CARTLOAD)})`
     })
-    offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${presents(count)} in a review session`)
+    offer(place.tent, 'Review', (publish) => publish.inReview, (count) => `Open-air review · ${presents(count)} in a review session`)
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${presents(count)} rendered today`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
-    this.plates = { tent: world.label('', toWorld(place.tent, 1.5)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
+    this.projection = new Projection(world, place.tent, place.church)
+    // The review's plate stands low, before its stage, under the screen rather than over it.
+    this.plates = { tent: world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.45)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
     this.project.departments.forEach(({ taskType, color }, nth) => {
       const { spot } = place.departments.get(taskType)!
       const roof = toWorld(spot, heightOf(buildingFor(nth, color)))
@@ -430,6 +437,7 @@ export class VillageLife {
     if (this.isTold) {
       const isLive = inReview > 0 && Date.now() < this.reviewLiveUntil
       writePlate(this.plates.tent, isOver ? `In review · ${inReview}${isLive ? ' · live' : ''}` : 'In review', isOver ? inReview : 0)
+      this.showScreen(isOver ? inReview : 0, isLive)
       writePlate(this.plates.mill, `Farm · ${harvested}`, harvested)
       writePlate(this.plates.dock, isOver ? `Delivered · ${delivered}` : 'Delivered', isOver ? delivered : 0)
     }
@@ -441,6 +449,33 @@ export class VillageLife {
       const sentBack = publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, sentBack: isOver ? sentBack : 0, sessions: sessions.get(taskType) })
     }
+  }
+
+  /**
+   * The review screen shows the version the reviewers last acted on, else the latest in review: its thumbnail
+   * when AYON has one, else its name on the colour of its department. Each thumbnail is asked for once.
+   */
+  private showScreen(inReview: number, isLive: boolean) {
+    const reviewed = this.village.publishes.filter((publish) => publish.inReview)
+    const publish = reviewed.find(({ id }) => id === this.onScreen) ?? reviewed.at(-1)
+    if (!publish) return this.projection.show(undefined)
+    if (!this.thumbnails.has(publish.id)) {
+      this.thumbnails.set(publish.id, null)
+      fetchThumbnail(this.session, this.village.project, publish.id)
+        .then((image) => {
+          this.thumbnails.set(publish.id, image)
+          if (image) this.showSigns()
+        })
+        .catch(() => {})
+    }
+    this.projection.show({
+      heading: isLive ? `Review on now · ${presents(inReview)} in review` : `Last in review · ${presents(inReview)} today`,
+      title: publish.name,
+      subtitle: `${publish.author} · ${publish.taskType ?? 'no task'} · ${publish.status}`,
+      color: this.setting.wrappingOf(publish.taskType),
+      image: this.thumbnails.get(publish.id) ?? null,
+      isLive,
+    })
   }
 
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
@@ -474,7 +509,11 @@ export class VillageLife {
     for (const { kind, publish } of changes) {
       const isAct = kind === 'statusChanged' || kind === 'commented'
       if (!isAct || !inFolder(publish, this.folder)) continue
-      if (publish.inReview) this.reviewLiveUntil = Date.now() + REVIEW_QUIET_MS
+      if (publish.inReview) {
+        this.reviewLiveUntil = Date.now() + REVIEW_QUIET_MS
+        // What the reviewers just acted on is what is on the screen.
+        this.onScreen = publish.id
+      }
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish))

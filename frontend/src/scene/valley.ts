@@ -13,6 +13,8 @@ import type { World } from './world'
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
 const CANOE_SCALE = 2
+/** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
+export const REVIEW_SCALE = 1.9
 /** The church is drawn this much larger than the pack's, and wears this star. */
 const CHURCH_SCALE = 1.4
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
@@ -125,10 +127,9 @@ export function buildValley(world: World, projects: Project[]): Valley {
       // The mill turns with the wind, in gusts.
       world.onFrame((seconds, delta) => (fan.rotation.z += delta * (0.3 + windAt(seconds))))
 
-      // The review tent with its stage, the campfire and the canoe: asleep until the village comes to life.
-      const tent = toWorld(village.tent)
-      buildings.add('tent', tent.clone().add(new THREE.Vector3(-0.15, 0, -0.1)), 0, 1.7)
-      buildings.add('building_stage_A', tent.clone().add(new THREE.Vector3(0.5, 0, 0.4)))
+      // The open-air review, facing the church; the campfire and the canoe: asleep until the village comes to life.
+      const review = toWorld(village.tent)
+      buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))

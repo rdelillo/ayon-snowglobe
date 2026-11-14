@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Hex } from '../model/layout'
-import { LANTERN, LOT, WAREHOUSE } from './figures'
+import { LANTERN, LOT, SCREEN, WAREHOUSE } from './figures'
 import kitUrl from './kit.glb?url'
 
 /**
@@ -36,6 +36,7 @@ export async function loadKit() {
   models.set('lantern', LANTERN)
   models.set('warehouse', WAREHOUSE)
   models.set('lot', LOT)
+  models.set('screen', SCREEN)
 }
 
 /** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */

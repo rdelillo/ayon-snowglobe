@@ -108,6 +108,15 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
   }))
 }
 
+/** A version's thumbnail, if it has one: one small image, asked once per version shown on the review screen. */
+export async function fetchThumbnail(session: Session, project: string, versionId: string): Promise<ImageBitmap | null> {
+  const response = await fetch(`/api/projects/${project}/versions/${versionId}/thumbnail?placeholder=none`, {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+  })
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null
+  return createImageBitmap(await response.blob())
+}
+
 /** The address of a version's page in AYON: the project overview, with the version's panel open. */
 export function versionPage(project: string, versionId: string): string {
   return `/projects/${project}/overview?${new URLSearchParams({ project, type: 'version', id: versionId })}`
