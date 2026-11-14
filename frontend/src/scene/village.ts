@@ -20,6 +20,7 @@ import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
+import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
@@ -148,6 +149,8 @@ export class VillageLife {
   /** Where each sign floats: over its building, which grows. */
   private readonly signSpots = new Map<string, THREE.Vector3>()
   private growth!: Growth
+  /** The middle of each land's workshops, where a click on it takes the eye. */
+  private readonly landMiddles = new Map<Quarter, THREE.Vector3>()
   private hasLeft = false
 
   /** `onLeave` takes the player back to the valley. */
@@ -341,13 +344,17 @@ export class VillageLife {
       const village = this.inView
       return { ...village, publishes: village.publishes.filter((publish) => publish.publishedAt < this.upTo) }
     }
-    const targets = new Map<string, () => Target>()
-    /** Something at `hex` that holds some of the day's presents: `say` tells how many, a click lists them. */
-    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string) => {
+    const targets = new Map<string, () => Target | undefined>()
+    /**
+     * Something at `hex` that holds some of the day's presents: `say` tells how many, a click lists them.
+     * `isThere` tells whether it stands there now: a lot answers only once its workshop has spread onto it.
+     */
+    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}) => {
       targets.set(keyOf(hex), () => {
+        if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Nothing to list is not offered as a list.
-        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => this.openLedger(name, holds) } : { hint: say(count), at: toWorld(hex) }
+        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds), onPick()) } : { hint: say(count), at: toWorld(hex) }
       })
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${presents(count)}`)
@@ -370,24 +377,38 @@ export class VillageLife {
     )
     // The review's plate stands low, before its stage, under the screen rather than over it.
     this.reviewPlate = world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.25))
-    this.project.departments.forEach(({ taskType, color }, nth) => {
+    this.project.departments.forEach(({ taskType }, nth) => {
       const { spot } = place.departments.get(taskType)!
-      const roof = toWorld(spot, heightOf(buildingFor(this.project.departments.map((each) => each.taskType), nth, color)))
+      const roof = toWorld(spot, heightOf(buildingFor(this.project.departments.map((each) => each.taskType), nth)))
       this.roofs.set(taskType, roof)
       const above = roof.clone().setY(roof.y + 0.4)
       this.signs.set(taskType, world.label(taskType, above))
       this.signSpots.set(taskType, above)
-      offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
+      const holds = (publish: Publish) => publish.taskType === taskType
+      const say = (made: number) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
         const working = (this.timelapse ? [] : (openSessions(this.workfiles, Date.now()).get(taskType) ?? [])).map(({ author, app, savedAt }) => `${author} in ${app} (saved ${agoOf(savedAt)})`)
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
         return [`${taskType} workshop`, `${presents(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
-      })
+      }
+      // A click on a workshop also takes the eye a little closer to its land.
+      const closer = () => this.world.lookCloser(this.landMiddles.get(quarterOf(taskType)) ?? toWorld(spot))
+      offer(spot, taskType, holds, say, undefined, closer)
+      // The lots it spread onto answer as its own does.
+      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer))
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
-    themeLands(world, this.roofs)
+    // A land's sign lists what the land made, and takes the eye a little closer to it.
+    for (const [land, { sign, middle }] of themeLands(world, this.roofs)) {
+      this.landMiddles.set(land, middle)
+      sign.classList.add('clickable')
+      sign.onclick = () => {
+        this.openLedger(LANDS[land].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === land)
+        world.lookCloser(middle)
+      }
+    }
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
     // The campfire lights the plaza.

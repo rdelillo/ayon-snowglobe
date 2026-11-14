@@ -2,7 +2,7 @@ import { LANDS, quarterOf } from '../model/quarters'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Hex } from '../model/layout'
-import { BELT, LANTERN, LOT, SCREEN, WAREHOUSE } from './figures'
+import { BELT, LANTERN, LOT, PAVING, SCREEN, WAREHOUSE } from './figures'
 import kitUrl from './kit.glb?url'
 
 /**
@@ -37,6 +37,7 @@ export async function loadKit() {
   models.set('lantern', LANTERN)
   models.set('warehouse', WAREHOUSE)
   models.set('lot', LOT)
+  models.set('paving', PAVING)
   models.set('screen', SCREEN)
   models.set('belt', BELT)
 }
@@ -285,25 +286,13 @@ function shapeFor(shapes: Record<string, number[]>, exits: number[], otherwise: 
 export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, 'hex_road_L')
 export const riverFor = (exits: number[]) => shapeFor(RIVERS, exits, 'hex_river_A')
 
-/** The buildings a department can get, one after the other. */
-/** The four colours the pack's buildings come in, by hue. */
-const COLORS = { red: 0, yellow: 50, green: 120, blue: 215 }
-
-/** The colour of the pack closest in hue to a colour like '#3498db'. */
-function colorFor(color: string): string {
-  const hue = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).h * 360
-  const gap = (other: number) => Math.min(Math.abs(hue - other), 360 - Math.abs(hue - other))
-  const names = Object.keys(COLORS) as (keyof typeof COLORS)[]
-  return names.reduce((best, name) => (gap(COLORS[name]) < gap(COLORS[best]) ? name : best))
-}
-
 /**
  * The building of the nth of a village's departments: of the kind of its land (see `LANDS`), taken in turn
- * among the departments of that land, in the colour closest to the department's.
+ * among the departments of that land, roofed in the land's colour.
  */
-export function buildingFor(taskTypes: string[], nth: number, color: string): string {
+export function buildingFor(taskTypes: string[], nth: number): string {
   const land = quarterOf(taskTypes[nth])
-  const { buildings } = LANDS[land]
+  const { buildings, roof } = LANDS[land]
   const before = taskTypes.slice(0, nth).filter((taskType) => quarterOf(taskType) === land).length
-  return `building_${buildings[before % buildings.length]}_${colorFor(color)}`
+  return `building_${buildings[before % buildings.length]}_${roof}`
 }

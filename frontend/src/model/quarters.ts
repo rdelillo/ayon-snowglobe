@@ -15,12 +15,25 @@ export function quarterOf(taskType: string): Quarter {
   return 'others'
 }
 
+/** What makes a land of the village look its own, as in a theme park. */
+export interface Land {
+  name: string
+  /** The kinds of buildings of the pack it is built of, taken in turn. */
+  buildings: string[]
+  /** The colour of all its roofs, among the pack's: a land is told from afar by it. */
+  roof: 'red' | 'yellow' | 'green' | 'blue'
+  /** The ground around its workshops. */
+  ground: number
+  /** What lies about its yards, taken in turn. */
+  props: string[]
+}
+
 /**
- * Each quarter is a land with its own theme, as in a theme park: its name, and the buildings of the pack it is built of.
- * The makers of assets work in forges and sawmills, the shots are made in halls and on stages, the rest is a market.
+ * Each quarter is a land with its own theme: the makers of assets work in red forges and sawmills on sawdust,
+ * the shots are made in blue halls on grey paving among tents, the rest is a yellow market on pale flagstones.
  */
-export const LANDS: Record<Quarter, { name: string; buildings: string[] }> = {
-  assets: { name: "Makers' Hollow", buildings: ['blacksmith', 'lumbermill'] },
-  shots: { name: 'Studio Row', buildings: ['tavern', 'barracks', 'archeryrange'] },
-  others: { name: 'Market Lane', buildings: ['market', 'home_A', 'home_B'] },
+export const LANDS: Record<Quarter, Land> = {
+  assets: { name: "Makers' Hollow", buildings: ['blacksmith', 'lumbermill'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'barrel', 'sack', 'pallet'] },
+  shots: { name: 'Studio Row', buildings: ['tavern', 'barracks', 'archeryrange'], roof: 'blue', ground: 0x9a9aa6, props: ['tent', 'crate_B_small', 'bucket_water', 'tent'] },
+  others: { name: 'Market Lane', buildings: ['market', 'home_A', 'home_B'], roof: 'yellow', ground: 0xe6d6a8, props: ['wheelbarrow', 'crate_B_small', 'barrel', 'sack'] },
 }

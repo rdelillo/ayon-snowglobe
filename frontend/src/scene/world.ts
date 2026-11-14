@@ -258,6 +258,11 @@ export class World {
     })
   }
 
+  /** A light zoom towards `centre`, closer than the framed view by `share`; the player keeps the room to step back. */
+  lookCloser(centre: THREE.Vector3, share = 0.8) {
+    this.travelTo(centre, this.framedWidth * share, this.room)
+  }
+
   /** The player can come close, and step back a little further than the framed view: also after a resize. */
   private limitZoom() {
     this.controls.minDistance = Math.min(12, this.distanceFor(this.framedWidth))

@@ -6,6 +6,7 @@ import { boundsOf, layLand } from './ground'
 import { CANOE } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
+import { LANDS, quarterOf } from '../model/quarters'
 import { flame, flags } from './trimmings'
 import { addGarlands, addLamps, addSky, windAt } from './sky'
 import type { Workshop } from './growth'
@@ -26,8 +27,6 @@ const SMALLEST_VIEW = 44
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
-/** What lies about the yard of a workshop: each gets three of these, by turns. */
-const YARD = ['barrel', 'resource_lumber', 'sack', 'crate_B_small', 'pallet', 'wheelbarrow', 'bucket_water']
 
 /** What the life of a village plays with: built once with the valley, and always there. */
 export interface Site {
@@ -86,10 +85,10 @@ export function buildValley(world: World, projects: Project[]): Valley {
       departments.forEach(({ taskType, color }, nth) => {
         const { spot, gate } = village.departments.get(taskType)!
         const [at, door] = [toWorld(spot), toWorld(gate)]
-        // The building is the closest the pack has to the colour AYON gives the task type; its flag wears it exactly.
+        // The building is of its land's kind and roof colour; its flag and the edge of its lot wear the department's colour.
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
-        const building = buildingFor(departments.map((each) => each.taskType), nth, color)
+        const building = buildingFor(departments.map((each) => each.taskType), nth)
         const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
         const turn = Math.atan2(door.x - at.x, door.z - at.z)
         // The lots it may spread onto are woods until it does: two trees on each, cleared when it grows over them.
@@ -100,12 +99,14 @@ export function buildValley(world: World, projects: Project[]): Valley {
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]
+        const { props, ground } = LANDS[quarterOf(taskType)]
         corners.forEach((corner, index) => {
-          const thing = YARD[(nth * 3 + index * 2) % YARD.length]
+          const thing = props[(nth * 3 + index * 2) % props.length]
           buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4)
         })
-        // Its lot is edged in its colour.
+        // Its lot is edged in its colour, on the ground of its land; so are the lots it may spread onto.
         buildings.add('lot', at, 0, 1, new THREE.Color(color))
+        for (const hex of [spot, ...yard]) buildings.add('paving', toWorld(hex), 0, 1, new THREE.Color(ground))
         lamps.push(toWorld(spot, 0.6))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })

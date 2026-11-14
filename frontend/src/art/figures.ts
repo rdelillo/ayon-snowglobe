@@ -70,6 +70,8 @@ export const WAREHOUSE = figure([
  * as zones are on the ground of a city game: one sees at once whose ground it is.
  */
 export const LOT = figure([[new THREE.RingGeometry(0.96, 1.08, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2), 0xffffff, 0, 0.03]])
+/** The ground of a lot inside its edge, white: it takes the colour of its land. */
+export const PAVING = figure([[new THREE.CircleGeometry(0.96, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0xffffff, 0, 0.02]])
 
 /**
  * The open-air review: a screen on two posts at the back, a low stage before it where the version is presented,

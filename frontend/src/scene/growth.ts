@@ -78,6 +78,11 @@ export class Growth {
     }
   }
 
+  /** How many lots beyond its own a workshop covers now. */
+  spread(taskType: string): number {
+    return this.shown.get(taskType)?.lots.length ?? 0
+  }
+
   /** Every building back to the size the valley draws it at, and the lots it spread onto back to woods. */
   undo() {
     for (const workshop of this.workshops.values()) {

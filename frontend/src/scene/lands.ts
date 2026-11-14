@@ -26,9 +26,10 @@ const BEAK = new THREE.MeshStandardMaterial({ color: 0xff9a3c, flatShading: true
 /**
  * Each land of a village shows its theme: its name over it, searchlights sweeping the sky over Studio Row,
  * sparks flying from the forges of Makers' Hollow, pennants strung between the shops of Market Lane.
- * `roofs` gives the top of each department's building.
+ * `roofs` gives the top of each department's building. Returns the sign of each land and the middle of its workshops.
  */
-export function themeLands(world: World, roofs: Map<string, THREE.Vector3>) {
+export function themeLands(world: World, roofs: Map<string, THREE.Vector3>): Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }> {
+  const shown = new Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }>()
   const lands = new Map<Quarter, THREE.Vector3[]>()
   for (const [taskType, roof] of roofs) lands.set(quarterOf(taskType), [...(lands.get(quarterOf(taskType)) ?? []), roof])
   for (const [land, tops] of lands) {
@@ -36,11 +37,14 @@ export function themeLands(world: World, roofs: Map<string, THREE.Vector3>) {
     const middle = tops.reduce((sum, top) => sum.add(top), new THREE.Vector3()).divideScalar(tops.length)
     const heart = tops.reduce((best, top) => (top.distanceTo(middle) < best.distanceTo(middle) ? top : best))
     // It is shown before any sign: it is what tells the village apart at a glance.
-    world.label(LANDS[land].name, heart.clone().setY(heart.y + 1.4), 'land').dataset.rank = '1000000'
+    const sign = world.label(LANDS[land].name, heart.clone().setY(heart.y + 1.4), 'land')
+    sign.dataset.rank = '1000000'
+    shown.set(land, { sign, middle: middle.setY(0) })
     if (land === 'shots') tops.slice(0, 2).forEach((top, nth) => searchlight(world, top, nth))
     if (land === 'assets') tops.forEach((top, nth) => forge(world, top, nth))
     if (land === 'others') for (let nth = 1; nth < tops.length; nth++) if (tops[nth].distanceTo(tops[nth - 1]) < 7) bunting(world, tops[nth - 1], tops[nth])
   }
+  return shown
 }
 
 /** A forge throws sparks from its roof now and then, each in its own time. */
