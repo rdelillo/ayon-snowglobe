@@ -120,6 +120,19 @@ export const SCREEN = figure([
   [new THREE.BoxGeometry(0.16, 0.12, 0.2), 0x3a3a44, 0, 0.56, 0.8],
 ])
 
+/**
+ * A stretch of raised conveyor belt, running north to south: a dark belt between two rails, on two posts.
+ * The belt is at `BELT_HEIGHT`, `BELT_LENGTH` long: walkers pass under it.
+ */
+export const [BELT_HEIGHT, BELT_LENGTH] = [0.8, 1.3]
+export const BELT = figure([
+  [new THREE.BoxGeometry(0.3, 0.05, BELT_LENGTH), 0x3a3a44, 0, BELT_HEIGHT - 0.03],
+  [new THREE.BoxGeometry(0.04, 0.09, BELT_LENGTH), BARK, -0.17, BELT_HEIGHT - 0.02],
+  [new THREE.BoxGeometry(0.04, 0.09, BELT_LENGTH), BARK, 0.17, BELT_HEIGHT - 0.02],
+  [new THREE.BoxGeometry(0.06, BELT_HEIGHT, 0.06), LEATHER, -0.17, BELT_HEIGHT / 2, -BELT_LENGTH / 2 + 0.1],
+  [new THREE.BoxGeometry(0.06, BELT_HEIGHT, 0.06), LEATHER, 0.17, BELT_HEIGHT / 2, BELT_LENGTH / 2 - 0.1],
+])
+
 /** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
 export const CANOE = figure([
   [new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.11, 0.15), BARK, 0, 0.03],

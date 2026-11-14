@@ -366,7 +366,7 @@ export class VillageLife {
     this.chimneys = new Chimneys(world)
     this.workers = new Workers(world)
     // A full pile is carted off into the warehouse.
-    this.stock = new Stock(world, place.stock, () => cartOff(this.setting, false))
+    this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
     // A workshop's sign and sparks follow the top of its building as it grows.
     this.growth = new Growth(world, this.setting.site.workshops, (taskType, top) => {
       this.roofs.get(taskType)?.setY(top)

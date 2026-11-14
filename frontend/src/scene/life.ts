@@ -6,6 +6,7 @@ import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import { play } from '../sound'
 import type { Harbour } from './harbour'
+import { beltOf, convey, flyDrone, zipline } from './transports'
 import type { Site } from './valley'
 import type { World } from './world'
 
@@ -36,6 +37,8 @@ const [SKY, FALL_S] = [9, 3.5]
 const FOLD_S = 0.4
 /** Sparks fly from this high over the pile when a present is put down. */
 const PILE_TOP = 1.4
+/** The ways a workshop sends its presents to the pile, given to the workshops in turn. */
+const WAYS = ['walk', 'cart', 'zipline'] as const
 /** A cartload is wrapped in brown paper and tied in red. */
 const [KRAFT, TWINE] = [0xc58a4e, 0xe0452f]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
@@ -127,13 +130,23 @@ function walkAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
 
 /**
  * A helper carries a load out of a building, along the roads, into another, then walks back
- * empty-handed unless `inHaste`.
+ * empty-handed unless `inHaste`. `inCart`, the helper pushes it in a wheelbarrow instead of carrying it overhead.
  */
-function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void) {
-  // The load is carried overhead.
-  load.position.y = OVERHEAD
-  const body = HELPER.clone()
+function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, inCart = false) {
+  const body = inCart ? IDLE_HELPER.clone() : HELPER.clone()
   const helper = world.add(new THREE.Group().add(body, load))
+  if (inCart) {
+    // The wheelbarrow goes before the helper, the load in it.
+    const barrow = copyOf('wheelbarrow')
+    barrow.scale.setScalar(1.6)
+    barrow.position.z = 0.4
+    barrow.rotation.y = Math.PI
+    load.position.set(0, 0.3, 0.42)
+    // It stays with the helper, empty, on the way back.
+    helper.add(barrow)
+  } else {
+    load.position.y = OVERHEAD
+  }
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
@@ -190,6 +203,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     if (!inHaste) bustle(world, toWorld(village.stock, PILE_TOP))
   }
   const department = village.departments.get(taskType ?? '')
+  const pileTop = () => toWorld(village.stock, PILE_TOP)
 
   if (arrival === 'parachute' || !department) {
     // A version without a department of its own also comes from the sky, onto the plaza.
@@ -201,12 +215,17 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const suppliers = inHaste ? [] : inputs.filter((input) => village.departments.has(input) && input !== taskType)
   let awaited = suppliers.length
   const send = () => {
-    if (arrival === 'harvest') return carry(setting, village.mill, door, present(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
-    if (!inHaste) bustle(world, roofs.get(taskType!)!)
-    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce)
+    // A render from the farm flies in under a drone.
+    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), present(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
+    const roof = roofs.get(taskType!)!
+    if (!inHaste) bustle(world, roof)
+    // Each workshop has its own way to the pile, always the same: on foot, in a wheelbarrow, or down a zipline from its roof.
+    const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
+    if (way === 'zipline') return zipline(world, roof, pileTop(), present(wrappingOf(taskType)), inHaste, bounce)
+    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce, way === 'cart')
   }
   // What a workshop loads is pulled from the warehouse, in the colour of the department that made it.
-  for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
+  for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send(), true)
   if (!suppliers.length) send()
 }
 
@@ -234,12 +253,11 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
   })
 }
 
-/** A full pile is carted off to the warehouse, as one parcel in brown paper tied in red. */
-export function cartOff(setting: Setting, inHaste: boolean) {
-  const { village } = setting.site
+/** A full pile goes into the warehouse along the conveyor belt, as one parcel in brown paper tied in red. */
+export function cartOff(setting: Setting) {
   const parcel = present(KRAFT, TWINE)
-  parcel.scale.setScalar(1.5)
-  carry(setting, placeOf(village.stock), placeOf(village.warehouse), parcel, inHaste)
+  parcel.scale.setScalar(1.3)
+  convey(setting.world, beltOf(setting.site.village), parcel)
 }
 
 /** A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red. */
