@@ -422,9 +422,10 @@ export class VillageLife {
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
     // A workshop's sign and sparks follow the top of its building as it grows.
+    // A workshop that takes a large parcel has its top in the parcel's middle: its sign, sparks and zipline follow.
     this.growth = new Growth(world, this.setting.site.workshops, (taskType, top) => {
-      this.roofs.get(taskType)?.setY(top)
-      this.signSpots.get(taskType)?.setY(top + 0.4)
+      this.roofs.get(taskType)?.copy(top)
+      this.signSpots.get(taskType)?.copy(top).setY(top.y + 0.4)
     })
     this.undo.push(() => this.growth.undo())
     // The secrets: fireworks for who types the code, and now and then a fox in the streets.

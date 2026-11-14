@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld } from '../art/kit'
+import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
 import { downriver, hexOf, layoutValley, seedOf, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
@@ -95,18 +95,20 @@ export function buildValley(world: World, projects: Project[]): Valley {
         const yard = village.yards.get(taskType) ?? []
         const groves = yard.map((hex, lot) => GROVE.map(([name, x, z], nth) => buildings.add(name, toWorld(hex).add(new THREE.Vector3(x, 0, z)), lot + nth * 2, GROVE_SIZE)))
         const clear = (lot: number, isCleared: boolean) => groves[lot]?.forEach((tree) => buildings.resize(tree, isCleared ? 0 : GROVE_SIZE))
-        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), clear, building, spot, turn, height: heightOf(building), color, yard })
+        const { props, ground } = LANDS[quarterOf(taskType)]
+        const things: [Copy, number][] = []
+        const own = (isShown: boolean) => things.forEach(([thing, size]) => buildings.resize(thing, isShown ? size : 0))
+        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, spot, turn, height: heightOf(building), color, ground, yard })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]
-        const { props, ground } = LANDS[quarterOf(taskType)]
         corners.forEach((corner, index) => {
           const thing = props[(nth * 3 + index * 2) % props.length]
-          buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4)
+          things.push([buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4), 1.4])
         })
-        // Its lot is edged in its colour, on the ground of its land; so are the lots it may spread onto.
-        buildings.add('lot', at, 0, 1, new THREE.Color(color))
-        for (const hex of [spot, ...yard]) buildings.add('paving', toWorld(hex), 0, 1, new THREE.Color(ground))
+        // Its lot is edged in its colour, on the ground of its land.
+        things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color)), 1])
+        buildings.add('paving', at, 0, 1, new THREE.Color(ground))
         lamps.push(toWorld(spot, 0.6))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })

@@ -374,10 +374,12 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     departments.set(taskType, { spot, gate })
   }
   // Each workshop keeps up to two lots of free ground beside its own, one each in turn: it spreads onto them as it grows busy.
+  // Each lot it keeps touches its own and the one kept before: together they make one parcel, never a row.
   const yards = new Map<string, Hex[]>([...departments.keys()].map((taskType) => [taskType, []]))
   for (let round = 1; round < MOST_LOTS; round++) {
     for (const [taskType, { spot }] of departments) {
-      const lot = neighbours(spot).find(isFree)
+      const kept = yards.get(taskType)!
+      const lot = neighbours(spot).find((hex) => isFree(hex) && kept.every((other) => distance(other, hex) === 1))
       if (!lot) continue
       land.tiles.set(keyOf(lot), 'built')
       yards.get(taskType)!.push(lot)
