@@ -245,6 +245,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const kept = new Set([...lane.path, ...millRoad.path].map(keyOf))
   const isFree = (hex: Hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))
   const lengthen = (way: Way) => {
+    // Its way is kept free only so far.
+    if (way.laid >= way.path.length) return
     const [from, to] = [way.path[way.laid - 1] ?? way.from, way.path[way.laid++]]
     trace(land, 'road', from, [towards(from, to)])
     streets.push(to)
@@ -316,33 +318,45 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   ]
   /** How far round anticlockwise from a bearing a hexagon stands, seen from the church: from 0 up to a full turn. */
   const turnFrom = (from: number, hex: Hex) => (((bearing(hex) - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
-  const isIn = (hex: Hex, from: number, width: number) => turnFrom(from, hex) < width
+  /**
+   * The one quarter a hexagon lies in: the first whose arc holds it. A hexagon right on the line between two arcs
+   * could be counted in both by rounding: it is given to the first only. One in none, by rounding too, goes to the last.
+   */
+  const quarterAt = (hex: Hex) => (QUARTERS.find(([, from, width]) => turnFrom(from, hex) < width) ?? QUARTERS[QUARTERS.length - 1])[0]
   /** Whether there is ground enough in each quarter's arc for its departments. */
   const isRoomy = () => {
     const ground = grounds()
-    return QUARTERS.every(([quarter, from, width]) => ground.filter((hex) => isIn(hex, from, width)).length >= members(quarter).length)
+    return QUARTERS.every(([quarter]) => ground.filter((hex) => quarterAt(hex) === quarter).length >= members(quarter).length)
   }
   // The village grows until every quarter has ground for its departments, and a few streets at least.
-  for (let [tries, failed] = [0, 0]; (!isRoomy() || streets.length < 12) && tries < 5000; tries++) {
+  // Its ground is measured again only when a street was laid: a try that laid nothing changed nothing.
+  for (let [tries, failed, isGrown] = [0, 0, true]; tries < 5000; tries++) {
+    if (isGrown && isRoomy() && streets.length >= 12) break
     // A new street from anywhere; when none will go, the lane or the road to the mill goes one hexagon further.
     // Of four streets or sides of the plaza drawn by lot, the new one leaves the nearest the church: the village stays round and compact.
     const starts = [...plaza, ...streets]
     const from = [pick(starts), pick(starts), pick(starts), pick(starts)].sort((one, other) => distance(one, church) - distance(other, church))[0]
-    failed = branch(from) ? 0 : failed + 1
-    if (failed > 12) [failed] = [0, lengthen(pick([lane, millRoad]))]
+    isGrown = branch(from)
+    failed = isGrown ? 0 : failed + 1
+    if (failed > 12) {
+      lengthen(pick([lane, millRoad]))
+      ;[failed, isGrown] = [0, true]
+    }
   }
 
   // The departments take their ground by quarters (see above).
   const departments = new Map<string, Place>()
-  for (const [quarter, from, width] of QUARTERS) {
+  for (const [quarter, from] of QUARTERS) {
     // The quarter's ground nearest the church, then taken round the plaza anticlockwise, in the project's order.
     const ground = grounds()
-      .filter((hex) => isIn(hex, from, width))
+      .filter((hex) => quarterAt(hex) === quarter)
       .slice(0, members(quarter).length)
       .sort((one, other) => turnFrom(from, one) - turnFrom(from, other))
-    members(quarter).forEach((taskType, nth) => settleDepartment(taskType, ground[nth]))
+    // Should a quarter still lack ground, its last departments take the free ground nearest the church, wherever it is.
+    members(quarter).forEach((taskType, nth) => settleDepartment(taskType, ground[nth] ?? grounds()[0]))
   }
-  function settleDepartment(taskType: string, spot: Hex) {
+  function settleDepartment(taskType: string, spot: Hex | undefined) {
+    if (!spot) return
     const gate = neighbours(spot)
       .filter((hex) => streets.some((street) => keyOf(street) === keyOf(hex)))
       .sort((a, b) => distance(a, church) - distance(b, church))[0]

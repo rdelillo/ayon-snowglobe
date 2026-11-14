@@ -10,6 +10,9 @@ import type { World } from './world'
 /** Fireworks: this many bursts, of this many sparks, in these colours, over this many seconds each. */
 const [BURSTS, SPARKS, BURST_S] = [6, 24, 1.4]
 const COLORS = [0xffd75e, 0xff5a45, 0x5ad1ff, 0x9dff6a, 0xff8adf]
+/** The shape of a spark, made once; where the fox heads, reused. */
+const SPARK = new THREE.OctahedronGeometry(0.07)
+const heading = new THREE.Vector3()
 /** A fox crosses the village about once in this many minutes, at this speed. */
 const [FOX_MINUTES, FOX_SPEED] = [8, 2.4]
 
@@ -19,7 +22,7 @@ export function fireworks(world: World, over: THREE.Vector3) {
     world.after(burst * 350, () => {
       const centre = over.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 2.6 + Math.random() * 1.2, (Math.random() - 0.5) * 2 + 1))
       const material = new THREE.MeshBasicMaterial({ color: COLORS[burst % COLORS.length], toneMapped: false, transparent: true })
-      const sparks = Array.from({ length: SPARKS }, () => world.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.07), material)))
+      const sparks = Array.from({ length: SPARKS }, () => world.add(new THREE.Mesh(SPARK, material)))
       const directions = sparks.map(() => new THREE.Vector3().randomDirection())
       let age = 0
       const stop = world.onFrame((_seconds, delta) => {
@@ -33,6 +36,7 @@ export function fireworks(world: World, over: THREE.Vector3) {
         if (age < 1) return
         stop()
         for (const spark of sparks) world.remove(spark)
+        material.dispose()
       })
     })
   }
@@ -66,7 +70,7 @@ export function letFoxesRoam(world: World, land: Land, village: VillagePlan): ()
     const stop = world.onFrame((seconds, delta) => {
       done = Math.min(length, done + FOX_SPEED * delta)
       way.getPointAt(done / length, fox.position)
-      const heading = way.getTangentAt(done / length)
+      way.getTangentAt(done / length, heading)
       fox.rotation.y = Math.atan2(heading.x, heading.z)
       // A trot: small quick bounds.
       fox.position.y += Math.abs(Math.sin(seconds * 18)) * 0.05

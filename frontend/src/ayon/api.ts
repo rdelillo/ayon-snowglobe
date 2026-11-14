@@ -96,8 +96,13 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
   )
   // AYON gives a workfile's data as JSON text.
   const hostOf = (data: Node['data']) => {
-    const host = (typeof data === 'string' ? JSON.parse(data || '{}') : (data ?? {})).host_name
-    return typeof host === 'string' ? host : null
+    try {
+      const host = (typeof data === 'string' ? JSON.parse(data || '{}') : (data ?? {})).host_name
+      return typeof host === 'string' ? host : null
+    } catch {
+      // Data AYON could not read back: the name of the file still tells the application.
+      return null
+    }
   }
   return data.project.workfiles.edges.map(({ node }) => ({
     taskType: node.task?.taskType ?? null,

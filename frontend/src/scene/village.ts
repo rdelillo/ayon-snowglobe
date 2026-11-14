@@ -3,7 +3,7 @@ import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
 import { fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
-import { openSessions, type Workfile } from '../model/sessions'
+import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, offerReplay, pulseScore, showHours, showPlaque, showScore } from '../hud/hud'
@@ -191,14 +191,18 @@ export class VillageLife {
       this.wake()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
       // Who works where, in which application: the workfiles saved lately, read again every minute.
-      const watch = () =>
+      // Only for today, and never for a tab nobody looks at: a session is news of the moment.
+      const watch = () => {
+        if (this.span !== 'live' || document.hidden) return
         fetchWorkfiles(session, village.project)
           .then((workfiles) => {
+            if (this.hasLeft) return
             this.workfiles = workfiles
             this.showSigns()
           })
           .catch(() => {})
-      void watch()
+      }
+      watch()
       const watching = setInterval(watch, SESSIONS_MS)
       this.undo.push(() => clearInterval(watching))
       const refresh = setInterval(() => {
@@ -362,6 +366,10 @@ export class VillageLife {
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${presents(count)} rendered ${this.words}`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of the presents published ${this.words} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
+    this.undo.push(
+      () => this.projection.dispose(),
+      () => this.thumbnails.forEach((image) => image?.close()),
+    )
     // The review's plate stands low, before its stage, under the screen rather than over it.
     this.plates = { tent: world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.45)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
     this.project.departments.forEach(({ taskType, color }, nth) => {
@@ -373,7 +381,7 @@ export class VillageLife {
       this.signSpots.set(taskType, above)
       offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
-        const working = (openSessions(this.workfiles, Date.now()).get(taskType) ?? []).map(({ author, app, savedAt }) => `${author} in ${app} (saved ${agoOf(savedAt)})`)
+        const working = (this.timelapse ? [] : (openSessions(this.workfiles, Date.now()).get(taskType) ?? [])).map(({ author, app, savedAt }) => `${author} in ${app} (saved ${agoOf(savedAt)})`)
         return [`${taskType} workshop`, `${presents(made)} ${this.words}`, ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       })
     })
@@ -468,14 +476,16 @@ export class VillageLife {
     if (this.isTold) {
       const isLive = inReview > 0 && Date.now() < this.reviewLiveUntil
       writePlate(this.plates.tent, isOver ? `In review · ${inReview}${isLive ? ' · live' : ''}` : 'In review', isOver ? inReview : 0)
-      this.showScreen(isOver ? inReview : 0, isLive)
+      // What is in review is told at the end of a replay, as on the plate: until then, the screen shows what it showed.
+      if (isOver) this.showScreen(inReview, isLive)
       writePlate(this.plates.mill, `Farm · ${harvested}`, harvested)
       writePlate(this.plates.dock, isOver ? `Delivered · ${delivered}` : 'Delivered', isOver ? delivered : 0)
     }
     const byDepartment = countByDepartment({ ...village, publishes })
-    const sessions = openSessions(this.workfiles, Date.now())
-    // The busier a workshop, the larger it is drawn, on more lots.
-    this.growth.show(byDepartment)
+    // The sessions are of now: none is shown while the clock of a replay runs.
+    const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
+    // The busier a workshop, the larger it is drawn, on more lots: by what a day holds, over a longer span too.
+    this.growth.show(byDepartment, SPANS[this.span].days)
     for (const [taskType, sign] of this.signs) {
       const sentBack = publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, sentBack: isOver ? sentBack : 0, sessions: sessions.get(taskType) })
@@ -487,13 +497,14 @@ export class VillageLife {
    * when AYON has one, else its name on the colour of its department. Each thumbnail is asked for once.
    */
   private showScreen(inReview: number, isLive: boolean) {
-    const reviewed = this.village.publishes.filter((publish) => publish.inReview)
+    const reviewed = this.inView.publishes.filter((publish) => publish.inReview)
     const publish = reviewed.find(({ id }) => id === this.onScreen) ?? reviewed.at(-1)
     if (!publish) return this.projection.show(undefined)
     if (!this.thumbnails.has(publish.id)) {
       this.thumbnails.set(publish.id, null)
       fetchThumbnail(this.session, this.village.project, publish.id)
         .then((image) => {
+          if (this.hasLeft) return image?.close()
           this.thumbnails.set(publish.id, image)
           if (image) this.showSigns()
         })

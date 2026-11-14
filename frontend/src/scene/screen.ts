@@ -27,6 +27,7 @@ export class Projection {
   private readonly canvas = document.createElement('canvas')
   private readonly texture = new THREE.CanvasTexture(this.canvas)
   private readonly beam: THREE.Mesh
+  private readonly review = new THREE.Group()
   private shown = ''
 
   constructor(world: World, spot: Hex, facing: Hex) {
@@ -34,7 +35,7 @@ export class Projection {
     this.canvas.width = PICTURE_WIDTH
     this.canvas.height = Math.round((PICTURE_WIDTH * CANVAS_SIZE[1]) / CANVAS_SIZE[0])
     this.texture.colorSpace = THREE.SRGBColorSpace
-    const review = new THREE.Group()
+    const review = this.review
     review.position.copy(at)
     review.rotation.y = Math.atan2(towards.x - at.x, towards.z - at.z)
     review.scale.setScalar(REVIEW_SCALE)
@@ -52,6 +53,16 @@ export class Projection {
     this.beam.lookAt(CANVAS)
     review.add(picture, this.beam)
     world.add(review)
+  }
+
+  /** Let go of what the screen holds on the graphics card: once the village is left. */
+  dispose() {
+    this.texture.dispose()
+    this.review.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return
+      part.geometry.dispose()
+      ;(part.material as THREE.Material).dispose()
+    })
   }
 
   /** Project a version, or nothing; drawn again only when what is shown changes. */

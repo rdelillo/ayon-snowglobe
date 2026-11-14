@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIRECTIONS, distance, downriver, eastOf, hexOf, isWild, keyOf, layoutValley, route, type Hex, type Land, type VillagePlan } from './layout'
+import { DIRECTIONS, distance, downriver, eastOf, hexOf, isWild, keyOf, layoutValley, route, seedOf, type Hex, type Land, type VillagePlan } from './layout'
 
 function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
@@ -48,6 +48,14 @@ describe('a village', () => {
     const lay = (seed: number) => [...layoutValley([taskTypes(12)], [seed]).tiles].join(' ')
     expect(lay(7)).toBe(lay(7))
     expect(lay(7)).not.toBe(lay(8))
+  })
+
+  it('lays a hundred villages of the usual task types without fail, each department on its ground', () => {
+    const names = ['Generic', 'Art', 'Edit', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Layout', 'Setdress', 'Animation', 'FX', 'Lighting', 'Compositing', 'Roto', 'Matchmove']
+    for (let seed = 0; seed < 100; seed++) {
+      const { departments } = layoutValley([names], [seedOf(`project${seed}`)]).villages[0]
+      expect(departments.size).toBe(names.length)
+    }
   })
 
   it('groups the departments by quarter: assets to the north of the church, shots to the south', () => {

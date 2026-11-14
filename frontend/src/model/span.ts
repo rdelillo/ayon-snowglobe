@@ -6,10 +6,11 @@ export type Span = 'live' | 'day' | 'week'
 const DAY_MS = 24 * 60 * 60_000
 
 /** How each span is offered, said in a sentence, and where it starts. */
-export const SPANS: Record<Span, { label: string; words: string; startAt: (now: number) => number }> = {
-  live: { label: 'Live', words: 'today', startAt: (now) => new Date(now).setHours(0, 0, 0, 0) },
-  day: { label: 'Last day', words: 'in the last 24 hours', startAt: (now) => now - DAY_MS },
-  week: { label: 'Last week', words: 'in the last 7 days', startAt: (now) => now - 7 * DAY_MS },
+/** `days`: how many days a span holds, for what is counted by the day, such as the size of a workshop. */
+export const SPANS: Record<Span, { label: string; words: string; days: number; startAt: (now: number) => number }> = {
+  live: { label: 'Live', words: 'today', days: 1, startAt: (now) => new Date(now).setHours(0, 0, 0, 0) },
+  day: { label: 'Last day', words: 'in the last 24 hours', days: 1, startAt: (now) => now - DAY_MS },
+  week: { label: 'Last week', words: 'in the last 7 days', days: 7, startAt: (now) => now - 7 * DAY_MS },
 }
 
 /** The clock of a moment, as a span shows it: the hour, and the day of the week over a week, in English as the rest. */

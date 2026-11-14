@@ -10,6 +10,13 @@ const STOCK = ['pallet', 'resource_lumber', 'crate_B_small', 'barrel']
 /** How long a workshop takes to grow or shrink to its new size, with a small overshoot. */
 const GROW_S = 0.8
 
+/** The edge of a lot in a department's colour, made once per colour. */
+const edges = new Map<string, THREE.Material>()
+const edgeOf = (color: string) => {
+  if (!edges.has(color)) edges.set(color, new THREE.MeshStandardMaterial({ color, vertexColors: true }))
+  return edges.get(color)!
+}
+
 /** What a workshop is made of, for it to grow: its building, how to draw it at another size, its lots. */
 export interface Workshop {
   /** Draws the building at a size, 1 being the pack's. */
@@ -35,10 +42,10 @@ export class Growth {
   ) {}
 
   /** Show each workshop at the size of what it made; `made` gives the count of each. */
-  show(made: Map<string, number>) {
+  show(made: Map<string, number>, days = 1) {
     for (const [taskType, workshop] of this.workshops) {
       const count = made.get(taskType) ?? 0
-      const [size, lots] = [sizeFor(count), Math.min(lotsFor(count) - 1, workshop.yard.length)]
+      const [size, lots] = [sizeFor(count, days), Math.min(lotsFor(count, days) - 1, workshop.yard.length)]
       const shown = this.shown.get(taskType) ?? { size: 1, lots: [] }
       this.shown.set(taskType, shown)
       if (size !== shown.size) this.grow(workshop, shown.size, size)
@@ -70,7 +77,7 @@ export class Growth {
   private lay(workshop: Workshop, hex: Hex, nth: number): THREE.Object3D {
     const lot = new THREE.Group()
     lot.position.copy(toWorld(hex))
-    lot.add(new THREE.Mesh(LOT.geometry, new THREE.MeshStandardMaterial({ color: workshop.color, vertexColors: true })))
+    lot.add(new THREE.Mesh(LOT.geometry, edgeOf(workshop.color)))
     for (let index = 0; index < 2; index++) {
       const stock = copyOf(STOCK[(nth * 2 + index) % STOCK.length])
       stock.position.set(index ? 0.35 : -0.3, 0, index ? -0.2 : 0.25)
