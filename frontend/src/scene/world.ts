@@ -39,6 +39,8 @@ export interface Target {
   reach?: number
   /** The buildings it is, lit up while it is pointed at, in place of the ring. */
   shapes?: Shape[]
+  /** What feeds it, from where to where: drawn as moving lines while it is pointed at, as a production chain. */
+  links?: { from: THREE.Vector3; to: THREE.Vector3 }[]
 }
 /** A building of the pack as it stands: its name, where, turned how far, at what size. */
 export interface Shape {
@@ -50,6 +52,10 @@ export interface Shape {
 /** A building pointed at is outlined in gold, a little larger than itself. */
 const GLOW = new THREE.MeshBasicMaterial({ color: 0xffd75e, side: THREE.BackSide })
 const GLOW_GROWTH = 1.08
+/** A link of the chain: a thin golden arc over the roofs, with beads of light running along it towards what it feeds. */
+const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
+const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
+const BEADS_PER_LINK = 3
 type Pick = (point: THREE.Vector3) => Target | undefined
 
 /**
@@ -343,11 +349,31 @@ export class World {
     const glow = new THREE.Group()
     let glowing = ''
     this.scene.add(glow)
-    const light = (shapes: Shape[] = []) => {
-      const key = shapes.map(({ name, at, size }) => `${name}${at.x}${at.z}${size}`).join()
+    // The dashes run along the links, towards what they feed.
+    // The beads run along the links shown. Kept for good, as the pointer is: not cleared with a view.
+    let beads: { bead: THREE.Object3D; arc: THREE.Curve<THREE.Vector3>; phase: number }[] = []
+    this.kept.frames.add((seconds) => beads.forEach(({ bead, arc, phase }) => arc.getPointAt((seconds * 0.35 + phase) % 1, bead.position)))
+    const light = (shapes: Shape[] = [], links: Target['links'] = []) => {
+      const key = [...shapes.map(({ name, at, size }) => `${name}${at.x}${at.z}${size}`), ...links.map(({ from }) => `${from.x},${from.z}`)].join()
       if (key === glowing) return
       glowing = key
+      glow.children.forEach((part) => part.userData.isLink && (part as THREE.Mesh).geometry.dispose())
       glow.clear()
+      beads = []
+      for (const { from, to } of links) {
+        // An arc over the roofs, high in the middle.
+        const curve = new THREE.QuadraticBezierCurve3(from, from.clone().lerp(to, 0.5).setY(Math.max(from.y, to.y) + 1.2), to)
+        const arc = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.045, 5), LINK)
+        arc.userData.isLink = true
+        arc.renderOrder = 2
+        glow.add(arc)
+        for (let nth = 0; nth < BEADS_PER_LINK; nth++) {
+          const bead = BEAD.clone()
+          bead.renderOrder = 2
+          glow.add(bead)
+          beads.push({ bead, arc: curve, phase: nth / BEADS_PER_LINK })
+        }
+      }
       for (const { name, at, turn, size } of shapes) {
         const outline = copyOf(name)
         outline.traverse((part) => {
@@ -392,7 +418,7 @@ export class World {
     const point = (target: Target | undefined, event: PointerEvent) => {
       hint.hidden = !target
       // Buildings light up; a place without one has a ring around it.
-      light(target?.shapes)
+      light(target?.shapes, target?.links)
       ring.visible = !!target?.at && !target.shapes?.length
       if (target?.at) ring.position.copy(target.at).setY(0.06)
       ring.scale.setScalar(target?.reach ?? 1)
