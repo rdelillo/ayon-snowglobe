@@ -14,3 +14,13 @@ export function quarterOf(taskType: string): Quarter {
   if (ASSET_WORDS.some((word) => name.includes(word))) return 'assets'
   return 'others'
 }
+
+/**
+ * Each quarter is a land with its own theme, as in a theme park: its name, and the buildings of the pack it is built of.
+ * The makers of assets work in forges and sawmills, the shots are made in halls and on stages, the rest is a market.
+ */
+export const LANDS: Record<Quarter, { name: string; buildings: string[] }> = {
+  assets: { name: "Makers' Hollow", buildings: ['blacksmith', 'lumbermill'] },
+  shots: { name: 'Studio Row', buildings: ['tavern', 'barracks', 'archeryrange'] },
+  others: { name: 'Market Lane', buildings: ['market', 'home_A', 'home_B'] },
+}

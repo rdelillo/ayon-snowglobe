@@ -138,6 +138,8 @@ export interface VillagePlan {
   warehouse: Hex
   /** The small squares the streets open on. */
   squares: Hex[]
+  /** The canals down the middle of the streets that leave the plaza, each from the plaza outwards: work comes in by them. */
+  canals: Hex[][]
   /** For each department, the lots beside its own it can spread onto: at most `MOST_LOTS - 1`. */
   yards: Map<string, Hex[]>
   /** The mill, by the wheat fields at the end of the road that leaves the village westwards. */
@@ -170,7 +172,7 @@ export function ringOf(centre: Hex, radius: number): Hex[] {
 
 /** The direction that leads from a hexagon to a neighbour of it. */
 const towards = (from: Hex, to: Hex) => DIRECTIONS.findIndex(({ q, r }) => from.q + q === to.q && from.r + r === to.r)
-const neighbours = (hex: Hex) => DIRECTIONS.map((_, direction) => step(hex, direction))
+export const neighbours = (hex: Hex) => DIRECTIONS.map((_, direction) => step(hex, direction))
 
 /** A repeatable run of pseudo-random numbers in [0, 1): the same seed, the same village. */
 function randomFrom(seed: number): () => number {
@@ -189,7 +191,7 @@ export const seedOf = (name: string) => [...name].reduce((hash, char) => Math.im
 const WESTWARDS = [WEST, WEST, NORTH_WEST, WEST, SOUTH_WEST]
 /** The lane to the bridge zigzags southwards. */
 const SOUTHWARDS = [SOUTH_EAST, SOUTH_WEST]
-/** Around the church: who stands on which side of the plaza. The east and the south-west are left free: streets leave there. */
+/** Around the church: who stands on which side of the plaza (the review, a step further out). The east and the south-west are left free: streets leave there. */
 const [WAREHOUSE_SIDE, REVIEW_SIDE, FIRE_SIDE, PILE_SIDE] = [NORTH_EAST, NORTH_WEST, WEST, SOUTH_EAST]
 /** The sides of a road hexagon a building can stand on: to the north of it, then to the south. */
 const SIDES = [
@@ -229,7 +231,10 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)]
   const church = { q: 0, r: 0 }
   const plaza = ringOf(church, 1)
-  for (const hex of [church, ...plaza]) land.tiles.set(keyOf(hex), 'plaza')
+  // The open-air review stands back from the church, one hexagon beyond the plaza, at the end of its own path.
+  const review = step(plaza[REVIEW_SIDE], REVIEW_SIDE)
+  for (const hex of [church, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
+  trace(land, 'road', plaza[REVIEW_SIDE], [REVIEW_SIDE])
   // Every side of the plaza leads to the church, and to the sides next to it: one walks round the church, not through it.
   plaza.forEach((hex, side) => {
     trace(land, 'road', hex, [towards(hex, church)])
@@ -239,6 +244,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   /** Every road hexagon off the plaza: where a street may branch, and what a building may stand beside. */
   const streets: Hex[] = []
   const squares: Hex[] = []
+  const canals: Hex[][] = []
   // The lane and the road to the mill both leave the plaza by its south-west; their way is kept free from the start.
   const exit = plaza[SOUTH_WEST]
   const [lane, millRoad] = [wayFrom(exit, SOUTHWARDS), wayFrom(exit, WESTWARDS)]
@@ -267,6 +273,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     if (heading === undefined) return false
     const length = 2 + Math.floor(random() * (LONGEST_STREET - 1))
     let [here, laid] = [from, 0]
+    const path = [from]
     for (; laid < length; laid++) {
       // Mostly straight on, sometimes a turn to one side or the other.
       const turns = random() < 0.6 ? [0, 1, 5] : random() < 0.5 ? [1, 0, 5] : [5, 0, 1]
@@ -275,7 +282,10 @@ function layVillage(taskTypes: string[], seed: number): Laid {
       heading = (heading + turn) % 6
       const [next] = trace(land, 'road', here, [heading])
       streets.push((here = next))
+      path.push(here)
     }
+    // A street that leaves the plaza has a canal down its middle.
+    if (laid >= 2 && distance(from, church) === 1) canals.push(path)
     if (laid >= 2 && random() < SQUARE_SHARE) {
       land.tiles.set(keyOf(here), 'plaza')
       squares.push(here)
@@ -388,7 +398,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, yards, fire: plaza[FIRE_SIDE], tent: plaza[REVIEW_SIDE], stock: plaza[PILE_SIDE], warehouse: plaza[WAREHOUSE_SIDE], squares, mill, reach }
+  const village = { church, departments, yards, fire: plaza[FIRE_SIDE], tent: review, stock: plaza[PILE_SIDE], warehouse: plaza[WAREHOUSE_SIDE], squares, canals, mill, reach }
   return { land, village, lane }
 }
 
@@ -456,6 +466,7 @@ export function layoutValley(villages: string[][], seeds: number[] = villages.ma
       stock: add(village.stock, by),
       warehouse: add(village.warehouse, by),
       squares: village.squares.map((hex) => add(hex, by)),
+      canals: village.canals.map((canal) => canal.map((hex) => add(hex, by))),
       yards: new Map([...village.yards].map(([taskType, lots]) => [taskType, lots.map((hex) => add(hex, by))])),
       mill: moved(village.mill, by),
       dock: moved(village.dock, by),

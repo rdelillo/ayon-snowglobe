@@ -10,11 +10,11 @@ const LIVE_MS = 60_000
 const MOST_GAP_MS = 5 * 60_000
 
 /**
- * How long a replay of `count` presents lasts, in milliseconds: a quarter of a second for each,
- * never less than six seconds, never more than `most`.
+ * How long a replay of `count` presents lasts, in milliseconds: time enough to follow each one,
+ * never less than ten seconds, never more than `most`.
  */
 export function replayLength(count: number, most: number): number {
-  return Math.min(most, Math.max(6000, count * 250))
+  return Math.min(most, Math.max(10_000, count * 700))
 }
 
 /**

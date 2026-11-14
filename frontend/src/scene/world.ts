@@ -19,7 +19,7 @@ const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
 const UNDER_PX = 46
 /** What a label names: places and people give way to one another, a reward passes over them. */
-type Kind = 'place' | 'person' | 'reward'
+type Kind = 'place' | 'person' | 'reward' | 'land'
 /** The lake around the valley is this wide: far beyond any map. */
 const LAKE = 20_000
 /** A reward floats for this long. */

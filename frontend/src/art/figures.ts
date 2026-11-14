@@ -21,7 +21,7 @@ function figure(parts: Part[]): THREE.Mesh {
   return whole
 }
 
-const [FUR, RED, GREEN, SKIN, LEATHER, BARK, GOLD] = [0x6b4a2f, 0xe0452f, 0x2fae6a, 0xf1c9a5, 0x4a3524, 0xa8683a, 0xffd75e]
+const [FUR, RED, SKIN, LEATHER, BARK, GOLD] = [0x6b4a2f, 0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a, 0xffd75e]
 const [EYE, NOSE, CREAM] = [0x2a1c14, 0xe89a7a, 0xfff3d6]
 /** People are larger than life, to be seen from above the roofs. */
 const TALL = 2.1
@@ -51,32 +51,6 @@ export const TRAPPER = figure([
 ])
 TRAPPER.scale.setScalar(TALL)
 
-/**
- * A helper of the workshops, facing south: a green coat with a cream belt, a large head, a red cap with a pompom.
- * Its arms are up to carry, or down by its sides.
- */
-function helper(armsUp: boolean): THREE.Mesh {
-  const [armLength, armAt] = armsUp ? [0.26, 0.38] : [0.13, 0.18]
-  const whole = figure([
-    [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, -0.03, 0.05],
-    [new THREE.BoxGeometry(0.045, 0.1, 0.06), LEATHER, 0.03, 0.05],
-    [new THREE.CylinderGeometry(0.055, 0.085, 0.13, 8), GREEN, 0, 0.16],
-    [new THREE.CylinderGeometry(0.076, 0.08, 0.025, 8), CREAM, 0, 0.135],
-    [new THREE.BoxGeometry(0.05, armLength, 0.05), GREEN, -0.105, armAt],
-    [new THREE.BoxGeometry(0.05, armLength, 0.05), GREEN, 0.105, armAt],
-    [new THREE.SphereGeometry(0.085, 12, 10), SKIN, 0, 0.3],
-    ...face(0.085, 0.3),
-    [new THREE.CylinderGeometry(0.088, 0.088, 0.025, 10), CREAM, 0, 0.36],
-    [new THREE.ConeGeometry(0.08, 0.1, 8), RED, 0, 0.42],
-    [new THREE.SphereGeometry(0.026, 6, 5), CREAM, 0, 0.475],
-  ])
-  whole.scale.setScalar(TALL)
-  return whole
-}
-/** A helper carrying, and one empty-handed. */
-export const [HELPER, IDLE_HELPER] = [helper(true), helper(false)]
-/** How high a helper holds what it carries: at the end of its arms, on the pompom of its cap. */
-export const OVERHEAD = 0.5 * TALL
 
 /**
  * A warehouse, its doors to the south: timber walls, a wide red roof, two tall doors and a hoist beam over them.

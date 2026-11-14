@@ -9,30 +9,33 @@ import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, offerReplay, pulseScore, showHours, showPlaque, showScore } from '../hud/hud'
 import { presents, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
-import { downriver, keyOf, type Land } from '../model/layout'
+import { distance, downriver, keyOf, neighbours, type Land } from '../model/layout'
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, replayLength, showDelays, steadyRun, type Course } from '../model/time'
-import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
+import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
+import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
-import { Villagers, Workers } from './people'
+import { Villagers } from './people'
 import { Stock } from './pile'
 import { Chimneys } from './trimmings'
 import type { Site } from './valley'
 import type { Target, World } from './world'
 
 /** The day so far is replayed in at most this many milliseconds: when entering a village, or on request. */
-const REPLAY_MS = 30_000
+const REPLAY_MS = 45_000
 /** Left alone for this long, a village shows its day again by itself. */
 const ALONE_MS = 5 * 60_000
 /** At most this many presents are walked to the church during the replay, however big the day. */
-const MOST_REPLAYED = 40
+const MOST_REPLAYED = 25
+/** Live presents leave one at a time, at least this far apart: a batch of publishes is not a rush. */
+const LIVE_GAP_MS = 1800
 /** When the replay ends, what became of the day's presents is shown one thing after the other, this far apart. */
 const VERDICT_MS = 600
 /** The canoe that takes the whole day's deliveries away rises its count in this colour. */
@@ -90,7 +93,8 @@ export class VillageLife {
   /** How the project reads statuses and machines; nothing counts as delivered or sent back until it is known. */
   private rules = NO_RULES
   private chimneys!: Chimneys
-  private workers!: Workers
+  /** When the next live present may leave its workshop. */
+  private nextLive = 0
   private stock?: Stock
   /** The presents of the day that have reached the church. */
   private readonly stocked = new Set<string>()
@@ -371,10 +375,10 @@ export class VillageLife {
       () => this.thumbnails.forEach((image) => image?.close()),
     )
     // The review's plate stands low, before its stage, under the screen rather than over it.
-    this.plates = { tent: world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.45)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
+    this.plates = { tent: world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.25)), mill: world.label('', toWorld(place.mill.spot, 2.6)), dock: world.label('', toWorld(place.dock.spot, 0.9)) }
     this.project.departments.forEach(({ taskType, color }, nth) => {
       const { spot } = place.departments.get(taskType)!
-      const roof = toWorld(spot, heightOf(buildingFor(nth, color)))
+      const roof = toWorld(spot, heightOf(buildingFor(this.project.departments.map((each) => each.taskType), nth, color)))
       this.roofs.set(taskType, roof)
       const above = roof.clone().setY(roof.y + 0.4)
       this.signs.set(taskType, world.label(taskType, above))
@@ -387,6 +391,10 @@ export class VillageLife {
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
 
+    // Each land shows its theme; birds wheel over the village and ducks swim the canals.
+    themeLands(world, this.roofs)
+    letBirdsFly(world, toWorld(place.church), place.reach * 2)
+    letDucksSwim(world, place.canals)
     // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
 
@@ -395,7 +403,6 @@ export class VillageLife {
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight())
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
-    this.workers = new Workers(world)
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
     // A workshop's sign and sparks follow the top of its building as it grows.
@@ -413,7 +420,9 @@ export class VillageLife {
       letFoxesRoam(world, this.setting.land, place),
     )
     // A click on an artist's name lists what they made today.
-    this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name, false))
+    // Who is in review stands between the plaza and the screen, facing it.
+    const atReview = { spot: neighbours(place.tent).sort((one, other) => distance(one, place.church) - distance(other, place.church))[0], gate: place.tent }
+    this.villagers = new Villagers(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)), (name) => this.openLedger(name, (publish) => publish.author === name, false))
     // The signs show at once, also on a day without a present yet.
     this.showLife()
     this.updateHud()
@@ -531,7 +540,6 @@ export class VillageLife {
     const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
-      this.workers.set(taskType, this.setting.site.village.departments.get(taskType)!, counts.has(taskType))
     }
   }
 
@@ -732,7 +740,14 @@ export class VillageLife {
         this.stockUp(publish, isSeen)
         if (isReplayed && --this.replaying === 0) this.endReplay()
       }
-      this.world.after(delays[index], () => {
+      // Live, presents queue up instead of all leaving at once.
+      let delay = delays[index]
+      if (!isReplayed && isShown) {
+        const leaves = Math.max(now, this.nextLive)
+        this.nextLive = leaves + LIVE_GAP_MS
+        delay = leaves - now
+      }
+      this.world.after(delay, () => {
         // A hidden tab only keeps count: presents would pile up and all leave at once on return.
         const isSeen = isShown && !document.hidden && inFolder(publish, this.folder)
         if (!isSeen) return arrive(false)

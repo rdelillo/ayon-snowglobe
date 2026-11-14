@@ -10,6 +10,7 @@ import {
   recordPublish,
   removePublish,
   whereabouts,
+  AT_REVIEW,
   type Publish,
   type Village,
 } from './village'
@@ -123,6 +124,12 @@ describe('whereabouts', () => {
     recordPublish(demo, publish({ id: 'a', taskType: 'Layout', publishedAt: HOUR }))
     recordPublish(demo, publish({ id: 'b', taskType: 'Animation', publishedAt: 2 * HOUR }))
     expect(whereabouts(demo, 2 * HOUR, 8 * HOUR)).toEqual(new Map([['anna', 'Animation']]))
+  })
+
+  it('places at the review an artist whose latest version is in review', () => {
+    const demo = village()
+    recordPublish(demo, publish({ id: 'a', taskType: 'Layout', publishedAt: HOUR, inReview: true }))
+    expect(whereabouts(demo, 2 * HOUR, 8 * HOUR)).toEqual(new Map([['anna', AT_REVIEW]]))
   })
 
   it('leaves out artists who have been idle for too long', () => {

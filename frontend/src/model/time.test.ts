@@ -157,9 +157,9 @@ describe('clockOf', () => {
 })
 
 describe('replayLength', () => {
-  it('gives each present a quarter of a second, between six seconds and the most allowed', () => {
-    expect(replayLength(2, 30_000)).toBe(6000)
-    expect(replayLength(46, 30_000)).toBe(11_500)
-    expect(replayLength(842, 30_000)).toBe(30_000)
+  it('gives each present time enough to be followed, between ten seconds and the most allowed', () => {
+    expect(replayLength(2, 45_000)).toBe(10_000)
+    expect(replayLength(46, 45_000)).toBe(32_200)
+    expect(replayLength(842, 45_000)).toBe(45_000)
   })
 })

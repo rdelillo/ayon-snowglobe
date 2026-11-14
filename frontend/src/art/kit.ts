@@ -1,3 +1,4 @@
+import { LANDS, quarterOf } from '../model/quarters'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Hex } from '../model/layout'
@@ -285,7 +286,6 @@ export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, 'hex_road_L')
 export const riverFor = (exits: number[]) => shapeFor(RIVERS, exits, 'hex_river_A')
 
 /** The buildings a department can get, one after the other. */
-const BUILDINGS = ['blacksmith', 'lumbermill', 'tavern', 'market', 'home_A', 'home_B', 'barracks', 'archeryrange']
 /** The four colours the pack's buildings come in, by hue. */
 const COLORS = { red: 0, yellow: 50, green: 120, blue: 215 }
 
@@ -297,7 +297,13 @@ function colorFor(color: string): string {
   return names.reduce((best, name) => (gap(COLORS[name]) < gap(COLORS[best]) ? name : best))
 }
 
-/** The building of the nth department of a village, in the colour closest to the department's. */
-export function buildingFor(nth: number, color: string): string {
-  return `building_${BUILDINGS[nth % BUILDINGS.length]}_${colorFor(color)}`
+/**
+ * The building of the nth of a village's departments: of the kind of its land (see `LANDS`), taken in turn
+ * among the departments of that land, in the colour closest to the department's.
+ */
+export function buildingFor(taskTypes: string[], nth: number, color: string): string {
+  const land = quarterOf(taskTypes[nth])
+  const { buildings } = LANDS[land]
+  const before = taskTypes.slice(0, nth).filter((taskType) => quarterOf(taskType) === land).length
+  return `building_${buildings[before % buildings.length]}_${colorFor(color)}`
 }

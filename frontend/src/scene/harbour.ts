@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { IDLE_HELPER, present } from '../art/figures'
+import { present } from '../art/figures'
 import { play } from '../sound'
 import type { World } from './world'
 
@@ -14,8 +14,7 @@ export class Harbour {
   /** How the canoe lies at its mooring. */
   private readonly home: number
   private isAway = false
-  /** Who rows, there and back, and the present on board on the way out. */
-  private rower?: THREE.Object3D
+  /** The present on board on the way out. */
   private load?: THREE.Object3D
 
   /** `way` is the river from the mooring, downstream. */
@@ -39,7 +38,7 @@ export class Harbour {
     this.world.float(reward, this.river.getPointAt(0).setY(1.5), color)
     if (this.isAway) return
     this.isAway = true
-    // The canoe is drawn larger than life: who rows it and what it carries are not.
+    // The canoe is drawn larger than life: what it carries is not.
     const board = (thing: THREE.Object3D, x: number) => {
       const seat = new THREE.Group().add(thing)
       seat.position.set(x, 0.1, 0)
@@ -47,12 +46,7 @@ export class Harbour {
       this.boat.add(seat)
       return seat
     }
-    this.load = board(present(color), 0.25)
-    this.rower = board(IDLE_HELPER.clone(), -0.25)
-    // The rower looks where the canoe goes: it is drawn lying west to east, and leaves by its eastern end.
-    // Turned that way first, the rower then leans forward and back.
-    this.rower.rotation.order = 'YXZ'
-    this.rower.rotation.y = Math.PI / 2
+    this.load = board(present(color), 0)
     let age = 0
     const stop = this.world.onFrame((seconds, delta) => {
       age = Math.min(2 * SAIL_S, age + delta)
@@ -64,10 +58,9 @@ export class Harbour {
       const heading = this.river.getTangentAt(away)
       // The canoe is drawn lying west to east.
       this.boat.rotation.y = Math.atan2(-heading.z, heading.x)
-      // It rocks and bobs on the water, and its rower pulls.
+      // It rocks and bobs on the water.
       this.boat.rotation.z = Math.sin(seconds * 2.5) * 0.06
       this.boat.position.y += Math.sin(seconds * 2.5) * 0.03
-      if (this.rower) this.rower.rotation.x = Math.sin(seconds * 4) * 0.2
       if (age < 2 * SAIL_S) return
       stop()
       this.moor()
@@ -77,8 +70,6 @@ export class Harbour {
   /** Back at the bridge at once, empty, lying as it did: the trip is over, or the player is leaving. */
   moor() {
     this.unload()
-    if (this.rower) this.boat.remove(this.rower)
-    this.rower = undefined
     this.river.getPointAt(0, this.boat.position)
     this.boat.rotation.set(0, this.home, 0)
     this.isAway = false

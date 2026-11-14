@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { HELPER, IDLE_HELPER, OVERHEAD, present } from '../art/figures'
+import { present } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
@@ -7,6 +7,7 @@ import type { Publish } from '../model/village'
 import { play } from '../sound'
 import type { Harbour } from './harbour'
 import { beltOf, convey, flyDrone, zipline } from './transports'
+import { floatDown } from './canals'
 import type { Site } from './valley'
 import type { World } from './world'
 
@@ -23,13 +24,13 @@ export interface Setting {
   roofs: Map<string, THREE.Vector3>
 }
 
-/** A walker takes this much of the way to come out of a door, or to go in. */
+/** A cart takes this much of the way to come out of a door, or to go in. */
 const DOORSTEP = 0.6
-/** How far a helper walks in a second, at a stroll and in haste: a hexagon is 2 wide. */
+/** How far a cart rolls in a second, at its pace and in haste: a hexagon is 2 wide. */
 const [STROLL, HASTE] = [1, 1.5]
-/** A walker's hop turns by this much per unit walked: a step every 0.45. */
-const STEPS = 7
-/** No two helpers take quite the same line: each strays this far from the middle of the road, at most. */
+/** What a cart carries sits this high. */
+const CART_TOP = 0.12
+/** No two loads take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
 /** A parachuted present comes down from this height, in this many seconds. */
 const [SKY, FALL_S] = [9, 3.5]
@@ -38,7 +39,7 @@ const FOLD_S = 0.4
 /** Sparks fly from this high over the pile when a present is put down. */
 const PILE_TOP = 1.4
 /** The ways a workshop sends its presents to the pile, given to the workshops in turn. */
-const WAYS = ['walk', 'cart', 'zipline'] as const
+const WAYS = ['cart', 'zipline'] as const
 /** A cartload is wrapped in brown paper and tied in red. */
 const [KRAFT, TWINE] = [0xc58a4e, 0xe0452f]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
@@ -70,6 +71,26 @@ function canopy(): THREE.Object3D {
   return new THREE.Group().add(cloth, cords)
 }
 
+/** A little cart that runs by itself: a flat bed on four wheels, with a yellow lamp at the front. */
+function cart(): THREE.Object3D {
+  const metal = new THREE.MeshStandardMaterial({ color: 0x4d5560, flatShading: true })
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.4), metal)
+  bed.position.y = 0.09
+  const wheel = new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8).rotateZ(Math.PI / 2)
+  const wheels = [-1, 1].flatMap((x) =>
+    [-1, 1].map((z) => {
+      const part = new THREE.Mesh(wheel, metal)
+      part.position.set(x * 0.17, 0.05, z * 0.13)
+      return part
+    }),
+  )
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false }))
+  lamp.position.set(0, 0.1, 0.21)
+  const whole = new THREE.Group().add(bed, lamp, ...wheels)
+  whole.traverse((part) => (part.castShadow = true))
+  return whole
+}
+
 /** A place on the plaza, where one stands on the very hexagon one walks to. */
 const placeOf = (hex: Hex): Place => ({ spot: hex, gate: hex })
 
@@ -77,6 +98,7 @@ const placeOf = (hex: Hex): Place => ({ spot: hex, gate: hex })
 const SHAPES = {
   canopy: canopy(),
   spark: new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffe066, toneMapped: false })),
+  cart: cart(),
 }
 
 /** The pack's material in another colour, made once per colour. */
@@ -95,17 +117,14 @@ function sack(color: string): THREE.Object3D {
 }
 
 /**
- * Walk someone along a line, then call `onArrival`.
- * They set off and arrive slowly, hop at each step and face where they go.
+ * Roll a cart along a line, then call `onArrival`: the chain runs by itself.
+ * It sets off and arrives slowly, comes out of the door it leaves and goes into the one it reaches, and faces where it goes.
  */
-function walkAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onArrival?: () => void) {
+function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE.Vector3>, speed: number, onArrival?: () => void) {
   const length = Math.max(0.01, line.getLength())
+  const heading = new THREE.Vector3()
   let done = 0
-  object.position.copy(line.getPointAt(0))
-  // A walker turns where it goes first, then leans and rocks about itself.
-  object.rotation.order = 'YXZ'
-  const stop = world.onFrame((_seconds, delta) => {
-    // A walker sets off and arrives slowly.
+  const stop = world.onFrame((seconds, delta) => {
     const pace = THREE.MathUtils.clamp(Math.min(done, length - done) / DOORSTEP, 0.3, 1)
     done += speed * pace * delta
     if (done >= length) {
@@ -114,53 +133,22 @@ function walkAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
       return
     }
     line.getPointAt(done / length, object.position)
-    // Walkers grow out of the door they leave and shrink into the one they reach.
-    const size = Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP))
-    const heading = line.getTangentAt(done / length)
-    object.rotation.y = Math.atan2(heading.x, heading.z)
-    // Each step is a hop, by the distance covered and not by the clock: feet do not slide.
-    // The walker stretches as it rises and squashes as it lands, leans forward, and rocks from one foot to the other.
-    const [step, hop] = [done * STEPS, Math.abs(Math.sin(done * STEPS))]
-    object.position.y += hop * 0.09
-    object.scale.set(size * (1.05 - 0.1 * hop), size * (0.9 + 0.2 * hop), size * (1.05 - 0.1 * hop))
-    object.rotation.x = 0.06 * speed
-    object.rotation.z = Math.sin(step) * 0.07
+    object.scale.setScalar(Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP)))
+    line.getTangentAt(done / length, heading)
+    object.rotation.set(0, Math.atan2(heading.x, heading.z), Math.sin(seconds * 9) * 0.02)
   })
 }
 
-/**
- * A helper carries a load out of a building, along the roads, into another, then walks back
- * empty-handed unless `inHaste`. `inCart`, the helper pushes it in a wheelbarrow instead of carrying it overhead.
- */
-function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, inCart = false) {
-  const body = inCart ? IDLE_HELPER.clone() : HELPER.clone()
-  const helper = world.add(new THREE.Group().add(body, load))
-  if (inCart) {
-    // The wheelbarrow goes before the helper, the load in it.
-    const barrow = copyOf('wheelbarrow')
-    barrow.scale.setScalar(1.6)
-    barrow.position.z = 0.4
-    barrow.rotation.y = Math.PI
-    load.position.set(0, 0.3, 0.42)
-    // It stays with the helper, empty, on the way back.
-    helper.add(barrow)
-  } else {
-    load.position.y = OVERHEAD
-  }
+/** A load rolls by itself on a little cart out of a building, along the roads, and into another. */
+function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void) {
+  load.position.y = CART_TOP
+  const cart = world.add(new THREE.Group().add(SHAPES.cart.clone(), load))
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
-  const there = new THREE.CatmullRomCurve3(way, false, 'centripetal')
-  const speed = inHaste ? HASTE : STROLL
-  walkAlong(world, helper, there, speed, () => {
-    helper.remove(load)
+  rollAlong(world, cart, new THREE.CatmullRomCurve3(way, false, 'centripetal'), inHaste ? HASTE : STROLL, () => {
+    world.remove(cart)
     onArrival?.()
-    if (inHaste) return world.remove(helper)
-    // Empty-handed, it walks back with its arms down.
-    helper.remove(body)
-    helper.add(IDLE_HELPER.clone())
-    const back = new THREE.CatmullRomCurve3([...way].reverse(), false, 'centripetal')
-    walkAlong(world, helper, back, speed, () => world.remove(helper))
   })
 }
 
@@ -187,10 +175,10 @@ export function bustle(world: World, roof: THREE.Vector3) {
 
 /**
  * A new version reaches the pile of the day, as a present wrapped in the colour of its department.
- * First, helpers pull from the warehouse a sack of each department whose work it was made from: the production line.
- * Then the workshop throws sparks, and a helper carries the present along the road.
+ * First, a sack of each department whose work it was made from rolls in from the warehouse: the production line.
+ * Then the workshop throws sparks, and the present floats down its canal, rolls along the street, or slides down a zipline.
  * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
- * `inHaste`, as when the day is replayed, there are no sacks, no sparks, and helpers do not walk back.
+ * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
 export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs }: Pick<Publish, 'taskType' | 'inputs'>, inHaste: boolean, onArrival: () => void) {
   const { world, site, wrappingOf, roofs } = setting
@@ -219,13 +207,20 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), present(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
     const roof = roofs.get(taskType!)!
     if (!inHaste) bustle(world, roof)
-    // Each workshop has its own way to the pile, always the same: on foot, in a wheelbarrow, or down a zipline from its roof.
+    // Each workshop has its own way to the pile, always the same: on a cart, or down a zipline from its roof.
+    // A workshop on a canal sends its work down the water on a raft, then a cart takes it across the plaza.
+    const canal = village.canals.find((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
+    if (canal) {
+      const at = canal.findIndex((hex) => keyOf(hex) === keyOf(department.gate))
+      const load = present(wrappingOf(taskType))
+      return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
+    }
     const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
     if (way === 'zipline') return zipline(world, roof, pileTop(), present(wrappingOf(taskType)), inHaste, bounce)
-    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce, way === 'cart')
+    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce)
   }
-  // What a workshop loads is pulled from the warehouse, in the colour of the department that made it.
-  for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send(), true)
+  // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.
+  for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
   if (!suppliers.length) send()
 }
 

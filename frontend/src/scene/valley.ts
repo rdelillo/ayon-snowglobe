@@ -5,6 +5,7 @@ import { downriver, hexOf, layoutValley, seedOf, type ValleyLayout, type Village
 import { boundsOf, layLand } from './ground'
 import { CANOE } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
+import { digCanals } from './canals'
 import { flame, flags } from './trimmings'
 import { addGarlands, addLamps, addSky, windAt } from './sky'
 import type { Workshop } from './growth'
@@ -85,9 +86,10 @@ export function buildValley(world: World, projects: Project[]): Valley {
         // The building is the closest the pack has to the colour AYON gives the task type; its flag wears it exactly.
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
-        const building = buildingFor(nth, color)
+        const building = buildingFor(departments.map((each) => each.taskType), nth, color)
         const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
-        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), height: heightOf(building), color, yard: village.yards.get(taskType) ?? [] })
+        const turn = Math.atan2(door.x - at.x, door.z - at.z)
+        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), building, spot, turn, height: heightOf(building), color, yard: village.yards.get(taskType) ?? [] })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]
@@ -137,6 +139,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const review = toWorld(village.tent)
       buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
+      digCanals(world, village.canals)
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
       // It lies along the river, as it will leave: the canoe is drawn lying west to east.
