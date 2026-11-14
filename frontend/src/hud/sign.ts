@@ -12,6 +12,8 @@ interface Standing {
 }
 
 /** A count of presents, in words: '1 present', '12 presents'. */
+import { LOT_STEPS } from '../model/growth'
+
 export const presents = (count: number) => `${count} present${count === 1 ? '' : 's'}`
 
 /**
@@ -31,6 +33,12 @@ export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBa
   dot.style.background = color
   writePlate(sign, name, made)
   sign.prepend(dot)
+  // In the info view, the sign also says how many presents, on a colour as warm as the workshop was busy.
+  const count = document.createElement('small')
+  count.className = 'count'
+  count.textContent = ` · ${made}`
+  sign.append(count)
+  sign.dataset.heat = String(LOT_STEPS.filter((step) => made >= step).length + (made ? 1 : 0))
   if (sentBack) {
     const bubble = document.createElement('b')
     bubble.className = 'bubble'

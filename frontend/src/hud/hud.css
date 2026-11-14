@@ -248,6 +248,33 @@
   cursor: default;
 }
 
+/* The info view, as in a city builder: each sign says its count, on a colour from cool to warm with how busy it was. */
+.label.sign .count {
+  display: none;
+  font-size: inherit;
+}
+
+.info .label.sign .count {
+  display: inline;
+}
+
+.info .label.sign[data-heat='0'] {
+  background: #5a5a66;
+  opacity: 1;
+}
+
+.info .label.sign[data-heat='1'] {
+  background: #4f8a3a;
+}
+
+.info .label.sign[data-heat='2'] {
+  background: #c98a2a;
+}
+
+.info .label.sign[data-heat='3'] {
+  background: #c8402f;
+}
+
 /* Someone works in the workshop now: a small green light by its name. */
 .label.sign.busy::after {
   content: '';

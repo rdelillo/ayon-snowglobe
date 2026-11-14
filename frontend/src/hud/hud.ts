@@ -13,6 +13,10 @@ const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
 const replay = document.createElement('button')
+const info = document.createElement('button')
+info.textContent = 'Info'
+info.title = 'Show how many presents each workshop made, on a colour as warm as it was busy'
+info.onclick = () => info.setAttribute('aria-pressed', String(document.body.classList.toggle('info')))
 const photo = document.createElement('button')
 photo.textContent = 'Photo'
 photo.title = 'Save a picture of the village, without the signs'
@@ -23,7 +27,7 @@ spans.className = 'spans'
 spans.hidden = true
 folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, folders)
-document.getElementById('tools')!.append(spans, replay, photo, sound, snow)
+document.getElementById('tools')!.append(spans, replay, info, photo, sound, snow)
 
 // The sound is off until asked for.
 let isSoundOn = false
