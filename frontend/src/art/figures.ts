@@ -78,6 +78,25 @@ export const [HELPER, IDLE_HELPER] = [helper(true), helper(false)]
 /** How high a helper holds what it carries: at the end of its arms, on the pompom of its cap. */
 export const OVERHEAD = 0.5 * TALL
 
+/**
+ * A warehouse, its doors to the south: timber walls, a wide red roof, two tall doors and a hoist beam over them.
+ * It is as large as a hexagon allows: the largest building of the plaza after the church.
+ */
+export const WAREHOUSE = figure([
+  [new THREE.BoxGeometry(1.5, 0.75, 1.1), BARK, 0, 0.375],
+  [new THREE.CylinderGeometry(0.72, 0.72, 1.6, 3, 1).rotateZ(Math.PI / 2).rotateX(Math.PI / 2).scale(1, 0.7, 1), RED, 0, 0.99],
+  [new THREE.BoxGeometry(0.32, 0.55, 0.04), LEATHER, -0.18, 0.275, 0.56],
+  [new THREE.BoxGeometry(0.32, 0.55, 0.04), LEATHER, 0.18, 0.275, 0.56],
+  [new THREE.BoxGeometry(0.06, 0.06, 0.5), LEATHER, 0, 0.95, 0.7],
+  [new THREE.BoxGeometry(1.56, 0.08, 1.16), LEATHER, 0, 0.04],
+])
+
+/**
+ * The edge of a workshop's lot: a flat white band just inside its hexagon, coloured per copy in its department's colour,
+ * as zones are on the ground of a city game: one sees at once whose ground it is.
+ */
+export const LOT = figure([[new THREE.RingGeometry(0.96, 1.08, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2), 0xffffff, 0, 0.03]])
+
 /** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
 export const CANOE = figure([
   [new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.11, 0.15), BARK, 0, 0.03],

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Hex } from '../model/layout'
-import { LANTERN } from './figures'
+import { LANTERN, LOT, WAREHOUSE } from './figures'
 import kitUrl from './kit.glb?url'
 
 /**
@@ -34,6 +34,8 @@ export async function loadKit() {
   snowCapped(shared())
   // A figure of ours that is drawn in crowds, like the pack's models.
   models.set('lantern', LANTERN)
+  models.set('warehouse', WAREHOUSE)
+  models.set('lot', LOT)
 }
 
 /** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */
@@ -69,7 +71,7 @@ export function heightOf(name: string): number {
 }
 
 /** The side of the square pieces of map whose models are drawn together. */
-const PIECE = 48
+const PIECE = 96
 
 /**
  * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.

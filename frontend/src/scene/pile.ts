@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BLANK_PRESENT, present } from '../art/figures'
+import { BLANK_PRESENT } from '../art/figures'
 import { toWorld } from '../art/kit'
 import { writePlate } from '../hud/sign'
 import type { Hex } from '../model/layout'
@@ -8,25 +8,23 @@ import type { World } from './world'
 
 /** The rank of the sign that shows before any other. */
 const FIRST = 1e9
-/** A full cartload waits as a parcel in front of the pile: so many in a row, two rows deep, then a layer on top. */
-const [PARCELS_IN_ROW, PARCEL_ROWS] = [6, 2]
-/** A parcel is as large as a present, wrapped in brown paper and tied in red. */
-const [KRAFT, TWINE, PARCEL_SIDE] = [0xc58a4e, 0xe0452f, 0.36]
 /** The presents of the pile are paler than those carried, so that the pile does not shout. */
 const PALE = new THREE.Color(0xffffff)
 
 /** The day's presents, piled beside the church, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
-  private readonly parcels: THREE.Object3D[] = []
+  /** How many cartloads were full at the last telling: one more, and the pile is carted away. */
+  private full = 0
   private readonly count: HTMLElement
-  private readonly at: THREE.Vector3
 
+  /** `onCartload` is told each time the pile fills and is carted off to the warehouse. */
   constructor(
-    private readonly world: World,
+    world: World,
     spot: Hex,
+    private readonly onCartload: () => void,
   ) {
-    const at = (this.at = toWorld(spot))
+    const at = toWorld(spot)
     // Layer by layer, each a square smaller than the one below, each present a little out of line, askew, and of its own size.
     const places: THREE.Matrix4[] = []
     for (let layer = 0; layer < PILE_SIDE; layer++) {
@@ -52,22 +50,15 @@ export class Stock {
   }
 
   /**
-   * Show the presents that came in, one of each of the colours: each full cartload as a parcel,
-   * and the latest presents, those of the cartload being filled, in the pile, the first at the bottom.
+   * Show the presents that came in, one of each of the colours: the latest ones, those of the cartload
+   * being filled, the first at the bottom. The full cartloads before them are in the warehouse.
    * `made` is how many presents the day counts, arrived or on their way: without any, the pile has no plate.
    */
   show(colors: string[], made: number) {
     const { full, loose } = cartloads(colors.length)
-    // One parcel for each full cartload, in rows in front of the pile: made as the day fills them.
-    while (this.parcels.length < full) {
-      const [nth, parcel] = [this.parcels.length, this.world.add(present(KRAFT, TWINE))]
-      // Low and wide, so that the pile shows over them; and to the east of the lane that leaves the plaza for the bridge.
-      const [column, row, layer] = [nth % PARCELS_IN_ROW, Math.floor(nth / PARCELS_IN_ROW) % PARCEL_ROWS, Math.floor(nth / (PARCELS_IN_ROW * PARCEL_ROWS))]
-      const step = PARCEL_SIDE + 0.05
-      parcel.position.set(this.at.x - 0.45 + column * step, layer * PARCEL_SIDE, this.at.z + 1 + row * step)
-      this.parcels.push(parcel)
-    }
-    this.parcels.forEach((parcel, nth) => (parcel.visible = nth < full))
+    // A pile that just filled is carted off: it starts again, empty.
+    if (full > this.full) this.onCartload()
+    this.full = full
     colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color).lerp(PALE, 0.22)))
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
     this.pile.count = loose

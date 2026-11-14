@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { downriver, hexOf, layoutValley, type ValleyLayout, type VillagePlan } from '../model/layout'
+import { downriver, hexOf, layoutValley, seedOf, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
 import { CANOE } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
@@ -50,7 +50,11 @@ export interface Valley {
  * the same from afar as from close.
  */
 export function buildValley(world: World, projects: Project[]): Valley {
-  const layout = layoutValley(projects.map((project) => project.departments.map((department) => department.taskType)))
+  // Each project's name makes its village its own, and the same every time.
+  const layout = layoutValley(
+    projects.map((project) => project.departments.map((department) => department.taskType)),
+    projects.map((project) => seedOf(project.name)),
+  )
   const all = boundsOf([...layout.tiles.keys()].map(hexOf))
   const valley: Valley = { layout, sites: [], centre: all.getCenter(new THREE.Vector3()).setY(0), width: Math.max(SMALLEST_VIEW, all.max.x - all.min.x) }
 
@@ -82,6 +86,8 @@ export function buildValley(world: World, projects: Project[]): Valley {
           const thing = YARD[(nth * 3 + index * 2) % YARD.length]
           buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4)
         })
+        // Its lot is edged in its colour.
+        buildings.add('lot', at, 0, 1, new THREE.Color(color))
         lamps.push(toWorld(spot, 0.6))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
@@ -97,6 +103,16 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const landmark = world.add(new THREE.Group().add(church))
       landmark.position.copy(toWorld(village.church))
       landmark.scale.setScalar(CHURCH_SCALE)
+      // The warehouse, on the plaza, its doors turned to the church.
+      const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
+      buildings.add('warehouse', store, Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
+      // Each small square has its tree, a bench of barrels and a lamp.
+      village.squares.forEach((square, nth) => {
+        const at = toWorld(square)
+        buildings.add('tree_single_A', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
+        buildings.add('barrel', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, 1.2)
+        lamps.push(toWorld(square, 0.6))
+      })
       const mill = world.add(copyOf('building_windmill_yellow'))
       mill.position.copy(toWorld(village.mill.spot))
       const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!

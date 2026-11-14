@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { HELPER, IDLE_HELPER, OVERHEAD, present } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
-import { keyOf, route, type Land, type Place } from '../model/layout'
+import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import { play } from '../sound'
@@ -34,14 +34,14 @@ const STRAY = 0.28
 const [SKY, FALL_S] = [9, 3.5]
 /** Once down, a parachute takes this long to fold and blow away. */
 const FOLD_S = 0.4
-/** The church springs for this long when a present comes in; its sparks fly from this high. */
-const [GULP_S, CHURCH_TOP] = [0.7, 3.3]
+/** Sparks fly from this high over the pile when a present is put down. */
+const PILE_TOP = 1.4
+/** A cartload is wrapped in brown paper and tied in red. */
+const [KRAFT, TWINE] = [0xc58a4e, 0xe0452f]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
 const [SPARKS, SPARKS_S] = [12, 0.8]
-/** The church ducks for this long before it springs. */
-const DUCK_S = 0.08
 
 /** A parachute: a dome of eight gores, red and cream in turn, and four cords down to what hangs under it. */
 function canopy(): THREE.Object3D {
@@ -66,6 +66,9 @@ function canopy(): THREE.Object3D {
   const cords = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: 0x3d2a1a }))
   return new THREE.Group().add(cloth, cords)
 }
+
+/** A place on the plaza, where one stands on the very hexagon one walks to. */
+const placeOf = (hex: Hex): Place => ({ spot: hex, gate: hex })
 
 // The plain shapes that are neither in the pack nor figures. Each is made once and shared.
 const SHAPES = {
@@ -170,39 +173,27 @@ export function bustle(world: World, roof: THREE.Vector3) {
 }
 
 /**
- * A new version reaches the church, as a present wrapped in the colour of its department.
- * First, helpers bring a sack from each department whose work it was made from: the production line.
+ * A new version reaches the pile of the day, as a present wrapped in the colour of its department.
+ * First, helpers pull from the warehouse a sack of each department whose work it was made from: the production line.
  * Then the workshop throws sparks, and a helper carries the present along the road.
  * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks, no sparks, and helpers do not walk back.
  */
 export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs }: Pick<Publish, 'taskType' | 'inputs'>, inHaste: boolean, onArrival: () => void) {
   const { world, site, wrappingOf, roofs } = setting
-  const { village, church } = site
-  const door = { spot: village.church, gate: village.church }
-  // The church takes the present in with a knock: it springs, and unless in haste, throws sparks.
+  const { village } = site
+  // A present is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
+  const door = placeOf(village.stock)
   const bounce = () => {
     play('arrival')
     onArrival()
-    if (!inHaste) bustle(world, toWorld(village.church, CHURCH_TOP))
-    // One spring at a time: a present that comes during another's joins it.
-    if (church.scale.y !== 1) return
-    let age = 0
-    const stop = world.onFrame((_seconds, delta) => {
-      age += delta
-      // It ducks for an instant, then springs up and settles.
-      const spring = age < DUCK_S ? -0.35 : Math.exp(-6 * (age - DUCK_S)) * Math.cos(18 * (age - DUCK_S))
-      church.scale.set(1 - 0.09 * spring, 1 + 0.22 * spring, 1 - 0.09 * spring)
-      if (age < GULP_S) return
-      stop()
-      church.scale.setScalar(1)
-    })
+    if (!inHaste) bustle(world, toWorld(village.stock, PILE_TOP))
   }
   const department = village.departments.get(taskType ?? '')
 
   if (arrival === 'parachute' || !department) {
     // A version without a department of its own also comes from the sky, onto the plaza.
-    parachute(world, toWorld(village.dock.gate).lerp(toWorld(village.church), 0.6), present(wrappingOf(taskType)), bounce)
+    parachute(world, toWorld(village.stock).lerp(toWorld(village.church), 0.5), present(wrappingOf(taskType)), bounce)
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
@@ -214,7 +205,8 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     if (!inHaste) bustle(world, roofs.get(taskType!)!)
     carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce)
   }
-  for (const input of suppliers) carry(setting, village.departments.get(input)!, department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
+  // What a workshop loads is pulled from the warehouse, in the colour of the department that made it.
+  for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
   if (!suppliers.length) send()
 }
 
@@ -242,16 +234,24 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
   })
 }
 
-/** A change of status: a delivered version leaves by canoe, a version sent back returns to its department in red. */
+/** A full pile is carted off to the warehouse, as one parcel in brown paper tied in red. */
+export function cartOff(setting: Setting, inHaste: boolean) {
+  const { village } = setting.site
+  const parcel = present(KRAFT, TWINE)
+  parcel.scale.setScalar(1.5)
+  carry(setting, placeOf(village.stock), placeOf(village.warehouse), parcel, inHaste)
+}
+
+/** A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red. */
 export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour) {
   const { village } = setting.site
-  const church = { spot: village.church, gate: village.church }
+  const warehouse = placeOf(village.warehouse)
   const department = village.departments.get(taskType ?? '')
   if (fate === 'delivered') {
-    // The present goes down the lane to the last road before the bridge, where the canoe waits.
-    carry(setting, church, { spot: village.dock.gate, gate: village.dock.gate }, present(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)))
+    // The present leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
+    carry(setting, warehouse, placeOf(village.dock.gate), present(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)))
   } else if (fate === 'sentBack' && department) {
     play('sentBack')
-    carry(setting, church, department, present(SENT_BACK_RED), false)
+    carry(setting, warehouse, department, present(SENT_BACK_RED), false)
   }
 }

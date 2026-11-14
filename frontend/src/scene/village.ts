@@ -12,9 +12,9 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, replayLength, showDelays, steadyRun, type Course } from '../model/time'
-import { activeFolders, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
+import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
-import { showArrival, showFate, type Setting } from './life'
+import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Villagers, Workers } from './people'
 import { Stock } from './pile'
 import { Chimneys } from './trimmings'
@@ -301,6 +301,10 @@ export class VillageLife {
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
       return `Pile · ${presents(count)} today${filled}, ${toNext} more to cartload ${full + 1}`
     })
+    offer(place.warehouse, 'Warehouse', () => true, (count) => {
+      const { full } = cartloads(count)
+      return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} of today put away (${presents(full * CARTLOAD)})`
+    })
     offer(place.tent, 'Review tent', (publish) => publish.inReview, (count) => `Review tent · ${presents(count)} in a review session`)
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${presents(count)} rendered today`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of today's presents delivered`)
@@ -326,7 +330,8 @@ export class VillageLife {
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
     this.workers = new Workers(world)
-    this.stock = new Stock(world, place.stock)
+    // A full pile is carted off into the warehouse.
+    this.stock = new Stock(world, place.stock, () => cartOff(this.setting, false))
     // A click on an artist's name lists what they made today.
     this.villagers = new Villagers(world, (taskType) => place.departments.get(taskType), (name) => this.openLedger(name, (publish) => publish.author === name, false))
     // The signs show at once, also on a day without a present yet.
@@ -360,8 +365,8 @@ export class VillageLife {
   /** A present has come in: the pile shows those of the day, in the folder the view is narrowed to. */
   private stockUp(publish?: Publish, isSeen = false) {
     if (publish && isSeen) {
-      // The reward of a present seen arriving as it is made: a +1 in its department's colour rises from the church, and the score jumps.
-      this.world.float('+1', toWorld(this.setting.site.village.church, 4.6), this.setting.wrappingOf(publish.taskType))
+      // The reward of a present seen arriving as it is made: a +1 in its department's colour rises from the pile, and the score jumps.
+      this.world.float('+1', toWorld(this.setting.site.village.stock, 2.4), this.setting.wrappingOf(publish.taskType))
       pulseScore()
     }
     if (publish) this.stocked.add(publish.id)
