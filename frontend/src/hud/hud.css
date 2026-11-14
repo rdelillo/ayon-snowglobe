@@ -35,14 +35,6 @@
   text-shadow: 0 2px 0 #33263a;
 }
 
-.label.person {
-  padding: 3px 7px;
-  font-size: 12px;
-  text-shadow: none;
-  background: #3d2a1ab0;
-  border-radius: 6px;
-}
-
 /* A name that answers a click. */
 .label.clickable {
   pointer-events: auto;
@@ -151,35 +143,6 @@
   box-shadow: 0 1px 0 #3d2a1a;
 }
 
-/* The hours of the day: a bar for each, standing on the bottom of a little plate. */
-#hud .hours {
-  display: flex;
-  box-sizing: border-box;
-  height: 38px;
-  padding: 3px 5px 0;
-  background: #f1e2b8;
-  border: 2px solid #3d2a1a;
-  border-radius: 8px;
-}
-
-/* Each hour is a column a finger can find, wider than its bar, which is painted from the bottom up to its share. */
-#hud .hours button {
-  width: 18px;
-  height: 100%;
-  padding: 0;
-  background: linear-gradient(to top, #b0763a var(--share), transparent 0) center / 10px 100% no-repeat;
-  /* An hour without a present still shows where it stands. */
-  border: 0;
-  border-bottom: 2px solid #b0763a;
-  border-radius: 0;
-  box-shadow: none;
-  transform: none;
-}
-
-#hud .hours button:hover {
-  background-color: #3d2a1a33;
-}
-
 /* Last, so that nothing above shows what is hidden. */
 #hud [hidden] {
   display: none;
@@ -213,8 +176,8 @@
 
 /* The sign of a workshop: a wooden plate with a dot of its colour. */
 .label.sign {
-  padding: 2px 9px 3px;
-  font-size: 14px;
+  padding: 1px 8px 2px;
+  font-size: 12px;
   color: #fff6dc;
   text-shadow: 0 1px 0 #3d2a1a;
   background: #6b4a2f;
@@ -285,34 +248,24 @@
   cursor: default;
 }
 
+/* Someone works in the workshop now: a small green light by its name. */
+.label.sign.busy::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  vertical-align: 1px;
+  background: #7dff8a;
+  border-radius: 50%;
+  box-shadow: 0 0 6px #7dff8a;
+}
+
 /* A place that counts nothing today keeps a low profile. */
 .label.sign.idle {
   padding: 1px 6px 2px;
   font-size: 12px;
   opacity: 0.6;
-}
-
-/* Who works in a workshop now, and in which application: badges under its name. */
-.label.sign .badges {
-  display: block;
-  margin-top: 2px;
-  font-size: 11px;
-  text-align: center;
-}
-
-.label.sign .badges em {
-  margin: 0 2px;
-  padding: 0 5px;
-  font-style: normal;
-  color: #2a1c14;
-  text-shadow: none;
-  background: var(--app);
-  border-radius: 4px;
-}
-
-/* What was sent back, on a workshop's sign. */
-.label.sign b {
-  color: #ff9d85;
 }
 
 /* The picture darkens a little towards its corners, as through a lens. */
@@ -322,11 +275,6 @@
   inset: 0;
   pointer-events: none;
   box-shadow: inset 0 0 18vmin rgba(40, 25, 60, 0.28);
-}
-
-/* The pile's plate is a goal: it fills from the left as the cartload does. */
-.label.sign.goal {
-  background: linear-gradient(to right, #b0763a var(--share), #6b4a2f 0);
 }
 
 /* Nothing floating over the game can make the page scroll. */

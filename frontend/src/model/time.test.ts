@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, replayLength, showDelays, steadyRun } from './time'
+import { courseOf, darkness, hourOf, isLive, replayedTime, replayLength, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -106,53 +106,6 @@ describe('replayedTime', () => {
 describe('hourOf', () => {
   it('gives the hour with its minutes as a fraction', () => {
     expect(hourOf(new Date(2026, 10, 21, 14, 30).getTime())).toBe(14.5)
-  })
-})
-
-describe('byHour', () => {
-  const at = (hour: number, minute = 0) => new Date(2026, 10, 21, hour, minute).getTime()
-
-  it('counts the publishes of each hour, from the first to now, empty hours included', () => {
-    expect(byHour([at(9, 5), at(9, 50), at(11, 0)], at(12, 30))).toEqual([
-      { hour: 9, count: 2 },
-      { hour: 10, count: 0 },
-      { hour: 11, count: 1 },
-      { hour: 12, count: 0 },
-    ])
-  })
-
-  it('leaves out what came after the moment asked for', () => {
-    expect(byHour([at(9, 5), at(11, 0)], at(10, 10))).toEqual([
-      { hour: 9, count: 1 },
-      { hour: 10, count: 0 },
-    ])
-  })
-
-  it('has no hour to show before the first publish', () => {
-    expect(byHour([], at(12))).toEqual([])
-    expect(byHour([at(11)], at(10))).toEqual([])
-  })
-})
-
-describe('steadyRun', () => {
-  const hours = (...counts: number[]) => counts.map((count, nth) => ({ hour: 9 + nth, count }))
-
-  it('is the stretch of hours without a gap that ends with the last busy one', () => {
-    expect(steadyRun(hours(2, 0, 1, 3, 4, 0))).toEqual({ from: 11, to: 13 })
-    expect(steadyRun(hours(1, 1, 1))).toEqual({ from: 9, to: 11 })
-  })
-
-  it('is nothing for a single hour, or without any', () => {
-    expect(steadyRun(hours(1, 0, 5))).toBeUndefined()
-    expect(steadyRun(hours(0, 0))).toBeUndefined()
-    expect(steadyRun([])).toBeUndefined()
-  })
-})
-
-describe('clockOf', () => {
-  it('writes an hour as a clock shows it', () => {
-    expect([clockOf(9), clockOf(14)]).toEqual([hourAt(new Date(2026, 10, 21, 9).getTime()), hourAt(new Date(2026, 10, 21, 14).getTime())])
-    expect(clockOf(24)).toBe(clockOf(0))
   })
 })
 

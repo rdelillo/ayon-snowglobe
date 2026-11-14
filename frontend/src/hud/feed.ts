@@ -3,7 +3,7 @@ import { hourAt } from '../model/time'
 
 /** The latest news of the village, in a corner of the screen: a line fades away by itself, except the latest. */
 const feed = document.getElementById('feed')!
-const MOST_LINES = 6
+const MOST_LINES = 2
 
 /** Tell a piece of news, with the time it happened: now, unless told otherwise. A click on it does `onClick`, if given. */
 export function announce(news: string, onClick?: () => void, at = Date.now()) {

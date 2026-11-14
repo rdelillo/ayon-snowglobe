@@ -3,15 +3,12 @@ import { SPANS, type Span } from '../model/span'
 import { setSound } from '../sound'
 import { announce } from './feed'
 
-// The plaque at the top of the screen: the way back, where we are, the score, the hours of the day, a folder to narrow the view to.
+// The plaque at the top of the screen: the way back, where we are, the count of the day, a folder to narrow the view to.
 // The tools in the bottom right corner: replay the day, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
 const score = document.createElement('div')
 score.className = 'score'
-const hours = document.createElement('div')
-hours.className = 'hours'
-hours.hidden = true
 const folders = document.createElement('select')
 const sound = document.createElement('button')
 const snow = document.createElement('button')
@@ -22,7 +19,7 @@ const spans = document.createElement('div')
 spans.className = 'spans'
 spans.hidden = true
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, score, hours, folders)
+document.getElementById('hud')!.append(back, title, score, folders)
 document.getElementById('tools')!.append(spans, replay, sound, snow)
 
 // The sound is off until asked for.
@@ -33,9 +30,11 @@ sound.onclick = () => {
   setSound(isSoundOn)
 }
 
-/** A tool says whether it is on, and looks pressed in when it is. */
+/** A tool is a small picture that looks pressed in while it is on; its name and state are said when pointed at. */
 function press(tool: HTMLElement, name: string, isOn: boolean) {
-  tool.textContent = `${name}: ${isOn ? 'on' : 'off'}`
+  tool.textContent = name === 'Sound' ? '♪' : '❄'
+  tool.title = `${name}: ${isOn ? 'on' : 'off'}`
+  tool.setAttribute('aria-label', tool.title)
   tool.setAttribute('aria-pressed', String(isOn))
 }
 press(sound, 'Sound', false)
@@ -121,30 +120,6 @@ export function showScore(counters: { name: string; count: number; about: string
     counter.title = about
     // On a tablet nothing hovers: a tap that leads nowhere says it in the news.
     counter.onclick = onClick ?? (() => announce(`${about}: ${count}`))
-  })
-}
-
-/**
- * The shape of the day: a bar for each hour, as tall as its share of the busiest one. A bar says what its `label` says,
- * and answers a click. `about` is said of the whole strip. Without any bar, the strip is hidden.
- */
-export function showHours(bars: { label: string; count: number; onClick: () => void }[] = [], about = '') {
-  const most = Math.max(1, ...bars.map(({ count }) => count))
-  hours.hidden = bars.length === 0
-  hours.title = about
-  // On a tablet nothing hovers: a tap between the bars says it in the news.
-  hours.onclick = (event) => {
-    if (event.target === hours && about) announce(about)
-  }
-  // Bars are kept from one telling to the next, so that one being pressed is still there on release.
-  while (hours.children.length > bars.length) hours.lastElementChild!.remove()
-  while (hours.children.length < bars.length) hours.append(document.createElement('button'))
-  bars.forEach(({ label, count, onClick }, nth) => {
-    const bar = hours.children[nth] as HTMLButtonElement
-    bar.title = label
-    // The busiest hour fills the plate; an hour with a single present still stands clear of an empty one.
-    bar.style.setProperty('--share', count ? `${Math.max(15, Math.round((count / most) * 100))}%` : '0%')
-    bar.onclick = onClick
   })
 }
 

@@ -9,13 +9,11 @@ const WALK_S = 3
 
 /** The artists who published lately, each standing in front of their department. */
 export class Villagers {
-  private readonly people = new Map<string, { body: THREE.Object3D; tag: HTMLElement; facing: number; phase: number }>()
+  private readonly people = new Map<string, { body: THREE.Object3D; facing: number; phase: number }>()
 
   constructor(
     private readonly world: World,
     private readonly placeOf: (taskType: string) => Place | undefined,
-    /** What a click on someone's name does. */
-    private readonly onPick: (name: string) => void,
   ) {
     // Nobody stands like a statue: each looks about, in their own time.
     world.onFrame((seconds) => {
@@ -43,10 +41,9 @@ export class Villagers {
       this.moveTo(name, spot, towardsStreet)
       here.add(name)
     }
-    for (const [name, { body, tag }] of this.people) {
+    for (const [name, { body }] of this.people) {
       if (here.has(name)) continue
       this.world.remove(body)
-      tag.remove()
       this.people.delete(name)
     }
   }
@@ -60,11 +57,7 @@ export class Villagers {
       // The pack has no people: a trapper.
       const body = this.world.add(TRAPPER.clone())
       body.position.copy(spot)
-      // The name tag follows the body: it is given the body's own position.
-      const tag = this.world.label(name, body.position, 'person')
-      tag.classList.add('clickable')
-      tag.onclick = () => this.onPick(name)
-      this.people.set(name, { body, tag, facing, phase: Math.random() * Math.PI * 2 })
+      this.people.set(name, { body, facing, phase: Math.random() * Math.PI * 2 })
     } else if (person.body.position.distanceTo(spot) > 0.01) {
       const from = person.body.position.clone()
       let age = 0
