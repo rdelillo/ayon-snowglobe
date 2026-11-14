@@ -1,5 +1,6 @@
 // Where things stand, on a map of hexagons.
 // Pure geometry: the same input always gives the same map.
+import { quarterOf, type Quarter } from './quarters'
 
 /**
  * A hexagon of the map. Rows run west to east: `q` grows eastwards along a row,
@@ -284,7 +285,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
    */
   const grounds = () => {
     const found = new Map<string, Hex>()
-    for (const street of streets) for (const hex of neighbours(street)) if (isFree(hex)) found.set(keyOf(hex), hex)
+    const isBesideWorkshop = (hex: Hex) => neighbours(hex).some((each) => land.tiles.get(keyOf(each)) === 'built')
+    for (const street of streets) for (const hex of neighbours(street)) if (isFree(hex) && !isBesideWorkshop(hex)) found.set(keyOf(hex), hex)
     for (const [key, hex] of found) if (!queue.has(key)) queue.set(key, distance(hex, church) + random() * 0.9)
     const taken: Hex[] = []
     for (const key of [...found.keys()].sort((a, b) => queue.get(a)! - queue.get(b)!)) {
@@ -297,9 +299,27 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   branch(plaza[EAST], EAST)
   lengthen(lane)
   lengthen(millRoad)
-  // The village grows until every department has its ground, and a few streets at least.
-  const room = Math.max(4, taskTypes.length + 1)
-  for (let [tries, failed] = [0, 0]; (grounds().length < room || streets.length < 12) && tries < 5000; tries++) {
+  const bearing = (hex: Hex) => Math.atan2(-hex.r * Math.sqrt(3), 2 * eastOf(hex))
+  const members = (quarter: Quarter) => taskTypes.filter((taskType) => quarterOf(taskType) === quarter)
+  // Each quarter takes an arc round the plaza as wide as its share of the departments: the assets centred on the north,
+  // the others before them anticlockwise (to the east), the shots after them (to the west and the south).
+  const share = (quarter: Quarter) => (2 * Math.PI * members(quarter).length) / Math.max(1, taskTypes.length)
+  const assetsFrom = Math.PI / 2 - share('assets') / 2
+  const QUARTERS: [Quarter, number, number][] = [
+    ['others', assetsFrom - share('others'), share('others')],
+    ['assets', assetsFrom, share('assets')],
+    ['shots', assetsFrom + share('assets'), share('shots')],
+  ]
+  /** How far round anticlockwise from a bearing a hexagon stands, seen from the church: from 0 up to a full turn. */
+  const turnFrom = (from: number, hex: Hex) => (((bearing(hex) - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+  const isIn = (hex: Hex, from: number, width: number) => turnFrom(from, hex) < width
+  /** Whether there is ground enough in each quarter's arc for its departments. */
+  const isRoomy = () => {
+    const ground = grounds()
+    return QUARTERS.every(([quarter, from, width]) => ground.filter((hex) => isIn(hex, from, width)).length >= members(quarter).length)
+  }
+  // The village grows until every quarter has ground for its departments, and a few streets at least.
+  for (let [tries, failed] = [0, 0]; (!isRoomy() || streets.length < 12) && tries < 5000; tries++) {
     // A new street from anywhere; when none will go, the lane or the road to the mill goes one hexagon further.
     // Of four streets or sides of the plaza drawn by lot, the new one leaves the nearest the church: the village stays round and compact.
     const starts = [...plaza, ...streets]
@@ -308,17 +328,23 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     if (failed > 12) [failed] = [0, lengthen(pick([lane, millRoad]))]
   }
 
-  // The departments take their ground, their door on the street nearest the church.
-  const ground = grounds()
+  // The departments take their ground by quarters (see above).
   const departments = new Map<string, Place>()
-  taskTypes.forEach((taskType, nth) => {
-    const spot = ground[nth]
+  for (const [quarter, from, width] of QUARTERS) {
+    // The quarter's ground nearest the church, then taken round the plaza anticlockwise, in the project's order.
+    const ground = grounds()
+      .filter((hex) => isIn(hex, from, width))
+      .slice(0, members(quarter).length)
+      .sort((one, other) => turnFrom(from, one) - turnFrom(from, other))
+    members(quarter).forEach((taskType, nth) => settleDepartment(taskType, ground[nth]))
+  }
+  function settleDepartment(taskType: string, spot: Hex) {
     const gate = neighbours(spot)
       .filter((hex) => streets.some((street) => keyOf(street) === keyOf(hex)))
       .sort((a, b) => distance(a, church) - distance(b, church))[0]
     land.tiles.set(keyOf(spot), 'built')
     departments.set(taskType, { spot, gate })
-  })
+  }
   const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), church)))
 
   // The road to the mill goes on until it is out of the village; the mill and its wheat fields close it.

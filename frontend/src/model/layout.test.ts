@@ -50,12 +50,13 @@ describe('a village', () => {
     expect(lay(7)).not.toBe(lay(8))
   })
 
-  it('spreads a few departments round the crown instead of crowding one side', () => {
-    const { village: { church, departments } } = village(4)
-    const easts = [...departments.values()].map(({ spot }) => Math.sign(eastOf(spot) - eastOf(church)))
-    const souths = [...departments.values()].map(({ spot }) => Math.sign(spot.r - church.r))
-    expect(new Set(easts).size).toBeGreaterThan(1)
-    expect(new Set(souths).size).toBeGreaterThan(1)
+  it('groups the departments by quarter: assets to the north of the church, shots to the south', () => {
+    const names = ['Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Layout', 'Animation', 'FX', 'Lighting', 'Compositing']
+    const { departments, church } = layoutValley([names], [3]).villages[0]
+    // Each quarter as a whole: the assets stand north of the church, the shots south of it.
+    const rowOf = (group: string[]) => group.reduce((sum, name) => sum + departments.get(name)!.spot.r - church.r, 0) / group.length
+    expect(rowOf(names.slice(0, 5))).toBeLessThan(-1)
+    expect(rowOf(names.slice(5))).toBeGreaterThan(1)
   })
 
   it.each([1, 2, 8, 16, 30, 40])('gives each of %i departments its own ground, beside its gate', (count) => {
@@ -73,8 +74,10 @@ describe('a village', () => {
     }
   })
 
-  it.each([8, 16, 40])('never stands two of %i workshops side by side', (count) => {
-    const spots = [...village(count).village.departments.values()].map(({ spot }) => spot)
+  it.each([8, 16, 40])('never stands two of %i workshops side by side, even across quarters', (count) => {
+    const names = ['Modeling', 'Rigging', 'Animation', 'Lighting', 'Compositing', 'Generic']
+    const types = taskTypes(count).map((name, nth) => `${names[nth % names.length]} ${name}`)
+    const spots = [...layoutValley([types]).villages[0].departments.values()].map(({ spot }) => spot)
     for (const spot of spots) expect(spots.filter((other) => areNeighbours(spot, other))).toEqual([])
   })
 
