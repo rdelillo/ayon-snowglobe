@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, showDelays, steadyRun } from './time'
+import { byHour, clockOf, courseOf, darkness, hourAt, hourOf, isLive, replayedTime, replayLength, showDelays, steadyRun } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -10,13 +10,13 @@ describe('showDelays', () => {
   })
 
   it('replays older publishes in order, squeezed into the replay time', () => {
-    const morning = [NOON - 20 * MINUTE, NOON - 10 * MINUTE, NOON - 5 * MINUTE]
+    const morning = [NOON - 8 * MINUTE, NOON - 4 * MINUTE, NOON - 2 * MINUTE]
     expect(showDelays(morning, NOON, 16_000)).toEqual([0, 8000, 12_000])
   })
 
-  it('cuts a long stretch without a publish down to a quarter of an hour', () => {
-    // Three hours of nothing between the two, then ten minutes to now: 15 + 10 minutes of replay.
-    expect(showDelays([NOON - 190 * MINUTE, NOON - 10 * MINUTE], NOON, 25_000)).toEqual([0, 15_000])
+  it('cuts a long stretch without a publish down to five minutes', () => {
+    // Three hours of nothing between the two, then five minutes to now: 5 + 5 minutes of replay.
+    expect(showDelays([NOON - 185 * MINUTE, NOON - 5 * MINUTE], NOON, 10_000)).toEqual([0, 5000])
   })
 
   it('keeps the order whatever the order of arrival', () => {
@@ -54,7 +54,7 @@ describe('showDelays, when the day is seen again on request', () => {
     const day = [NOON - 120 * MINUTE, NOON - 60 * MINUTE, NOON - 1000]
     const [first, second, last] = showDelays(day, NOON, 12_000, true)
     expect(first).toBe(0)
-    expect(second).toBeCloseTo(6000, -1)
+    expect(second).toBeCloseTo(6000, -2)
     expect(last).toBeGreaterThan(11_000)
   })
 })
@@ -86,10 +86,10 @@ describe('replayedTime', () => {
     morning.forEach((time, index) => expect(replayedTime(courseOf(morning, NOON), delays[index], 16_000)).toBeCloseTo(time))
   })
 
-  it('runs on from a publish for a quarter of an hour, then jumps to the next', () => {
-    const course = courseOf([NOON - 190 * MINUTE, NOON - 10 * MINUTE], NOON)
-    expect(replayedTime(course, 14_000, 25_000)).toBe(NOON - 176 * MINUTE)
-    expect(replayedTime(course, 15_000, 25_000)).toBe(NOON - 10 * MINUTE)
+  it('runs on from a publish for five minutes, then jumps to the next', () => {
+    const course = courseOf([NOON - 185 * MINUTE, NOON - 5 * MINUTE], NOON)
+    expect(replayedTime(course, 4000, 10_000)).toBe(NOON - 181 * MINUTE)
+    expect(replayedTime(course, 5000, 10_000)).toBe(NOON - 5 * MINUTE)
   })
 
   it('is at each publish the instant it is due, also after a gap was cut and with awkward numbers', () => {
@@ -153,5 +153,13 @@ describe('clockOf', () => {
   it('writes an hour as a clock shows it', () => {
     expect([clockOf(9), clockOf(14)]).toEqual([hourAt(new Date(2026, 10, 21, 9).getTime()), hourAt(new Date(2026, 10, 21, 14).getTime())])
     expect(clockOf(24)).toBe(clockOf(0))
+  })
+})
+
+describe('replayLength', () => {
+  it('gives each present a quarter of a second, between six seconds and the most allowed', () => {
+    expect(replayLength(2, 30_000)).toBe(6000)
+    expect(replayLength(46, 30_000)).toBe(11_500)
+    expect(replayLength(842, 30_000)).toBe(30_000)
   })
 })

@@ -54,12 +54,10 @@
   cursor: pointer;
 }
 
-/* The last line of a long list: what it leaves out. Not a present. */
+/* The last line of a long list: what it leaves out, and a click away. Not a present. */
 #ledger li.rest {
   display: block;
   font-style: italic;
-  cursor: default;
-  pointer-events: none;
 }
 
 #ledger li span:nth-child(4) {

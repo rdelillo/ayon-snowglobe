@@ -152,7 +152,7 @@
 
 /* Each hour is a column a finger can find, wider than its bar, which is painted from the bottom up to its share. */
 #hud .hours button {
-  width: 14px;
+  width: 18px;
   height: 100%;
   padding: 0;
   background: linear-gradient(to top, #b0763a var(--share), transparent 0) center / 10px 100% no-repeat;

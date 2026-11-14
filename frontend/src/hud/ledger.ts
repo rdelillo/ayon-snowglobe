@@ -11,8 +11,8 @@ export interface LedgerActions {
   onClose: () => void
 }
 
-/** Older presents are counted in the title, but not listed. */
-const MAX_ROWS = 100
+/** The latest presents are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
+const ROWS_AT_A_TIME = 100
 
 // The ledger of a building: its presents of the day, and for the picked one, a link to AYON and a comment to write.
 const ledger = document.getElementById('ledger')!
@@ -37,6 +37,9 @@ ledger.append(close, heading, help, rows, form)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
+/** How many presents the ledger lists now, and what it was last filled with. */
+let listed = ROWS_AT_A_TIME
+let filled: { title: string; presents: Publish[] } = { title: '', presents: [] }
 
 /** Open the ledger of a building, empty until it is filled. */
 export function openLedger(forReader: LedgerActions) {
@@ -48,18 +51,26 @@ export function openLedger(forReader: LedgerActions) {
 /** Write the presents of the building, latest first. The picked present stays picked while it is listed. */
 export function fillLedger(title: string, presents: Publish[]) {
   heading.textContent = title
-  rows.replaceChildren(...presents.slice(0, MAX_ROWS).map(rowOf))
-  const unlisted = presents.length - MAX_ROWS
+  filled = { title, presents }
+  // Nothing to click, nothing to explain.
+  help.hidden = presents.length === 0
+  rows.replaceChildren(...presents.slice(0, listed).map(rowOf))
+  const unlisted = presents.length - listed
   if (unlisted > 0) {
     const rest = rows.appendChild(document.createElement('li'))
     rest.className = 'rest'
-    rest.textContent = `… and ${unlisted} earlier present${unlisted === 1 ? '' : 's'} not listed`
+    rest.textContent = `… and ${unlisted} earlier present${unlisted === 1 ? '' : 's'}: show ${Math.min(unlisted, ROWS_AT_A_TIME)} more`
+    rest.onclick = () => {
+      listed += ROWS_AT_A_TIME
+      fillLedger(filled.title, filled.presents)
+    }
   }
   pick(presents.find((present) => present.id === picked?.id))
 }
 
 export function closeLedger() {
   ledger.hidden = true
+  listed = ROWS_AT_A_TIME
   rows.replaceChildren()
   pick(undefined)
   actions = undefined

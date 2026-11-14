@@ -7,7 +7,15 @@
 const LIVE_MS = 60_000
 
 /** In a replay, a stretch without any publish longer than this is cut down to it: nobody watches an empty hour. */
-const MOST_GAP_MS = 15 * 60_000
+const MOST_GAP_MS = 5 * 60_000
+
+/**
+ * How long a replay of `count` presents lasts, in milliseconds: a quarter of a second for each,
+ * never less than six seconds, never more than `most`.
+ */
+export function replayLength(count: number, most: number): number {
+  return Math.min(most, Math.max(6000, count * 250))
+}
 
 /**
  * The course of a replay: the moments it goes through, from the first publish replayed to now,
