@@ -265,6 +265,24 @@
   opacity: 0.6;
 }
 
+/* Who works in a workshop now, and in which application: badges under its name. */
+.label.sign .badges {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.label.sign .badges em {
+  margin: 0 2px;
+  padding: 0 5px;
+  font-style: normal;
+  color: #2a1c14;
+  text-shadow: none;
+  background: var(--app);
+  border-radius: 4px;
+}
+
 /* What was sent back, on a workshop's sign. */
 .label.sign b {
   color: #ff9d85;

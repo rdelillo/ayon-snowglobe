@@ -111,10 +111,43 @@ def run(interval: float) -> None:
     while True:
         project = random.choice(list(PROJECTS))
         task = random.choice(tasks[project])
+        # Artists also save their work without publishing it: the sessions the village shows.
+        for _ in range(2):
+            other = random.choice(tasks[project])
+            save_workfile(project, other)
         version_id = publish(project, task)
         if random.random() < 0.3:
             review(project, version_id)
         time.sleep(random.uniform(0.5, 1.5) * interval)
+
+
+# The application each department works in, as the end of its workfiles' names, and as AYON is told.
+APPS = {
+    "Modeling": [".ma", ".blend"],
+    "Rigging": [".ma"],
+    "Lookdev": [".spp", ".ma"],
+    "Edit": [".hrox"],
+    "Layout": [".ma"],
+    "Animation": [".ma"],
+    "Lighting": [".hip"],
+    "Compositing": [".nk"],
+}
+HOSTS = {".ma": "maya", ".blend": "blender", ".spp": "substancepainter", ".hrox": "hiero", ".hip": "houdini", ".nk": "nuke"}
+
+
+def save_workfile(project: str, task: dict) -> None:
+    """Save the task's workfile as its artist, as the application would: one workfile per task and application."""
+    artist = task["assignees"][0]
+    ending = random.choice(APPS[task["taskType"]])
+    path = f"{{root[work]}}/{project}/work/{task['id'][:8]}/{task['name']}{ending}"
+    with api.as_username(artist):
+        existing = next(iter(api.get_workfile_entities(project, task_ids=[task["id"]], paths=[path])), None)
+        data = {"host_name": HOSTS[ending]}
+        if existing:
+            api.update_workfile_entity(project, existing["id"], data=data, updated_by=artist)
+        else:
+            api.create_workfile_entity(project, path, task["id"], data=data)
+    print(f"{artist} saved {project}/{task['name']}{ending}")
 
 
 # What each department loads to do its work: the pipeline, as links between versions.
@@ -136,6 +169,7 @@ def publish(project: str, task: dict) -> str:
     product_type = PRODUCT_TYPES[task["taskType"]]
     name = f"{product_type}{task['name'].title()}"
 
+    save_workfile(project, task)
     with api.as_username(artist):
         product = api.get_product_by_name(project, name, task["folderId"])
         product_id = product["id"] if product else api.create_product(

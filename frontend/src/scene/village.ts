@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchRules, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchRules, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
+import { openSessions, type Workfile } from '../model/sessions'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
 import { offerFolders, offerReplay, pulseScore, showHours, showPlaque, showScore } from '../hud/hud'
@@ -45,6 +46,13 @@ const THICKEST_SMOKE = 5
 const REVIEW_QUIET_MS = 10 * 60_000
 /** Villagers, smoke and the review tent also change as time passes, without any event. */
 const REFRESH_MS = 60_000
+/** The workfiles saved lately are read again this often, while the village is open: one small request. */
+const SESSIONS_MS = 60_000
+/** How long ago a moment was, in words: 'just now', '4 min ago'. */
+const agoOf = (at: number) => {
+  const minutes = Math.round((Date.now() - at) / 60_000)
+  return minutes < 1 ? 'just now' : `${minutes} min ago`
+}
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
 const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
 
@@ -123,6 +131,8 @@ export class VillageLife {
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, clearFeed, () => showScore(), () => showHours(), () => offerReplay()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
+  /** The workfiles of the project saved last: who works where. */
+  private workfiles: Workfile[] = []
   /** Where each sign floats: over its building, which grows. */
   private readonly signSpots = new Map<string, THREE.Vector3>()
   private growth!: Growth
@@ -169,6 +179,17 @@ export class VillageLife {
       if (this.hasLeft) return
       this.wake()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
+      // Who works where, in which application: the workfiles saved lately, read again every minute.
+      const watch = () =>
+        fetchWorkfiles(session, village.project)
+          .then((workfiles) => {
+            this.workfiles = workfiles
+            this.showSigns()
+          })
+          .catch(() => {})
+      void watch()
+      const watching = setInterval(watch, SESSIONS_MS)
+      this.undo.push(() => clearInterval(watching))
       const refresh = setInterval(() => {
         this.updateHud()
         this.showLife()
@@ -322,7 +343,8 @@ export class VillageLife {
       this.signSpots.set(taskType, above)
       offer(spot, taskType, (publish) => publish.taskType === taskType, (made) => {
         const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
-        return [`${taskType} workshop`, `${presents(made)} today`, ...(artists.length ? [`here now: ${artists.join(', ')}`] : [])].join(' · ')
+        const working = (openSessions(this.workfiles, Date.now()).get(taskType) ?? []).map(({ author, app, savedAt }) => `${author} in ${app} (saved ${agoOf(savedAt)})`)
+        return [`${taskType} workshop`, `${presents(made)} today`, ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       })
     })
     world.pick = (point) => targets.get(keyOf(toHex(point)))?.()
@@ -412,11 +434,12 @@ export class VillageLife {
       writePlate(this.plates.dock, isOver ? `Delivered · ${delivered}` : 'Delivered', isOver ? delivered : 0)
     }
     const byDepartment = countByDepartment({ ...village, publishes })
+    const sessions = openSessions(this.workfiles, Date.now())
     // The busier a workshop, the larger it is drawn, on more lots.
     this.growth.show(byDepartment)
     for (const [taskType, sign] of this.signs) {
       const sentBack = publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length
-      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, sentBack: isOver ? sentBack : 0 })
+      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, sentBack: isOver ? sentBack : 0, sessions: sessions.get(taskType) })
     }
   }
 

@@ -1,4 +1,5 @@
 import type { Rules } from '../model/rules'
+import type { Workfile } from '../model/sessions'
 import type { Department, Publish } from '../model/village'
 import { MOST_PUBLISHES } from '../model/village'
 import type { Session } from './session'
@@ -74,6 +75,37 @@ export function fetchPublishesSince(session: Session, project: string, since: nu
 
 export function fetchPublishesById(session: Session, project: string, ids: string[]): Promise<Publish[]> {
   return fetchPublishes(session, project, { ids })
+}
+
+/** The most workfiles read in one request: the latest saved, enough for every session of a busy half hour. */
+const MOST_WORKFILES = 200
+
+/** The workfiles of a project saved last, at most `MOST_WORKFILES`: AYON cannot be asked for those of a time only. */
+export async function fetchWorkfiles(session: Session, project: string): Promise<Workfile[]> {
+  type Node = { path: string; updatedAt: string; updatedBy: string | null; createdBy: string | null; data: string | { host_name?: unknown } | null; task: { taskType: string } | null }
+  const data = await query<{ project: { workfiles: { edges: { node: Node }[] } } }>(
+    session,
+    `query ($project: String!) {
+      project(name: $project) {
+        workfiles(last: ${MOST_WORKFILES}, sortBy: "updatedAt") {
+          edges { node { path updatedAt updatedBy createdBy data task { taskType } } }
+        }
+      }
+    }`,
+    { project },
+  )
+  // AYON gives a workfile's data as JSON text.
+  const hostOf = (data: Node['data']) => {
+    const host = (typeof data === 'string' ? JSON.parse(data || '{}') : (data ?? {})).host_name
+    return typeof host === 'string' ? host : null
+  }
+  return data.project.workfiles.edges.map(({ node }) => ({
+    taskType: node.task?.taskType ?? null,
+    path: node.path,
+    author: node.updatedBy ?? node.createdBy ?? 'someone',
+    savedAt: Date.parse(node.updatedAt),
+    host: hostOf(node.data),
+  }))
 }
 
 /** The address of a version's page in AYON: the project overview, with the version's panel open. */
