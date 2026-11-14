@@ -80,7 +80,6 @@ export class World {
   private readonly bearing = new THREE.Vector3(0, Math.cos(TILT), Math.sin(TILT))
   /** Take away the hint and the ring of what the pointer was over, and forget what a finger tapped. */
   private forgetPointer = () => {}
-  private framedCentre = new THREE.Vector3()
 
   constructor(parent: HTMLElement) {
     const { renderer, scene, camera } = this
@@ -108,15 +107,13 @@ export class World {
     this.controls.maxPolarAngle = 1.25
 
     const resize = () => {
-      renderer.setSize(parent.clientWidth, parent.clientHeight)
       // A page out of sight has no size: nothing changes until it has one again.
       if (!(parent.clientWidth > 0 && parent.clientHeight > 0)) return
+      renderer.setSize(parent.clientWidth, parent.clientHeight)
       const before = camera.aspect
       camera.aspect = parent.clientWidth / parent.clientHeight
       camera.updateProjectionMatrix()
-      // The first size the page ever has: the view is framed.
-      if (!(before > 0)) return this.frame(this.framedCentre, this.framedWidth, this.room)
-      // Otherwise the player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same village.
+      // The player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same village.
       this.limitZoom()
       camera.position.sub(this.controls.target).multiplyScalar(before / camera.aspect).add(this.controls.target)
     }
@@ -226,11 +223,8 @@ export class World {
 
   /** Look at `centre` with `width` of the map in view, and let the player move and zoom from there: back until `room` is in view. */
   frame(centre: THREE.Vector3, width: number, room = width) {
-    this.framedCentre = centre
     this.framedWidth = width
     this.room = room
-    // Without a size, there is nothing to frame yet.
-    if (!(this.camera.aspect > 0)) return
     this.limitZoom()
     this.lookAt(centre, this.distanceFor(width))
   }

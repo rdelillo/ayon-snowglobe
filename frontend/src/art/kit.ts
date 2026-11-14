@@ -119,9 +119,9 @@ const shared = () => (models.get('hex_grass') as THREE.Mesh).material as THREE.M
 /** Its copies, which must follow it when the snow comes or goes. */
 const copies: THREE.MeshStandardMaterial[] = []
 
-/** A copy of the material every model shares, which can be recoloured or made to sway. */
+/** A copy of the material every model shares, which can be recoloured or made to sway. No snow lies on it unless asked. */
 export function kitMaterial(): THREE.MeshStandardMaterial {
-  copies.push(snowCapped(shared().clone()))
+  copies.push(shared().clone())
   return copies.at(-1)!
 }
 
@@ -130,9 +130,9 @@ const snowfall = { value: 0 }
 
 /**
  * Let snow lie on a material: when it snows, whatever faces the sky above the ground turns white,
- * roofs, the tips of the firs, rocks. The ground itself is whitened by its picture, and roads stay clear.
+ * roofs, the tips of the firs, rocks. The ground itself is whitened by its picture; roads and the plaza, low as they lie, stay clear.
  */
-function snowCapped(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export function snowCapped(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uSnow = snowfall
     shader.vertexShader = `varying float vSkyward;
@@ -156,7 +156,7 @@ varying float vHeight;
 ${shader.fragmentShader}`.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), uSnow * smoothstep(0.45, 0.75, vSkyward) * step(0.2, vHeight));`,
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), uSnow * smoothstep(0.45, 0.75, vSkyward) * smoothstep(0.07, 0.12, vHeight));`,
     )
   }
   return material
@@ -199,7 +199,7 @@ function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'w
 
 /** The colour of the lake around the valley: the rivers take it too, in every season. */
 export const WATER = 0x56bee2
-/** The blue of the surface of the pack's rivers, where it is brightest. */
+/** The blue of the surface of the pack's rivers: what is bluer still comes out as bright as a colour can be. */
 const PACK_WATER = 217
 /** The water of the rivers in our colour, as light or dark as the pack shaded it. */
 const waterOf = (blue: number) => [WATER >> 16, (WATER >> 8) & 255, WATER & 255].map((part) => (part * blue) / PACK_WATER)

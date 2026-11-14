@@ -3,8 +3,8 @@ import { copyOf } from '../art/kit'
 import { sway } from './ground'
 import type { World } from './world'
 
-/** Clouds fly at this height, under the eye of a player looking at a village; there is one for this much ground, within these numbers. */
-const [CLOUD_HEIGHT, GROUND_PER_CLOUD, FEWEST_CLOUDS, MOST_CLOUDS] = [7.5, 700, 2, 12]
+/** Clouds fly at this height, under the eye of a player however close they look; there is one for this much ground, within these numbers. */
+const [CLOUD_HEIGHT, GROUND_PER_CLOUD, FEWEST_CLOUDS, MOST_CLOUDS] = [6.5, 700, 2, 12]
 /** Clouds are kept small and flat: they are there for their shadows, not to hide the map. */
 const [CLOUD_SIZE, CLOUD_FLATNESS] = [0.8, 0.6]
 /** There is one firefly for this much ground, up to this many. */
@@ -38,7 +38,7 @@ function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture {
 
 // Made once and shared by every lamp, firefly and snowflake. Lights keep the colour they are given, whatever the exposure.
 // Lights are added to the picture: the haze, which would add the colour of the sky to them, leaves them alone.
-// A glow is light, not a thing: it is not hidden by what stands near it, or the ground would cut it in a straight line.
+// A glow is light, not a thing: nothing hides it, or the ground would cut it in a straight line. It shows faintly through what stands before it.
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 3 wide,
 // and faint enough to leave what it lights its own colours.
 const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 190, 110', [0.8, 0.4]), size: 13, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })

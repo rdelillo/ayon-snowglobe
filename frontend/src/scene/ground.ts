@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Crowd, kitMaterial, riverFor, roadFor, toWorld } from '../art/kit'
+import { Crowd, kitMaterial, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
 import { LANTERN_HEIGHT } from '../art/figures'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land } from '../model/layout'
 import type { World } from './world'
@@ -26,8 +26,8 @@ const TREE_TINTS = [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0].map((tint)
 let swayingMaterial: THREE.Material | undefined
 function swaying(): THREE.Material {
   if (swayingMaterial) return swayingMaterial
-  const material = (swayingMaterial = kitMaterial())
-  // On top of what the kit's material already does to its shader: snow.
+  const material = (swayingMaterial = snowCapped(kitMaterial()))
+  // On top of what the snow already does to its shader.
   const letSnowLie = material.onBeforeCompile
   material.onBeforeCompile = (shader, renderer) => {
     letSnowLie.call(material, shader, renderer)
