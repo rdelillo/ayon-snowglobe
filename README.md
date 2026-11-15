@@ -58,7 +58,10 @@ land's gate does), R replays, the space bar shows the whole village, I, P and M 
 and the sound, F shows the frames a second, Escape closes the ledger or goes back to the valley.
 A long ledger can be searched by version, folder or artist. A reload goes back into the village
 the tab was in, and the replay speed last chosen is kept.
-Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
+In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
+thumbnail, and Enter, or its link, opens it in AYON. Over the valley, the arrows go from village to village
+and Enter goes in. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
+the plaque says which version of the addon is installed. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
 A few secrets are hidden in the village, for who looks closely. The church's ledger lists every
@@ -82,7 +85,7 @@ with the connected user's own session, so everyone sees only the projects they m
 - When AYON does not answer: one request every five seconds per open tab, until it does.
 - Over the valley: nothing. Each version created in the studio shows over its village from the live
   events AYON already sends, without any request.
-- Reading a ledger: nothing. Sending a comment: 1 request.
+- Reading a ledger: nothing; the thumbnail of the version picked, once. Sending a comment: 1 request.
 
 A village shows at most the 1000 latest publishes of the day.
 
