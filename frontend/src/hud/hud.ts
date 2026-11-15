@@ -108,6 +108,8 @@ skip.title = 'Skip to the end of the replay'
 skip.setAttribute('aria-label', skip.title)
 timeline.append(start, rail, end, speed, skip)
 document.getElementById('tools')!.before(timeline)
+/** A mark closer than this to the pointer is the one pointed at. */
+const NEAR_PX = 3
 /** The width of the knob, as drawn by hud.css. */
 const THUMB_PX = 18
 /** Whether the player holds the knob: the replay waits, and the bar is not moved under their finger. */
@@ -125,8 +127,8 @@ export interface Timeline {
   /** The moments at either end of the bar. */
   from: string
   to: string
-  /** Each present, where it leaves along the bar and in its colour. */
-  presents: { at: number; color: string }[]
+  /** Each present, where it leaves along the bar, in its colour, and its name. */
+  presents: { at: number; color: string; name: string }[]
   /** The hour at a fraction of the bar, said when pointed at. */
   hourAt: (fraction: number) => string
 }
@@ -162,7 +164,10 @@ export function offerTimeline(bar?: Timeline) {
   // The thumb's centre runs from half its width to the other end less half its width: the pointer is read the same way.
   track.onpointermove = (event) => {
     const { left, width } = track.getBoundingClientRect()
-    track.title = `${hourAt(Math.min(1, Math.max(0, (event.clientX - left - THUMB_PX / 2) / (width - THUMB_PX))))} · drag to replay from another moment`
+    const fraction = Math.min(1, Math.max(0, (event.clientX - left - THUMB_PX / 2) / (width - THUMB_PX)))
+    // The present marked under the pointer, if one is close enough to be pointed at.
+    const near = presents.find(({ at }) => Math.abs(at - fraction) * (width - THUMB_PX) < NEAR_PX)
+    track.title = `${hourAt(fraction)}${near ? ` · ${near.name}` : ''} · drag to replay from another moment`
   }
   const seek = () => onSeek(Number(track.value) / 1000, isHeld)
   // The knob keeps the pointer until it is let go, wherever that is.

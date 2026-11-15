@@ -6,6 +6,8 @@ import type { World } from './world'
 
 /** Someone walks to another workshop in this many seconds. */
 const WALK_S = 3
+/** Someone who just published jumps for joy for this long: three hops. */
+const CHEER_S = 1.2
 
 /** The artists who published lately, each standing in front of their department. */
 export class Villagers {
@@ -46,6 +48,18 @@ export class Villagers {
       this.world.remove(body)
       this.people.delete(name)
     }
+  }
+
+  /** Someone who just published jumps for joy where they stand. */
+  cheer(name: string) {
+    const person = this.people.get(name)
+    if (!person) return
+    let age = 0
+    const stop = this.world.onFrame((_, delta) => {
+      age = Math.min(CHEER_S, age + delta)
+      person.body.position.y = Math.abs(Math.sin((age / CHEER_S) * 3 * Math.PI)) * 0.18
+      if (age === CHEER_S) stop()
+    })
   }
 
   private moveTo(name: string, spot: THREE.Vector3, towards: THREE.Vector3) {

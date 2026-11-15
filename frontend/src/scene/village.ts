@@ -70,6 +70,8 @@ const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackSt
 /** The end of the minute a moment lies in: what a clock showing that minute has seen. */
 const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
+/** An arrow key moves a replay by this share of it. */
+const ARROW_STEP = 0.05
 /** A present of a replay that is due this far behind the clock, as after a jump or a hidden tab, goes straight to the pile. */
 const OVERDUE_MS = 2000
 
@@ -484,7 +486,8 @@ export class VillageLife {
       }
     }
     // The keyboard, as in any game on a computer (Escape is handled above): 1, 2 and 3 go to the lands,
-    // R replays, the space bar shows the whole village again. Not while something is being typed or chosen.
+    // R replays, the space bar shows the whole village again, the arrows move a replay back or forth.
+    // Not while something is being typed or chosen.
     const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
@@ -492,7 +495,10 @@ export class VillageLife {
       const key = event.key.toLowerCase()
       if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
       else if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
-      else if (key === ' ') {
+      else if ((key === 'arrowleft' || key === 'arrowright') && this.timelapse) {
+        const { at, lasts } = this.timelapse
+        this.seek(Math.min(1, Math.max(0, at / lasts + (key === 'arrowleft' ? -ARROW_STEP : ARROW_STEP))), false)
+      } else if (key === ' ') {
         event.preventDefault()
         if (this.ledger) dismissLedger()
         world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
@@ -701,6 +707,8 @@ export class VillageLife {
     }
     this.updateHud()
     this.showLife()
+    // Whoever just published jumps for joy.
+    for (const publish of live) this.villagers.cheer(publish.author)
   }
 
   /**
@@ -767,6 +775,8 @@ export class VillageLife {
   /** The timelapse is over, or the player is leaving: the light is that of the real hour again. */
   private releaseLight() {
     this.timelapse = undefined
+    // The full count that follows a replay is no growth seen live.
+    this.isGrowthTold = false
     offerTimeline()
     this.upTo = Infinity
     this.world.isLightHeld = false
@@ -882,7 +892,7 @@ export class VillageLife {
       onSpeed: (speed) => this.pace(speed),
       from: clockIn(this.span, course.times[0]),
       to: clockIn(this.span, now),
-      presents: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType) })),
+      presents: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name })),
       hourAt: (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
     })
   }
@@ -926,6 +936,7 @@ export class VillageLife {
     if (!timelapse) return
     const elapsed = fraction * timelapse.lasts
     timelapse.from = Date.now() - elapsed / timelapse.speed
+    timelapse.at = elapsed
     timelapse.paused = isHeld ? elapsed : undefined
     this.round++
     const next = timelapse.queue.findIndex(({ delay }) => delay > elapsed)
