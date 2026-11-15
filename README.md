@@ -61,7 +61,7 @@ day replayed, until anything is touched; over the valley, a tour of every villag
 A long ledger can be searched by version, folder or artist. A reload goes back into the village
 the tab was in, and the replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
-thumbnail, and Enter, or its link, opens it in AYON. Over the valley, the arrows go from village to village
+thumbnail, and Enter, or its link, opens it in AYON; **Copy link** copies that link, to paste in a chat. Over the valley, the arrows go from village to village
 and Enter goes in. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
 the plaque says which version of the addon is installed, and lists the keys. A workshop pointed at
 names its latest version and at most three of the artists there; the folder menu shows the first
