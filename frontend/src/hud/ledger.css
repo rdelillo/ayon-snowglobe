@@ -195,3 +195,13 @@
   font-size: 13px;
   opacity: 0.75;
 }
+
+/* The picked version's thumbnail: as wide as the ledger, no taller than a third of it. */
+#ledger .thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  margin: 0 auto 4px;
+  border: 2px solid #3d2a1a;
+  border-radius: 6px;
+}

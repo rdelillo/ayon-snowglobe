@@ -368,6 +368,23 @@ export class VillageLife {
     return this.folder ? ` in ${this.folder}` : ''
   }
 
+  /**
+   * The thumbnail of a version, asked of AYON once per visit and kept, as the review's screen does; none if AYON has none.
+   * A version still being asked for answers none to a second ask.
+   */
+  private thumbnailOf(id: string): Promise<ImageBitmap | null> {
+    if (this.thumbnails.has(id)) return Promise.resolve(this.thumbnails.get(id) ?? null)
+    this.thumbnails.set(id, null)
+    return fetchThumbnail(this.session, this.village.project, id).then((image) => {
+      if (this.hasLeft) {
+        image?.close()
+        return null
+      }
+      this.thumbnails.set(id, image)
+      return image
+    })
+  }
+
   /** What pointing at the news of a version does: light up its workshop's buildings, as from a ledger. */
   private lights({ taskType }: Publish): (isOn: boolean) => void {
     return (isOn) => this.world.outline(isOn && taskType ? this.growth.shapesOf(taskType) : [])
@@ -389,6 +406,7 @@ export class VillageLife {
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
       onClose: () => (this.ledger = undefined),
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
+      thumbnailOf: (publish) => this.thumbnailOf(publish.id),
       // A version pointed at in the list lights up its workshop's buildings.
       onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
     })

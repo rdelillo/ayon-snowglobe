@@ -9,7 +9,9 @@ interface LedgerActions {
   /** Comment on a version; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
-  /** The colour a version is wrapped in: its workshop's. */
+  /** The thumbnail AYON keeps of a version, if any: asked for once it is picked. */
+  thumbnailOf: (publish: Publish) => Promise<ImageBitmap | null>
+  /** The colour a version's box is wrapped in: its workshop's. */
   colorOf: (publish: Publish) => string
   /** A version pointed at in the list, or none any more. */
   onPoint: (publish?: Publish) => void
@@ -48,7 +50,11 @@ link.target = '_blank'
 link.rel = 'noopener'
 text.required = true
 send.textContent = 'Send comment'
-form.append(link, text, send, note)
+// The picked version's thumbnail, when AYON has one: above its link.
+const thumb = document.createElement('canvas')
+thumb.className = 'thumb'
+thumb.hidden = true
+form.append(thumb, link, text, send, note)
 // A long ledger can be searched: by the name of a version, its folder or its artist.
 const search = document.createElement('input')
 search.type = 'search'
@@ -159,6 +165,17 @@ function pick(version?: Publish) {
   form.hidden = !version
   if (!version || !actions) return
   link.href = actions.pageOf(version)
+  // Its thumbnail comes when AYON sends it, if this version is still the one picked by then.
+  thumb.hidden = true
+  actions
+    .thumbnailOf(version)
+    .then((image) => {
+      if (!image || picked?.id !== version.id) return
+      ;[thumb.width, thumb.height] = [image.width, image.height]
+      thumb.getContext('2d')!.drawImage(image, 0, 0)
+      thumb.hidden = false
+    })
+    .catch(() => {})
   link.textContent = `Open ${version.name} in AYON ↗`
   text.placeholder = `A comment on ${version.name}`
 }
