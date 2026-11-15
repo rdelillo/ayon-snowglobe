@@ -27,6 +27,7 @@ import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
+import { setAmbience, type Ambience } from '../sound'
 import { seasonOf } from '../model/season'
 import type { Site } from './valley'
 import type { Target, World } from './world'
@@ -96,6 +97,10 @@ interface Timelapse {
   /** How far along the replay was at the last picture: a long leap since means the tab was hidden. */
   at: number
 }
+
+/** What each land sounds like, heard within this many units of where the camera looks. */
+const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', others: 'murmur' }
+const HEARD_WITHIN = 9
 
 /** Said once per visit of the page, in the first village entered: what a present is. */
 let isMetaphorTold = false
@@ -451,6 +456,16 @@ export class VillageLife {
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     // A land's sign lists what the land made, and takes the eye a little closer to it.
     const lands = themeLands(world, this.roofs, this.setting.land, place.church)
+    // With the sound on, each land is heard as the camera comes to it: the forges, the studio, the market. Twice a second.
+    let heardAt = 0
+    world.onFrame((seconds) => {
+      if (seconds - heardAt < 0.5) return
+      heardAt = seconds
+      const levels: Partial<Record<Ambience, number>> = {}
+      for (const [land, { middle }] of lands) levels[AMBIENCES[land]] = Math.max(0, 1 - world.lookedAt.distanceTo(middle) / HEARD_WITHIN)
+      setAmbience(levels)
+    })
+    this.undo.push(() => setAmbience({}))
     for (const [land, { sign, middle }] of lands) {
       sign.classList.add('clickable')
       sign.onclick = () => {

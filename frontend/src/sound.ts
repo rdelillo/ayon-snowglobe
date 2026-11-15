@@ -34,6 +34,12 @@ const NOTES: Record<Sound, Note[]> = {
 
 const VOLUME = 0.15
 const RIVER_VOLUME = 0.03
+/** The ambience of a land, at its loudest: when the camera looks right at it. */
+const AMBIENCE_VOLUME = 0.05
+
+/** The ambience of each land: the fire of the forges, the murmur of a market, the hum of a studio's lamps. */
+export type Ambience = 'fire' | 'murmur' | 'hum'
+const ambiences = new Map<Ambience, GainNode>()
 /** The same sound is not played twice within this delay: a burst of presents is one knock, not a drum roll. */
 const REPEAT_MS = 80
 
@@ -45,6 +51,7 @@ export function setSound(on: boolean) {
   if (on && !audio) {
     audio = new AudioContext()
     startRiver(audio)
+    startAmbiences(audio)
   }
   void (on ? audio?.resume() : audio?.suspend())
 }
@@ -67,13 +74,47 @@ export function play(sound: Sound) {
   }
 }
 
-/** The river in the background: two seconds of muffled noise, looping. */
-function startRiver(context: AudioContext) {
+/** Two seconds of noise, looping: the stuff of the river, the fire and the murmur. */
+function noiseOf(context: AudioContext): AudioBufferSourceNode {
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
   buffer.getChannelData(0).forEach((_, index, samples) => (samples[index] = Math.random() * 2 - 1))
-
   const noise = new AudioBufferSourceNode(context, { buffer, loop: true })
-  const muffle = new BiquadFilterNode(context, { type: 'lowpass', frequency: 500 })
-  noise.connect(muffle).connect(new GainNode(context, { gain: RIVER_VOLUME })).connect(context.destination)
   noise.start()
+  return noise
+}
+
+/** The river in the background: muffled noise. */
+function startRiver(context: AudioContext) {
+  const muffle = new BiquadFilterNode(context, { type: 'lowpass', frequency: 500 })
+  noiseOf(context).connect(muffle).connect(new GainNode(context, { gain: RIVER_VOLUME })).connect(context.destination)
+}
+
+/** The ambiences of the lands, silent until `setAmbience` raises them. */
+function startAmbiences(context: AudioContext) {
+  const bed = (name: Ambience) => {
+    const gain = new GainNode(context, { gain: 0 })
+    gain.connect(context.destination)
+    ambiences.set(name, gain)
+    return gain
+  }
+  // The fire: a low roar.
+  noiseOf(context).connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: 250 })).connect(bed('fire'))
+  // The murmur: voices, noise in their pitch, swelling and falling.
+  const swell = new GainNode(context, { gain: 0.7 })
+  const breath = new OscillatorNode(context, { frequency: 0.4 })
+  breath.connect(new GainNode(context, { gain: 0.3 })).connect(swell.gain)
+  breath.start()
+  noiseOf(context).connect(new BiquadFilterNode(context, { type: 'bandpass', frequency: 700, Q: 1.2 })).connect(swell).connect(bed('murmur'))
+  // The hum of the lamps: two quiet low notes.
+  for (const frequency of [110, 165]) {
+    const note = new OscillatorNode(context, { frequency })
+    note.connect(new GainNode(context, { gain: 0.25 })).connect(bed('hum'))
+    note.start()
+  }
+}
+
+/** Set how loud each ambience is, from 0 to 1: the others fall silent. Gently, over a second or so. */
+export function setAmbience(levels: Partial<Record<Ambience, number>>) {
+  if (!audio) return
+  for (const [name, gain] of ambiences) gain.gain.setTargetAtTime((levels[name] ?? 0) * AMBIENCE_VOLUME, audio.currentTime, 0.4)
 }
