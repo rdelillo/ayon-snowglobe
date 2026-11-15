@@ -10,7 +10,8 @@ import { announce } from './feed'
 const back = document.createElement('button')
 const title = document.createElement('h1')
 // Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
-title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}`
+// And the keys of the game, for who does not point at the tools one by one.
+title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: 1, 2, 3 the lands · R replay · ← → along a replay · space the whole village · I info · P photo · M sound · F frames a second · ↑ ↓ Enter in a ledger · Esc back`
 const score = document.createElement('div')
 score.className = 'score'
 // The folder to narrow the view to: a wooden menu, as the replay's, opening under its button.
