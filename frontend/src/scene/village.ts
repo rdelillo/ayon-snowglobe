@@ -573,6 +573,8 @@ export class VillageLife {
       if (event.target instanceof HTMLButtonElement && (event.key === ' ' || event.key.startsWith('Arrow'))) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const key = event.key.toLowerCase()
+      // Any key but D hands the village back from the showcase.
+      if (key !== 'd' && showing) stopShowcase()
       if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
       else if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
       else if ((key === 'arrowleft' || key === 'arrowright') && this.timelapse) {
@@ -582,7 +584,7 @@ export class VillageLife {
         event.preventDefault()
         if (this.ledger) dismissLedger()
         world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
-      } else if (key === 'd') showcase()
+      } else if (key === 'd' && !event.repeat) showcase()
     }
     addEventListener('keydown', onKey)
     this.undo.push(() => removeEventListener('keydown', onKey))
@@ -590,15 +592,19 @@ export class VillageLife {
     // its day, and again, until anything is touched.
     let showing = 0
     const stopShowcase = () => {
+      if (!showing) return
       clearInterval(showing)
       showing = 0
       removeEventListener('pointerdown', stopShowcase)
+      if (!this.hasLeft) announce('Showcase stopped.')
     }
     const showcase = () => {
       if (showing) return stopShowcase()
       const middles = [...lands.values()].map(({ middle }) => middle)
       let step = 0
       const next = () => {
+        // Not for a tab nobody looks at; and the whole village stays in view while its day is replayed.
+        if (document.hidden || this.replaying) return
         if (this.ledger) dismissLedger()
         // Each land in turn, then the whole village, which replays its day if it is not already.
         if (step % (middles.length + 1) < middles.length) world.lookCloser(middles[step % (middles.length + 1)], 0.6)
