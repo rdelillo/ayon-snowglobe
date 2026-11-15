@@ -152,12 +152,17 @@ export function offerPhoto(take: () => string, name: () => string) {
       pen.fillStyle = '#fff6dc'
       pen.textBaseline = 'middle'
       pen.fillText(stamp, canvas.width - width - margin + size * 0.7, canvas.height - size * 1.1 - margin)
-      const link = document.createElement('a')
-      link.href = canvas.toDataURL('image/png')
-      // Named by the time on the reader's clock, as the stamp is: '2026-11-23 09h11'.
-      const two = (value: number) => String(value).padStart(2, '0')
-      link.download = `${title} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}h${two(now.getMinutes())}.png`
-      link.click()
+      // Handed over as a file, not as a long text of the picture: a large screen makes a large picture.
+      canvas.toBlob((picture) => {
+        if (!picture) return
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(picture)
+        // Named by the time on the reader's clock, as the stamp is: '2026-11-23 09h11'.
+        const two = (value: number) => String(value).padStart(2, '0')
+        link.download = `${title} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}h${two(now.getMinutes())}.png`
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+      }, 'image/png')
     }
     shot.src = take()
   }

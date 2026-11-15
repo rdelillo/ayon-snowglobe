@@ -29,7 +29,9 @@ const LEFT_GLOW_MS = 6000
  */
 function reloadTomorrow() {
   const reloadAt = new Date().setHours(24, 0, 0, 0) + Math.random() * 300_000
-  setInterval(() => Date.now() > reloadAt && window.location.reload(), 30_000)
+  // Not under someone writing a comment: the next look, half a minute later, will do.
+  const isWriting = () => [...document.querySelectorAll('textarea')].some((text) => text.value.trim() !== '')
+  setInterval(() => Date.now() > reloadAt && !isWriting() && window.location.reload(), 30_000)
 }
 
 /** The light follows the real time of day, except while a village replays its day. */
@@ -103,13 +105,16 @@ async function start() {
     },
   })
 
+  let glowing = 0
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
     for (const site of valley.sites) site.sign.hidden = false
     // The village just left keeps its name in gold a little while: the eye finds it again in the valley.
     const left = visited
-    left?.sign.classList.add('left')
-    setTimeout(() => left?.sign.classList.remove('left'), LEFT_GLOW_MS)
+    // One village glows at a time, for the whole while: a glow still running ends first.
+    clearTimeout(glowing)
+    for (const site of valley.sites) site.sign.classList.toggle('left', site === left)
+    glowing = window.setTimeout(() => left?.sign.classList.remove('left'), LEFT_GLOW_MS)
     visited = undefined
     nameVillages()
     // The smoke is drawn again over the valley: leaving a village cleared it.
