@@ -116,7 +116,7 @@ export function buildValley(world: World, projects: Project[]): Valley {
       })
 
       // The church is the landmark: larger than the workshops, a golden star turning on its spire.
-      // It stands inside what enlarges it, so that it can spring at its own scale when a present comes in.
+      // It stands inside what enlarges it, so that it can spring at its own scale when a version comes in.
       const church = copyOf('building_church_blue')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
       star.position.y = heightOf('building_church_blue') + 0.15

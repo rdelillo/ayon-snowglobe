@@ -65,7 +65,7 @@ async function start() {
   }
   setInterval(puffVillages, 60_000)
   /**
-   * Seen from the sky, a village wears what is known of it without asking AYON: how many presents it held
+   * Seen from the sky, a village wears what is known of it without asking AYON: how many versions it held
    * when the player last left it today, and how many versions were created there since the connection opened, or since the player last left it.
    */
   const nameVillages = () => {
@@ -93,7 +93,7 @@ async function start() {
       lately.set(site, [...(lately.get(site) ?? []), Date.now()])
       nameVillages()
       puffVillages()
-      // The village the player is in shows its own presents.
+      // The village the player is in shows its own versions.
       if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
     },
   })

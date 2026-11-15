@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PAD_TOP, present } from '../art/figures'
+import { PAD_TOP, box } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
@@ -11,14 +11,14 @@ import { floatDown } from './canals'
 import type { Site } from './valley'
 import type { World } from './world'
 
-// What happens to a present: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.
+// What happens to a box: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.
 
 /** Where the work of a village travels: the roads of the map, the village, and what is known of its departments. */
 export interface Setting {
   world: World
   land: Land
   site: Site
-  /** The colour a department wraps its presents in; a plain one for work that came from none. */
+  /** The colour a department wraps its boxes in; a plain one for work that came from none. */
   wrappingOf: (taskType: string | null) => string
   /** The top of each department's building. */
   roofs: Map<string, THREE.Vector3>
@@ -34,13 +34,13 @@ const EXPRESS = 1.6
 const CART_TOP = 0.12
 /** No two loads take quite the same line: each strays this far from the middle of the road, at most. */
 const STRAY = 0.28
-/** A parachuted present comes down from this height, in this many seconds. */
+/** A parachuted box comes down from this height, in this many seconds. */
 const [SKY, FALL_S] = [9, 3.5]
 /** Once down, a parachute takes this long to fold and blow away. */
 const FOLD_S = 0.4
-/** Sparks fly from this high over the pile when a present is put down. */
+/** Sparks fly from this high over the pile when a box is put down. */
 const PILE_TOP = 1.4
-/** The ways a workshop sends its presents to the pile, given to the workshops in turn. */
+/** The ways a workshop sends its boxes to the pile, given to the workshops in turn. */
 const WAYS = ['cart', 'zipline'] as const
 /** A cartload is wrapped in brown paper and tied in red. */
 const [KRAFT, TWINE] = [0xc58a4e, 0xe0452f]
@@ -181,16 +181,16 @@ export function bustle(world: World, roof: THREE.Vector3) {
 }
 
 /**
- * A new version reaches the pile of the day, as a present wrapped in the colour of its department.
+ * A new version reaches the pile of the day, as a box wrapped in the colour of its department.
  * First, a sack of each department whose work it was made from rolls in from the warehouse: the production line.
- * Then the workshop throws sparks, and the present floats down its canal, rolls along the street, or slides down a zipline.
+ * Then the workshop throws sparks, and the box floats down its canal, rolls along the street, or slides down a zipline.
  * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
 export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void) {
   const { world, site, wrappingOf, roofs } = setting
   const { village } = site
-  // A present is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
+  // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
   const door = placeOf(village.stock)
   const bounce = () => {
     play('arrival')
@@ -203,17 +203,17 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   if (arrival === 'parachute' || !department) {
     // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
     // and a cart brings it in to the pile.
-    const load = present(wrappingOf(taskType))
+    const load = box(wrappingOf(taskType))
     parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, name, EXPRESS))
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
-  // In haste, the present goes alone: a day seen again would otherwise be a crowd.
+  // In haste, the box goes alone: a day seen again would otherwise be a crowd.
   const suppliers = inHaste ? [] : inputs.filter((input) => village.departments.has(input) && input !== taskType)
   let awaited = suppliers.length
   const send = () => {
     // A render from the farm flies in under a drone.
-    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), present(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
+    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), box(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
     const roof = roofs.get(taskType!)!
     if (!inHaste) bustle(world, roof)
     // Each workshop has its own way to the pile, always the same: on a cart, or down a zipline from its roof.
@@ -221,19 +221,19 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     const canal = village.canals.find((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     if (canal) {
       const at = canal.findIndex((hex) => keyOf(hex) === keyOf(department.gate))
-      const load = present(wrappingOf(taskType))
+      const load = box(wrappingOf(taskType))
       return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce, name))
     }
     const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
-    if (way === 'zipline') return zipline(world, roof, pileTop(), present(wrappingOf(taskType)), inHaste, bounce)
-    carry(setting, department, door, present(wrappingOf(taskType)), inHaste, bounce, name)
+    if (way === 'zipline') return zipline(world, roof, pileTop(), box(wrappingOf(taskType)), inHaste, bounce)
+    carry(setting, department, door, box(wrappingOf(taskType)), inHaste, bounce, name)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.
   for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
   if (!suppliers.length) send()
 }
 
-/** A present comes down under its parachute, then both go. */
+/** A box comes down under its parachute, then both go. */
 function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArrival: () => void) {
   const chute = SHAPES.canopy.clone()
   const drop = world.add(new THREE.Group().add(load, chute))
@@ -260,7 +260,7 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
 
 /** A full pile goes into the warehouse along the conveyor belt, as one parcel in brown paper tied in red. */
 export function cartOff(setting: Setting) {
-  const parcel = present(KRAFT, TWINE)
+  const parcel = box(KRAFT, TWINE)
   parcel.scale.setScalar(1.3)
   convey(setting.world, beltOf(setting.site.village), parcel)
 }
@@ -271,10 +271,10 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
   const warehouse = placeOf(village.warehouse)
   const department = village.departments.get(taskType ?? '')
   if (fate === 'delivered') {
-    // The present leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
-    carry(setting, warehouse, placeOf(village.dock.gate), present(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)))
+    // The box leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
+    carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)))
   } else if (fate === 'sentBack' && department) {
     play('sentBack')
-    carry(setting, warehouse, department, present(SENT_BACK_RED), false)
+    carry(setting, warehouse, department, box(SENT_BACK_RED), false)
   }
 }

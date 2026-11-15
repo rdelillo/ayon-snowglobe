@@ -4,7 +4,7 @@ import { toWorld } from '../art/kit'
 import type { VillagePlan } from '../model/layout'
 import type { World } from './world'
 
-// The ways a present travels besides being carried: down a zipline, under a drone, along a conveyor belt.
+// The ways a box travels besides being carried: down a zipline, under a drone, along a conveyor belt.
 
 /** A zipline sags this much in its middle; a load runs down it in this many seconds, slower at first. */
 const [SAG, ZIP_S] = [0.5, 5]

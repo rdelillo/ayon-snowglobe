@@ -1,6 +1,6 @@
 // How a workshop grows with what it made today, like a building of a city game.
 
-/** A workshop spreads onto a second lot from this many presents of the day, onto a third from this many. */
+/** A workshop spreads onto a second lot from this many versions of the day, onto a third from this many. */
 export const LOT_STEPS = [5, 15]
 
 /** How many lots a workshop covers: one, then one more at each step; the steps are of a day, as many times over as `days`. */

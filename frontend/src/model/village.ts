@@ -12,7 +12,7 @@ export interface Department {
   color: string
 }
 
-/** One published version: the present that travels from a building to the church. */
+/** One published version: the version that travels from a building to the church. */
 export interface Publish {
   id: string
   /** What was published: the product and its version, like "renderMain v003". */
@@ -114,7 +114,7 @@ export function countByDepartment(village: Village): Map<string, number> {
 /** AYON is asked for at most this many publishes of a day, the latest: beyond, the first ones of the day are not known. */
 export const MOST_PUBLISHES = 1000
 
-/** The pile by the church is a stepped pyramid: its bottom layer is this many presents wide, each layer above one less. */
+/** The pile by the church is a stepped pyramid: its bottom layer is this many versions wide, each layer above one less. */
 export const PILE_SIDE = 5
 /** An artist who has not published for this long has left the village. */
 export const IDLE_AFTER_MS = 4 * 3_600_000
@@ -122,7 +122,7 @@ export const IDLE_AFTER_MS = 4 * 3_600_000
 /** What the pile holds: full, it is carted off as one cartload, and starts again. */
 export const CARTLOAD = (PILE_SIDE * (PILE_SIDE + 1) * (2 * PILE_SIDE + 1)) / 6
 
-/** A number of presents as cartloads: how many are full, how many presents lie loose in the pile, how many more fill it. */
+/** A number of versions as cartloads: how many are full, how many versions lie loose in the pile, how many more fill it. */
 export function cartloads(count: number): { full: number; loose: number; toNext: number } {
   const loose = count % CARTLOAD
   return { full: Math.floor(count / CARTLOAD), loose, toNext: CARTLOAD - loose }

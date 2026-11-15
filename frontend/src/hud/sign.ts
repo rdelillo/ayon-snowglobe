@@ -3,7 +3,7 @@ interface Standing {
   name: string
   /** The colour of the department. */
   color: string
-  /** How many presents it made: a workshop that made none is discreet. */
+  /** How many versions it made: a workshop that made none is discreet. */
   made: number
   /** Whether someone works there now: a small light glows by its name. */
   isBusy: boolean
@@ -33,7 +33,7 @@ export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBa
   dot.style.background = color
   writePlate(sign, name, made)
   sign.prepend(dot)
-  // In the info view, the sign also says how many presents, on a colour as warm as the workshop was busy.
+  // In the info view, the sign also says how many versions, on a colour as warm as the workshop was busy.
   const count = document.createElement('small')
   count.className = 'count'
   count.textContent = ` · ${made}`

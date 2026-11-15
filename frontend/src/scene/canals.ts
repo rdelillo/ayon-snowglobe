@@ -5,7 +5,7 @@ import type { World } from './world'
 
 /** A canal is this wide, its stone banks included, and its water this wide. */
 const [BANKS, FLOW] = [0.7, 0.46]
-/** A raft glides this far in a second: slower than a present hops, it is a boat. */
+/** A raft glides this far in a second: slower than a box hops, it is a boat. */
 const GLIDE = 0.45
 const STONE = new THREE.MeshStandardMaterial({ color: 0x9c9586, roughness: 1, flatShading: true })
 /** The water shimmers: it is a little brighter than the lake, and lit by itself at night. */

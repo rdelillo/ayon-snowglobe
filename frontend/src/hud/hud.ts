@@ -138,7 +138,7 @@ export function offerPhoto(take: () => string, name: () => string) {
   }
 }
 
-// The bar of a replay, in the bottom left corner: from the first present to the end, the knob where the replay is.
+// The bar of a replay, in the bottom left corner: from the first version to the end, the knob where the replay is.
 const timeline = document.createElement('div')
 timeline.id = 'timeline'
 timeline.hidden = true
@@ -146,12 +146,12 @@ const [start, end, track] = [document.createElement('span'), document.createElem
 track.type = 'range'
 track.max = '1000'
 track.setAttribute('aria-label', 'Moment of the replay: drag to replay from another moment')
-// Under the knob, a small mark for each present, in its colour: the busy moments of the day show at a glance.
+// Under the knob, a small mark for each version, in its colour: the busy moments of the day show at a glance.
 const marks = document.createElement('div')
 marks.className = 'marks'
 const rail = document.createElement('div')
 rail.className = 'rail'
-// Over the rail, where the pointer is: the hour there, and the present marked there if any.
+// Over the rail, where the pointer is: the hour there, and the version marked there if any.
 const peek = document.createElement('span')
 peek.className = 'peek'
 peek.hidden = true
@@ -182,8 +182,8 @@ export interface Timeline {
   /** The moments at either end of the bar. */
   from: string
   to: string
-  /** Each present, where it leaves along the bar, in its colour, and its name. */
-  presents: { at: number; color: string; name: string }[]
+  /** Each version, where it leaves along the bar, in its colour, and its name. */
+  versions: { at: number; color: string; name: string }[]
   /** The days the bar goes through, each where it begins: a replay over several days. */
   days: { at: number; label: string }[]
   /** The hour at a fraction of the bar, said when pointed at. */
@@ -195,7 +195,7 @@ export function offerTimeline(bar?: Timeline) {
   timeline.hidden = !bar
   isHeld = false
   if (!bar) return
-  const { onSeek, onSpeed, from, to, presents, hourAt, days } = bar
+  const { onSeek, onSpeed, from, to, versions, hourAt, days } = bar
   start.textContent = from
   end.textContent = to
   let pace = 0
@@ -211,7 +211,7 @@ export function offerTimeline(bar?: Timeline) {
   }
   skip.onclick = () => onSeek(1, false)
   marks.replaceChildren(
-    ...presents.map(({ at, color }) => {
+    ...versions.map(({ at, color }) => {
       const mark = document.createElement('i')
       mark.style.setProperty('--at', String(at))
       mark.style.background = color
@@ -229,8 +229,8 @@ export function offerTimeline(bar?: Timeline) {
   track.onpointermove = (event) => {
     const { left, width } = track.getBoundingClientRect()
     const fraction = Math.min(1, Math.max(0, (event.clientX - left - THUMB_PX / 2) / (width - THUMB_PX)))
-    // The present marked under the pointer, if one is close enough to be pointed at.
-    const near = presents.find(({ at }) => Math.abs(at - fraction) * (width - THUMB_PX) < NEAR_PX)
+    // The version marked under the pointer, if one is close enough to be pointed at.
+    const near = versions.find(({ at }) => Math.abs(at - fraction) * (width - THUMB_PX) < NEAR_PX)
     peek.textContent = `${hourAt(fraction)}${near ? ` · ${near.name}` : ''}`
     peek.style.left = `${event.clientX - left}px`
     peek.hidden = false
@@ -240,7 +240,12 @@ export function offerTimeline(bar?: Timeline) {
   // The knob keeps the pointer until it is let go, wherever that is.
   track.onpointerdown = (event) => {
     isHeld = true
-    track.setPointerCapture(event.pointerId)
+    // A pointer already gone, as a press made by a script, cannot be held: the knob works without.
+    try {
+      track.setPointerCapture(event.pointerId)
+    } catch {
+      // Let go wherever it is, then.
+    }
   }
   track.oninput = seek
   // Let go, with or without moving, once: the replay goes on from there.

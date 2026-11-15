@@ -5,10 +5,10 @@ import type { Hex } from '../model/layout'
 import { cartloads, PILE_SIDE } from '../model/village'
 import type { World } from './world'
 
-/** The presents of the pile are paler than those carried, so that the pile does not shout. */
+/** The boxes of the pile are paler than those carried, so that the pile does not shout. */
 const PALE = new THREE.Color(0xffffff)
 
-/** The day's presents, piled beside the church, each in the colour of the department that made it. */
+/** The day's boxes, piled beside the church, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
   /** How many cartloads were full at the last telling: one more, and the pile is carted away. */
@@ -21,7 +21,7 @@ export class Stock {
     private readonly onCartload: () => void,
   ) {
     const at = toWorld(spot)
-    // Layer by layer, each a square smaller than the one below, each present a little out of line, askew, and of its own size.
+    // Layer by layer, each a square smaller than the one below, each box a little out of line, askew, and of its own size.
     const places: THREE.Matrix4[] = []
     for (let layer = 0; layer < PILE_SIDE; layer++) {
       const side = PILE_SIDE - layer
@@ -37,13 +37,13 @@ export class Stock {
     this.pile = world.add(new THREE.InstancedMesh(BLANK_PRESENT.geometry, BLANK_PRESENT.material, places.length))
     this.pile.castShadow = true
     places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
-    // Measured while every present is there: an empty pile has no size, and would never be drawn again.
+    // Measured while every box is there: an empty pile has no size, and would never be drawn again.
     this.pile.computeBoundingSphere()
     this.show([])
   }
 
   /**
-   * Show the presents that came in, one of each of the colours: the latest ones, those of the cartload
+   * Show the boxes that came in, one of each of the colours: the latest ones, those of the cartload
    * being filled, the first at the bottom. The full cartloads before them are in the warehouse.
    */
   show(colors: string[]) {

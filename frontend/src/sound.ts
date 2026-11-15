@@ -16,7 +16,7 @@ interface Note {
 }
 
 const NOTES: Record<Sound, Note[]> = {
-  // A present knocks on the church door.
+  // A version knocks on the church door.
   arrival: [{ wave: 'triangle', from: 190, to: 90, seconds: 0.12 }],
   // The canoe leaves: a horn.
   delivery: [{ wave: 'sawtooth', from: 110, to: 104, seconds: 0.7 }],
@@ -42,7 +42,7 @@ const AMBIENCE_VOLUME = 0.05
 /** The ambience of each land: the fire of the forges, the murmur of a market, the hum of a studio's lamps. */
 export type Ambience = 'fire' | 'murmur' | 'hum'
 const ambiences = new Map<Ambience, GainNode>()
-/** The same sound is not played twice within this delay: a burst of presents is one knock, not a drum roll. */
+/** The same sound is not played twice within this delay: a burst of versions is one knock, not a drum roll. */
 const REPEAT_MS = 80
 
 let audio: AudioContext | undefined

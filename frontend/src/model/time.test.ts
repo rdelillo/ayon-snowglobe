@@ -143,7 +143,7 @@ describe('hourOf', () => {
 })
 
 describe('replayLength', () => {
-  it('gives each present time enough to be followed, between ten seconds and the most allowed', () => {
+  it('gives each version time enough to be followed, between ten seconds and the most allowed', () => {
     expect(replayLength(2, 45_000)).toBe(10_000)
     expect(replayLength(46, 45_000)).toBe(32_200)
     expect(replayLength(842, 45_000)).toBe(45_000)

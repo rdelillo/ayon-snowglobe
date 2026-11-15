@@ -2,29 +2,29 @@ import './ledger.css'
 import { hourAt } from '../model/time'
 import type { Publish } from '../model/village'
 
-/** What the reader of a ledger can do with a present, as the connected user. */
+/** What the reader of a ledger can do with a version, as the connected user. */
 export interface LedgerActions {
-  /** The address of a present's page in AYON. */
+  /** The address of a version's page in AYON. */
   pageOf: (publish: Publish) => string
-  /** Comment on a present; rejects when AYON refuses. */
+  /** Comment on a version; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
-  /** The colour a present is wrapped in: its workshop's. */
+  /** The colour a version is wrapped in: its workshop's. */
   colorOf: (publish: Publish) => string
-  /** A present pointed at in the list, or none any more. */
+  /** A version pointed at in the list, or none any more. */
   onPoint: (publish?: Publish) => void
 }
 
-/** A tab of the ledger: the presents it keeps, under a name. */
+/** A tab of the ledger: the versions it keeps, under a name. */
 export interface Tab {
   label: string
   holds: (publish: Publish) => boolean
 }
 
-/** The latest presents are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
+/** The latest versions are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
 const ROWS_AT_A_TIME = 100
 
-// The ledger of a building: its presents of the day, and for the picked one, a link to AYON and a comment to write.
+// The ledger of a building: its versions of the day, and for the picked one, a link to AYON and a comment to write.
 const ledger = document.getElementById('ledger')!
 // For a screen reader, a panel named by its title.
 ledger.setAttribute('role', 'dialog')
@@ -56,7 +56,7 @@ search.placeholder = 'Find a version, a folder, an artist'
 search.setAttribute('aria-label', search.placeholder)
 search.oninput = () => {
   listed = ROWS_AT_A_TIME
-  fillLedger(filled.title, filled.presents, filled.sorts)
+  fillLedger(filled.title, filled.versions, filled.sorts)
 }
 /** A ledger longer than this offers the search. */
 const SEARCHED_FROM = 8
@@ -64,12 +64,12 @@ ledger.append(close, heading, help, search, tabs, rows, form)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
-/** How many presents the ledger lists now, and what it was last filled with. */
+/** How many versions the ledger lists now, and what it was last filled with. */
 let listed = ROWS_AT_A_TIME
-let filled: { title: string; presents: Publish[]; sorts: Tab[] } = { title: '', presents: [], sorts: [] }
-/** The presents listed now, in the tab picked: the arrows go through them. */
+let filled: { title: string; versions: Publish[]; sorts: Tab[] } = { title: '', versions: [], sorts: [] }
+/** The versions listed now, in the tab picked: the arrows go through them. */
 let shown: Publish[] = []
-/** The tab picked, by its label; '' for all the presents. */
+/** The tab picked, by its label; '' for all the versions. */
 let tab = ''
 
 /** Open the ledger of a building, empty until it is filled. */
@@ -80,12 +80,12 @@ export function openLedger(forReader: LedgerActions) {
 }
 
 /**
- * Write the presents of the building, latest first. The picked present stays picked while it is listed.
- * `sorts` are the tabs offered besides all of them: only those that keep some presents show, each with its count.
+ * Write the versions of the building, latest first. The picked version stays picked while it is listed.
+ * `sorts` are the tabs offered besides all of them: only those that keep some versions show, each with its count.
  */
 export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   heading.textContent = title
-  filled = { title, presents: all, sorts }
+  filled = { title, versions: all, sorts }
   const offered = [{ label: 'All', holds: () => true }, ...sorts.filter(({ holds }) => all.some(holds))]
   // A tab that keeps nothing any more gives way to all of them.
   if (!offered.some(({ label }) => label === tab)) tab = 'All'
@@ -98,7 +98,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
       button.onclick = () => {
         tab = label
         listed = ROWS_AT_A_TIME
-        fillLedger(filled.title, filled.presents, filled.sorts)
+        fillLedger(filled.title, filled.versions, filled.sorts)
       }
       return button
     }),
@@ -106,22 +106,22 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   search.hidden = all.length <= SEARCHED_FROM
   const query = search.hidden ? '' : search.value.trim().toLowerCase()
   const isFound = (publish: Publish) => !query || [publish.name, publish.folderPath, publish.author].some((text) => text.toLowerCase().includes(query))
-  const presents = all.filter(offered.find(({ label }) => label === tab)!.holds).filter(isFound)
-  shown = presents.slice(0, listed)
+  const versions = all.filter(offered.find(({ label }) => label === tab)!.holds).filter(isFound)
+  shown = versions.slice(0, listed)
   // Nothing to click, nothing to explain.
-  help.hidden = presents.length === 0
-  rows.replaceChildren(...presents.slice(0, listed).map(rowOf))
-  const unlisted = presents.length - listed
+  help.hidden = versions.length === 0
+  rows.replaceChildren(...versions.slice(0, listed).map(rowOf))
+  const unlisted = versions.length - listed
   if (unlisted > 0) {
     const rest = rows.appendChild(document.createElement('li'))
     rest.className = 'rest'
     rest.textContent = `… and ${unlisted} earlier version${unlisted === 1 ? '' : 's'}: show ${Math.min(unlisted, ROWS_AT_A_TIME)} more`
     rest.onclick = () => {
       listed += ROWS_AT_A_TIME
-      fillLedger(filled.title, filled.presents, filled.sorts)
+      fillLedger(filled.title, filled.versions, filled.sorts)
     }
   }
-  pick(presents.find((present) => present.id === picked?.id))
+  pick(versions.find((version) => version.id === picked?.id))
 }
 
 export function closeLedger() {
@@ -136,30 +136,30 @@ export function closeLedger() {
   actions = undefined
 }
 
-function rowOf(present: Publish) {
+function rowOf(version: Publish) {
   const row = document.createElement('li')
-  row.dataset.id = present.id
-  // Its name wears a dot of its workshop's colour, as the present does.
-  if (actions) row.style.setProperty('--tint', actions.colorOf(present))
-  row.onclick = () => pick(present)
-  row.onpointerenter = () => actions?.onPoint(present)
-  for (const value of [hourAt(present.publishedAt), present.name, present.status, present.folderPath, present.author]) {
+  row.dataset.id = version.id
+  // Its name wears a dot of its workshop's colour, as the version does.
+  if (actions) row.style.setProperty('--tint', actions.colorOf(version))
+  row.onclick = () => pick(version)
+  row.onpointerenter = () => actions?.onPoint(version)
+  for (const value of [hourAt(version.publishedAt), version.name, version.status, version.folderPath, version.author]) {
     row.appendChild(document.createElement('span')).textContent = value
   }
   return row
 }
 
-/** The link and the comment are about one present: the one picked in the list. */
-function pick(present?: Publish) {
-  // A comment written for one present must never be sent on another.
-  if (present?.id !== picked?.id) text.value = note.textContent = ''
-  picked = present
-  for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', !!present && row.dataset.id === present.id)
-  form.hidden = !present
-  if (!present || !actions) return
-  link.href = actions.pageOf(present)
-  link.textContent = `Open ${present.name} in AYON ↗`
-  text.placeholder = `A comment on ${present.name}`
+/** The link and the comment are about one version: the one picked in the list. */
+function pick(version?: Publish) {
+  // A comment written for one version must never be sent on another.
+  if (version?.id !== picked?.id) text.value = note.textContent = ''
+  picked = version
+  for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', !!version && row.dataset.id === version.id)
+  form.hidden = !version
+  if (!version || !actions) return
+  link.href = actions.pageOf(version)
+  link.textContent = `Open ${version.name} in AYON ↗`
+  text.placeholder = `A comment on ${version.name}`
 }
 
 /** Close the ledger as its reader would, telling whoever opened it. */
@@ -168,7 +168,7 @@ export function dismissLedger() {
   closeLedger()
 }
 close.onclick = dismissLedger
-// The arrows up and down go from one present of the list to the next, as in a game's menu; not while a comment is written.
+// The arrows up and down go from one version of the list to the next, as in a game's menu; not while a comment is written.
 addEventListener('keydown', (event) => {
   if (ledger.hidden || !shown.length || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
   // Only from the ledger itself or the game: not from a menu.
@@ -189,19 +189,19 @@ rows.onpointerleave = () => actions?.onPoint()
 
 form.onsubmit = async (event) => {
   event.preventDefault()
-  const [present, comment] = [picked, text.value.trim()]
-  if (!present || !actions || !comment) return
+  const [version, comment] = [picked, text.value.trim()]
+  if (!version || !actions || !comment) return
   text.disabled = send.disabled = true
   note.textContent = 'Sending…'
   try {
-    await actions.comment(present, comment)
-    // The reader may have picked another present meanwhile: its form is left alone.
-    if (picked?.id === present.id) {
+    await actions.comment(version, comment)
+    // The reader may have picked another version meanwhile: its form is left alone.
+    if (picked?.id === version.id) {
       text.value = ''
-      note.textContent = `Comment sent on ${present.name}.`
+      note.textContent = `Comment sent on ${version.name}.`
     }
   } catch (error) {
-    if (picked?.id === present.id) note.textContent = `Not sent: ${(error as Error).message}`
+    if (picked?.id === version.id) note.textContent = `Not sent: ${(error as Error).message}`
   } finally {
     text.disabled = send.disabled = false
   }

@@ -10,7 +10,7 @@ describe('a workshop grows', () => {
     [14, 2, 1],
     [15, 3, 1],
     [400, 3, 1],
-  ])('with %i presents: %i lots, drawn at %f', (made, lots, size) => {
+  ])('with %i versions: %i lots, drawn at %f', (made, lots, size) => {
     expect(lotsFor(made)).toBe(lots)
     expect(sizeFor(made)).toBeCloseTo(size)
   })

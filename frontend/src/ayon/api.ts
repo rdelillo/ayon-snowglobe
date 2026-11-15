@@ -149,7 +149,7 @@ interface VersionNode {
 
 /**
  * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
- * A project that publishes more than that in a day shows its 1000 latest presents only.
+ * A project that publishes more than that in a day shows its 1000 latest versions only.
  */
 async function fetchPublishes(session: Session, project: string, selection: object): Promise<Publish[]> {
   const data = await query<{ project: { versions: { edges: { node: VersionNode }[] } } }>(
@@ -170,7 +170,7 @@ async function fetchPublishes(session: Session, project: string, selection: obje
   )
   // Hero versions (negative numbers) are copies of a version already counted.
   const versions = data.project.versions.edges.map((edge) => edge.node).filter((node) => node.version > 0)
-  // What a version was made from is a bonus: without it, presents still travel.
+  // What a version was made from is a bonus: without it, versions still travel.
   const inputs = await fetchInputs(session, project, versions).catch(() => new Map<string, string[]>())
   return versions.map((node) => ({
     id: node.id,

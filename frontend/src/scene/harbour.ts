@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { present } from '../art/figures'
+import { box } from '../art/figures'
 import { play } from '../sound'
 import type { World } from './world'
 
@@ -14,7 +14,7 @@ export class Harbour {
   /** How the canoe lies at its mooring. */
   private readonly home: number
   private isAway = false
-  /** The present on board on the way out. */
+  /** The box on board on the way out. */
   private load?: THREE.Object3D
 
   /** `way` is the river from the mooring, downstream. */
@@ -28,9 +28,9 @@ export class Harbour {
   }
 
   /**
-   * Down the bends of the river with a present of this colour on board, then back empty to the bridge.
+   * Down the bends of the river with a box of this colour on board, then back empty to the bridge.
    * `reward` is what rises from the mooring as it leaves.
-   * A present that comes while the canoe is away leaves no second canoe.
+   * A box that comes while the canoe is away leaves no second canoe.
    */
   sail(color: string, reward = '+1') {
     // Every delivery is rewarded where it leaves, also the one that has to wait for the canoe.
@@ -46,7 +46,7 @@ export class Harbour {
       this.boat.add(seat)
       return seat
     }
-    this.load = board(present(color), 0)
+    this.load = board(box(color), 0)
     let age = 0
     const stop = this.world.onFrame((seconds, delta) => {
       age = Math.min(2 * SAIL_S, age + delta)

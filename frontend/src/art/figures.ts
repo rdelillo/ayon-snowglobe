@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-// What the pack lacks, made of a few simple shapes in its style: people, a canoe, presents, a lantern.
+// What the pack lacks, made of a few simple shapes in its style: people, a canoe, boxes, a lantern.
 // Each figure is one shape, each point of which knows its colour: it is drawn in one go.
 
 const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true })
@@ -141,7 +141,7 @@ export const LANTERN = figure([
 ])
 export const LANTERN_HEIGHT = 0.75
 
-/** A wrapped present: a box of the wrapping's colour, a ribbon round it both ways, a bow on top. */
+/** A wrapped box: a box of the wrapping's colour, a ribbon round it both ways, a bow on top. */
 function wrapped(wrapping: Paint, ribbon: Paint): THREE.Mesh {
   const side = 0.36
   return figure([
@@ -153,17 +153,17 @@ function wrapped(wrapping: Paint, ribbon: Paint): THREE.Mesh {
   ])
 }
 
-/** Presents already wrapped, by colour: a present is wrapped once, then copied. */
-const presents = new Map<string, THREE.Mesh>()
+/** Boxes already wrapped, by colour: a box is wrapped once, then copied. */
+const boxes = new Map<string, THREE.Mesh>()
 
-/** A present wrapped in the given colour, with a golden ribbon unless told otherwise: what a workshop sends out. */
-export function present(color: Paint, ribbon: Paint = GOLD): THREE.Mesh {
+/** A box wrapped in the given colour, with a golden ribbon unless told otherwise: what a workshop sends out. */
+export function box(color: Paint, ribbon: Paint = GOLD): THREE.Mesh {
   const key = `${new THREE.Color(color).getHexString()} ${new THREE.Color(ribbon).getHexString()}`
-  if (!presents.has(key)) presents.set(key, wrapped(color, ribbon))
-  return presents.get(key)!.clone()
+  if (!boxes.has(key)) boxes.set(key, wrapped(color, ribbon))
+  return boxes.get(key)!.clone()
 }
 
-/** A present in white and grey: drawn many at a time, each tinted with its own colour. */
+/** A box in white and grey: drawn many at a time, each tinted with its own colour. */
 export const BLANK_PRESENT = wrapped(0xffffff, 0xc9c9c9)
 
 /** The top of the landing pad, where a parachute puts its load down. */

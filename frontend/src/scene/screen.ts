@@ -13,7 +13,7 @@ export interface Showing {
   image: ImageBitmap | null
   /** Whether a review is on: the projector shines, the picture is bright. */
   isLive: boolean
-  /** What is written at the top, such as how many presents are in review. */
+  /** What is written at the top, such as how many boxes are in review. */
   heading: string
 }
 

@@ -1,6 +1,6 @@
 // A few secrets for who looks closely: none is about anybody, only about numbers and keys.
 
-/** What a present of a special version number says when it comes in, if anything. */
+/** What a version of a special version number says when it comes in, if anything. */
 const VERSION_NOTES: Record<number, string> = {
   42: 'a very meaningful number',
   100: 'a hundredth version!',
@@ -8,7 +8,7 @@ const VERSION_NOTES: Record<number, string> = {
   1000: 'a thousandth version: legendary!',
 }
 
-/** The note a present deserves by its version number, read at the end of its name ('modelHero v042'). */
+/** The note a version deserves by its version number, read at the end of its name ('modelHero v042'). */
 export function versionNote(name: string): string | undefined {
   const number = Number(/v(\d+)$/.exec(name)?.[1])
   return VERSION_NOTES[number]
