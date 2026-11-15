@@ -162,6 +162,8 @@ export class World {
 
     // Left alone a while, the view turns slowly, as a screen saver: the first touch hands it back.
     let stirredAt = performance.now()
+    // Someone who asked their system for less motion gets no view turning by itself.
+    const stillness = matchMedia('(prefers-reduced-motion: reduce)')
     for (const doing of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
     this.controls.autoRotateSpeed = TURN_SPEED
 
@@ -197,7 +199,7 @@ export class World {
         frames = []
       }
       // Not under someone reading a ledger.
-      this.controls.autoRotate = time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])')
+      this.controls.autoRotate = time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])') && !stillness.matches
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
