@@ -581,3 +581,11 @@ body {
   color: #ffd75e;
   transition: color 1s;
 }
+
+/* The button, field or knob the keyboard is on: a golden outline, only when it came by the keyboard. */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #ffd75e;
+  outline-offset: 2px;
+}
