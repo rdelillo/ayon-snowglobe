@@ -249,7 +249,7 @@
   cursor: pointer;
 }
 
-/* The rail the knob runs on, with the marks of the presents under it. */
+/* The rail the knob runs on, with the marks of the versions under it. */
 #timeline .rail {
   position: relative;
   flex: 1;
@@ -260,7 +260,7 @@
   border-radius: 6px;
 }
 
-/* A present: a thin stroke of its colour where it leaves, along the run of the knob's centre (18px knob). */
+/* A version: a thin stroke of its colour where it leaves, along the run of the knob's centre (18px knob). */
 #timeline .marks i {
   position: absolute;
   top: 2px;

@@ -12,7 +12,7 @@ export interface Department {
   color: string
 }
 
-/** One published version: the version that travels from a building to the church. */
+/** One published version: drawn as a box that travels from a building to the pile. */
 export interface Publish {
   id: string
   /** What was published: the product and its version, like "renderMain v003". */

@@ -177,6 +177,7 @@ export class World {
       if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       meter.hidden = !meter.hidden
+      meter.textContent = '… fps'
     })
     renderer.setAnimationLoop((time) => {
       counted++

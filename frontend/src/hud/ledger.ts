@@ -121,7 +121,8 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
       fillLedger(filled.title, filled.versions, filled.sorts)
     }
   }
-  pick(versions.find((version) => version.id === picked?.id))
+  // A search that hides the picked version does not unpick it: a comment being written on it is kept.
+  pick(all.find((version) => version.id === picked?.id))
 }
 
 export function closeLedger() {

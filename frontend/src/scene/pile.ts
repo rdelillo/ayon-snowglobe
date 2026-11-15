@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BLANK_PRESENT } from '../art/figures'
+import { BLANK_BOX } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Hex } from '../model/layout'
 import { cartloads, PILE_SIDE } from '../model/village'
@@ -34,7 +34,7 @@ export class Stock {
         places.push(new THREE.Matrix4().compose(position, askew, new THREE.Vector3().setScalar(0.8 + (0.25 * ((salt * 13) % 7)) / 6)))
       }
     }
-    this.pile = world.add(new THREE.InstancedMesh(BLANK_PRESENT.geometry, BLANK_PRESENT.material, places.length))
+    this.pile = world.add(new THREE.InstancedMesh(BLANK_BOX.geometry, BLANK_BOX.material, places.length))
     this.pile.castShadow = true
     places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
     // Measured while every box is there: an empty pile has no size, and would never be drawn again.

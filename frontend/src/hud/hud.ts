@@ -253,6 +253,8 @@ export function offerTimeline(bar?: Timeline) {
     if (!isHeld) return
     isHeld = false
     seek()
+    // The keys are the game's again, not the knob's.
+    track.blur()
   }
 }
 

@@ -214,7 +214,7 @@ export class VillageLife {
     // Escape closes the open ledger, or takes the player back to the valley: once per press, and never over a comment being written.
     let ledgerClosedAt = 0
     const onKey = (event: KeyboardEvent) => {
-      const isWriting = event.target instanceof HTMLTextAreaElement && event.target.value !== ''
+      const isWriting = (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) && event.target.value !== ''
       if (event.key !== 'Escape' || event.repeat || isWriting) return
       // A second press right after the one that closed a ledger is the same gesture: it does not leave the village.
       if (this.ledger) {
@@ -798,7 +798,7 @@ export class VillageLife {
 
   /**
    * The last version of a replay has come in: what became of the day's versions is shown.
-   * A red version goes back to each workshop that had some sent back, then the canoe leaves with the deliveries.
+   * A red box goes back to each workshop that had some sent back, then the canoe leaves with the deliveries.
    */
   private endReplay() {
     this.updateHud()

@@ -164,7 +164,7 @@ export function box(color: Paint, ribbon: Paint = GOLD): THREE.Mesh {
 }
 
 /** A box in white and grey: drawn many at a time, each tinted with its own colour. */
-export const BLANK_PRESENT = wrapped(0xffffff, 0xc9c9c9)
+export const BLANK_BOX = wrapped(0xffffff, 0xc9c9c9)
 
 /** The top of the landing pad, where a parachute puts its load down. */
 export const PAD_TOP = 0.18
