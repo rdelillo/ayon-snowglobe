@@ -205,7 +205,7 @@ form.onsubmit = async (event) => {
     // The reader may have picked another version meanwhile: its form is left alone.
     if (picked?.id === version.id) {
       text.value = ''
-      note.textContent = `Comment sent on ${version.name}.`
+      note.textContent = `Comment sent on ${version.name}: “${comment}”`
     }
   } catch (error) {
     if (picked?.id === version.id) note.textContent = `Not sent: ${(error as Error).message}`
