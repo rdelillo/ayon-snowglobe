@@ -395,6 +395,12 @@ export class VillageLife {
     return ask
   }
 
+  /** The version the review's screen shows: the one the reviewers last acted on, else the latest in review. */
+  private onTheScreen(): Publish | undefined {
+    const reviewed = this.inView.publishes.filter((publish) => publish.inReview)
+    return reviewed.find(({ id }) => id === this.onScreen) ?? reviewed.at(-1)
+  }
+
   /** What pointing at the news of a version does: light up its workshop's buildings, as from a ledger. */
   private lights({ taskType }: Publish): (isOn: boolean) => void {
     return (isOn) => this.world.outline(isOn && taskType ? this.growth.shapesOf(taskType) : [])
@@ -460,7 +466,11 @@ export class VillageLife {
       const { full } = cartloads(count)
       return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} put away ${this.words} (${versions(full * CARTLOAD)})`
     })
-    offer(place.tent, 'Review', (publish) => publish.inReview, (count) => `Open-air review · ${versions(count)} in a review session`)
+    offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
+      // What its screen shows, once what became of the versions is told: not during a replay, which would spoil its end.
+      const shown = this.areFatesTold ? this.onTheScreen() : undefined
+      return `Open-air review · ${versions(count)} in a review session${shown ? ` · on screen: ${shown.name}, ${shown.status}` : ''}`
+    })
     offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${versions(count)} dropped ${this.words}`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${versions(count)} rendered ${this.words}`)
@@ -687,8 +697,7 @@ export class VillageLife {
    * when AYON has one, else its name on the colour of its department. Each thumbnail is asked for once.
    */
   private showScreen(inReview: number, isLive: boolean) {
-    const reviewed = this.inView.publishes.filter((publish) => publish.inReview)
-    const publish = reviewed.find(({ id }) => id === this.onScreen) ?? reviewed.at(-1)
+    const publish = this.onTheScreen()
     if (!publish) return this.projection.show(undefined)
     // Asked once; until it comes, the screen shows the version's name on its colour.
     void this.thumbnailOf(publish.id)
