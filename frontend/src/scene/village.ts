@@ -555,6 +555,13 @@ export class VillageLife {
         return { shapes: this.growth.shapesOf(taskType), links }
       }
       offer(spot, taskType, holds, say, undefined, closer, shapes)
+      // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
+      const sign = this.signs.get(taskType)!
+      sign.classList.add('clickable')
+      sign.onclick = () => {
+        this.openLedger(taskType, holds)
+        closer()
+      }
       // The lots it spread onto answer as its own does.
       place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
     })
