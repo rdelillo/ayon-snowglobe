@@ -200,6 +200,10 @@
   text-align: left;
 }
 
+#hud .folders .list button.within {
+  margin-left: 14px;
+}
+
 #hud .folders .list button[aria-pressed='true'] {
   background: #ffd75e;
 }

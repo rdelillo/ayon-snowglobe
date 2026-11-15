@@ -69,7 +69,7 @@ export class Projection {
 
   /** Project a version, or nothing; drawn again only when what is shown changes. */
   show(showing: Showing | undefined) {
-    const key = showing ? `${showing.title} ${showing.subtitle} ${showing.isLive} ${showing.heading} ${showing.image ? 1 : 0}` : ''
+    const key = showing ? `${showing.title} ${showing.subtitle} ${showing.isLive} ${showing.heading} ${showing.image ? 1 : 0} ${showing.statusColor}` : ''
     if (key === this.shown) return
     this.shown = key
     this.beam.visible = !!showing?.isLive
@@ -96,11 +96,11 @@ export class Projection {
       write(paint, showing.heading, width / 2, 30, 24, showing.image ? '#ffd75e' : '#1d1a24')
       write(paint, showing.title, width / 2, showing.image ? height - 44 : height / 2 - 6, 38, '#fff6dc')
       const subtitleAt = showing.image ? height - 16 : height / 2 + 36
-      write(paint, showing.subtitle, width / 2, subtitleAt, 22, '#efe6f5')
+      const subtitleWidth = write(paint, showing.subtitle, width / 2, subtitleAt, 22, '#efe6f5')
       if (showing.statusColor) {
         paint.fillStyle = showing.statusColor
         paint.beginPath()
-        paint.arc(width / 2 - Math.min(PICTURE_WIDTH - 40, paint.measureText(showing.subtitle).width) / 2 - 14, subtitleAt, 7, 0, Math.PI * 2)
+        paint.arc(width / 2 - subtitleWidth / 2 - 14, subtitleAt, 7, 0, Math.PI * 2)
         paint.fill()
       }
       // Between two reviews, the screen is dimmer.
@@ -114,7 +114,8 @@ export class Projection {
 }
 
 /** A line of text, centred on a point, cut short to fit the screen. */
-function write(paint: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string) {
+/** Write a line centred at x, cut with an ellipsis to fit; returns how wide it came out. */
+function write(paint: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): number {
   paint.font = `bold ${size}px Georgia, serif`
   paint.textAlign = 'center'
   paint.textBaseline = 'middle'
@@ -122,4 +123,5 @@ function write(paint: CanvasRenderingContext2D, text: string, x: number, y: numb
   let line = text
   while (line.length > 3 && paint.measureText(line).width > PICTURE_WIDTH - 40) line = `${line.slice(0, -2)}…`
   paint.fillText(line, x, y)
+  return paint.measureText(line).width
 }

@@ -367,14 +367,20 @@ export function offerFolders(paths: string[], onPick?: (path: string) => void) {
     onPick?.('')
   }
   folderButton.textContent = `${pickedFolder || 'All folders'} ▾`
+  // The first level only, and the folders within the one picked: a project of hundreds of shots stays a short list.
+  const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
+  const open = parentOf(pickedFolder) || pickedFolder
+  const shown = options.filter((path) => !parentOf(path) || parentOf(path) === open)
   // Rebuilt only when the list or the pick changes, so that it does not change under the player's finger.
-  const menu = [pickedFolder, ...options].join('\n')
+  const menu = [pickedFolder, ...shown].join('\n')
   if (menu === folderMenu) return
   folderMenu = menu
   folderList.replaceChildren(
-    ...options.map((path) => {
+    ...shown.map((path) => {
       const choice = document.createElement('button')
-      choice.textContent = path || 'All folders'
+      // A folder within another is set in, and named by its own part.
+      if (parentOf(path)) choice.className = 'within'
+      choice.textContent = parentOf(path) ? `└ ${path.slice(parentOf(path).length + 1)}` : path || 'All folders'
       choice.setAttribute('aria-pressed', String(path === pickedFolder))
       choice.onclick = () => {
         folderList.hidden = true
