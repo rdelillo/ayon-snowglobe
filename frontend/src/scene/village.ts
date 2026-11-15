@@ -829,11 +829,12 @@ export class VillageLife {
       const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
       showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
         // AYON tells at most so many: beyond, the count is that and more.
-        [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions'],
-        [inReview, 'in review'],
-        [sentBack.length, 'sent back'],
-        [delivered, 'delivered'],
-        ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`] as [number, string]] : []),
+        // Each line opens the ledger of what it counts.
+        [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
+        [inReview, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
+        [sentBack.length, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
+        [delivered, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
+        ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
         // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
         ...(peak && this.span === 'live' ? [[peak.count, `between ${String(peak.hour).padStart(2, '0')}:00 and ${String(peak.hour + 1).padStart(2, '0')}:00, the busiest hour`] as [number, string]] : []),
       ])

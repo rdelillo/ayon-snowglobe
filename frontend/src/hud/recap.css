@@ -42,3 +42,8 @@
     opacity: 0;
   }
 }
+
+/* A line that opens its ledger: underlined when pointed at. */
+#recap p.clickable:hover {
+  text-decoration: underline;
+}
