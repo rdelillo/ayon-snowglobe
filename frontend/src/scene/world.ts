@@ -199,7 +199,7 @@ export class World {
         frames = []
       }
       // Not under someone reading a ledger.
-      this.controls.autoRotate = time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])') && !stillness.matches
+      this.controls.autoRotate = !stillness.matches && time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])')
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
