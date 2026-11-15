@@ -15,7 +15,7 @@ reach the pile, live. Click a village to dive into it: it is the same from afar 
 | --- | --- |
 | A version is published | The workshop throws sparks, and its box, wrapped in the department's colour, reaches the pile on the plaza: rolled on a cart that drives itself, floated down a canal on a raft or sliding down a zipline from the roof, always the same way for a given workshop |
 | ...made from the work of other departments (AYON links) | First, a sack in the colour of each of them is wheeled from the warehouse to the workshop: the production line |
-| ...from an ingest task | The box comes down under a parachute onto a landing pad out of the village, by the mill, and a cart brings it in |
+| ...from an ingest task | The box comes down under a parachute onto a landing pad out of the village, by the mill, with its windsock, and a cart brings it in |
 | ...from the render farm | A golden box flies in from the mill under a drone |
 | The pile reaches 55 boxes | It rides a conveyor belt into the warehouse as a parcel, a cartload, and starts again |
 | A version is delivered | A box leaves the warehouse for the bridge, and the canoe takes it down the river |
@@ -43,7 +43,7 @@ is the snow, which turns the valley into a winter village.
 
 Click a building to read its ledger: the versions it published today, latest first. The camera comes
 a little closer to it. Point at a workshop to light up its buildings and see, as golden arcs over
-the roofs, the workshops whose work it used today. Click a box rolling on its cart to follow it.
+the roofs, the workshops whose work it used today. Click a box rolling on its cart to follow it: its name rides above it.
 
 The village keeps the screen calm: the signs only name the workshops, a red bubble counts what was
 sent back, a green light shows someone at work (a workfile saved in the last half hour). The
@@ -53,8 +53,10 @@ is in the day, with a mark for each box in its colour: drag it to go back or for
 pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day and names the busiest land (never a person). **Photo** saves a picture of
-the view. Keys: 1, 2 and 3 go to the lands, R replays, the space bar shows the whole village,
-Escape closes the ledger or goes back to the valley.
+the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
+land's gate does), R replays, the space bar shows the whole village, I, P and M press Info, Photo
+and the sound, F shows the frames a second, Escape closes the ledger or goes back to the valley.
+A long ledger can be searched by version, folder or artist.
 Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
