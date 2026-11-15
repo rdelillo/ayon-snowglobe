@@ -49,7 +49,7 @@ export async function fetchActiveProjects(session: Session): Promise<Project[]> 
   return data.projects.edges.map(({ node }) => ({
     name: node.name,
     departments: node.taskTypes.map((taskType) => ({ taskType: taskType.name, color: taskType.color ?? NO_COLOR })),
-    statusColors: new Map(node.statuses.map((status) => [status.name, status.color ?? NO_COLOR])),
+    statusColors: new Map((node.statuses ?? []).map((status) => [status.name, status.color ?? NO_COLOR])),
   }))
 }
 

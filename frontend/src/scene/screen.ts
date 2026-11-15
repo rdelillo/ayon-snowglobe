@@ -9,6 +9,8 @@ import type { World } from './world'
 interface Showing {
   title: string
   subtitle: string
+  /** The colour the project gives the version's status, if any: a dot before the subtitle, as in the ledger. */
+  statusColor?: string
   color: string
   image: ImageBitmap | null
   /** Whether a review is on: the projector shines, the picture is bright. */
@@ -93,7 +95,14 @@ export class Projection {
       }
       write(paint, showing.heading, width / 2, 30, 24, showing.image ? '#ffd75e' : '#1d1a24')
       write(paint, showing.title, width / 2, showing.image ? height - 44 : height / 2 - 6, 38, '#fff6dc')
-      write(paint, showing.subtitle, width / 2, showing.image ? height - 16 : height / 2 + 36, 22, '#efe6f5')
+      const subtitleAt = showing.image ? height - 16 : height / 2 + 36
+      write(paint, showing.subtitle, width / 2, subtitleAt, 22, '#efe6f5')
+      if (showing.statusColor) {
+        paint.fillStyle = showing.statusColor
+        paint.beginPath()
+        paint.arc(width / 2 - Math.min(PICTURE_WIDTH - 40, paint.measureText(showing.subtitle).width) / 2 - 14, subtitleAt, 7, 0, Math.PI * 2)
+        paint.fill()
+      }
       // Between two reviews, the screen is dimmer.
       if (!showing.isLive) {
         paint.fillStyle = '#1d1a2466'

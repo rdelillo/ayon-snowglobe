@@ -150,6 +150,8 @@ export class VillageLife {
   private projection!: Projection
   private onScreen?: string
   private readonly thumbnails = new Map<string, ImageBitmap | null>()
+  /** The thumbnails asked for, each asked once: answered by the image, or none. */
+  private readonly thumbnailAsks = new Map<string, Promise<ImageBitmap | null>>()
   /** Whether AYON has told the day: until then, nothing is counted. */
   private isTold = false
   private harbour!: Harbour
@@ -373,16 +375,24 @@ export class VillageLife {
    * A version still being asked for answers none to a second ask.
    */
   private thumbnailOf(id: string): Promise<ImageBitmap | null> {
-    if (this.thumbnails.has(id)) return Promise.resolve(this.thumbnails.get(id) ?? null)
-    this.thumbnails.set(id, null)
-    return fetchThumbnail(this.session, this.village.project, id).then((image) => {
-      if (this.hasLeft) {
-        image?.close()
-        return null
-      }
-      this.thumbnails.set(id, image)
-      return image
-    })
+    // The ask itself is kept: whoever asks second waits for the same answer, the ledger or the screen.
+    let ask = this.thumbnailAsks.get(id)
+    if (!ask) {
+      ask = fetchThumbnail(this.session, this.village.project, id)
+        .then((image) => {
+          if (this.hasLeft) {
+            image?.close()
+            return null
+          }
+          this.thumbnails.set(id, image)
+          // The screen shows it as soon as it comes.
+          if (image) this.showSigns()
+          return image
+        })
+        .catch(() => null)
+      this.thumbnailAsks.set(id, ask)
+    }
+    return ask
   }
 
   /** What pointing at the news of a version does: light up its workshop's buildings, as from a ledger. */
@@ -680,20 +690,13 @@ export class VillageLife {
     const reviewed = this.inView.publishes.filter((publish) => publish.inReview)
     const publish = reviewed.find(({ id }) => id === this.onScreen) ?? reviewed.at(-1)
     if (!publish) return this.projection.show(undefined)
-    if (!this.thumbnails.has(publish.id)) {
-      this.thumbnails.set(publish.id, null)
-      fetchThumbnail(this.session, this.village.project, publish.id)
-        .then((image) => {
-          if (this.hasLeft) return image?.close()
-          this.thumbnails.set(publish.id, image)
-          if (image) this.showSigns()
-        })
-        .catch(() => {})
-    }
+    // Asked once; until it comes, the screen shows the version's name on its colour.
+    void this.thumbnailOf(publish.id)
     this.projection.show({
       heading: isLive ? `Review on now · ${versions(inReview)} in review` : `Last in review · ${versions(inReview)} ${this.words}`,
       title: publish.name,
       subtitle: `${publish.author} · ${publish.taskType ?? 'no task'} · ${publish.status}`,
+      statusColor: this.project.statusColors.get(publish.status),
       color: this.setting.wrappingOf(publish.taskType),
       image: this.thumbnails.get(publish.id) ?? null,
       isLive,
@@ -748,7 +751,8 @@ export class VillageLife {
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, publish.name)
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
       const color = this.project.statusColors.get(publish.status)
-      if (kind === 'statusChanged' && color && this.roofs.has(publish.taskType ?? '')) this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
+      // Not over a box already going back or leaving by canoe: one sign of it is enough.
+      if (kind === 'statusChanged' && color && fateOf(publish.status, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
       // A comment on a version in review rises as a speech bubble over the review's screen.
       if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))
     }
