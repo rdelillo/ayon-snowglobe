@@ -418,7 +418,11 @@ export class VillageLife {
     offer(place.stock, 'Pile', () => true, (count) => {
       const { full, loose, toNext } = cartloads(count)
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
-      return `Pile · ${versions(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`
+      // Which lands they came from, the busiest first: the pile's colours, told.
+      const byLand = new Map<Quarter, number>()
+      for (const { taskType } of today().publishes) if (taskType) byLand.set(quarterOf(taskType), (byLand.get(quarterOf(taskType)) ?? 0) + 1)
+      const lands = [...byLand].sort(([, one], [, other]) => other - one).map(([land, made]) => `${LANDS[land].name} ${made}`)
+      return [`Pile · ${versions(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`, ...lands].join(' · ')
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
