@@ -3,7 +3,7 @@
  * Silent until the player turns the sound on.
  */
 
-type Sound = 'arrival' | 'delivery' | 'sentBack' | 'forge'
+type Sound = 'arrival' | 'delivery' | 'sentBack' | 'forge' | 'click'
 
 /** One note: its pitch slides from `from` to `to` hertz while it fades out over `seconds`. */
 interface Note {
@@ -25,6 +25,8 @@ const NOTES: Record<Sound, Note[]> = {
     { wave: 'sine', from: 392, to: 392, seconds: 0.14 },
     { wave: 'sine', from: 294, to: 294, seconds: 0.22, after: 0.14 },
   ],
+  // A button of the game pressed: a short knock on wood.
+  click: [{ wave: 'triangle', from: 700, to: 420, seconds: 0.04 }],
   // A hammer on an anvil in Makers' Hollow: two bright clinks.
   forge: [
     { wave: 'square', from: 1320, to: 1250, seconds: 0.06 },

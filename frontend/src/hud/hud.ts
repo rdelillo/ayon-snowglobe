@@ -1,6 +1,6 @@
 import './hud.css'
 import { SPANS, type Span } from '../model/span'
-import { setSound } from '../sound'
+import { play, setSound } from '../sound'
 import { announce } from './feed'
 import { onLegend, toggleLegend } from './legend'
 
@@ -52,6 +52,8 @@ addEventListener('pointerdown', (event) => {
   const target = event.target as Node
   if (!folders.contains(target)) folderList.hidden = true
   if (!spans.contains(target) && !replay.contains(target)) spans.hidden = true
+  // Any button of the game knocks softly, when the sound is on.
+  if (target instanceof Element && target.closest('button')) play('click')
 })
 // Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
 addEventListener('keydown', (event) => {

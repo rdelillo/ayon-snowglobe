@@ -52,6 +52,8 @@ let picked: Publish | undefined
 /** How many presents the ledger lists now, and what it was last filled with. */
 let listed = ROWS_AT_A_TIME
 let filled: { title: string; presents: Publish[]; sorts: Tab[] } = { title: '', presents: [], sorts: [] }
+/** The presents listed now, in the tab picked: the arrows go through them. */
+let shown: Publish[] = []
 /** The tab picked, by its label; '' for all the presents. */
 let tab = ''
 
@@ -87,6 +89,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
     }),
   )
   const presents = all.filter(offered.find(({ label }) => label === tab)!.holds)
+  shown = presents.slice(0, listed)
   // Nothing to click, nothing to explain.
   help.hidden = presents.length === 0
   rows.replaceChildren(...presents.slice(0, listed).map(rowOf))
@@ -145,6 +148,17 @@ export function dismissLedger() {
   closeLedger()
 }
 close.onclick = dismissLedger
+// The arrows up and down go from one present of the list to the next, as in a game's menu; not while a comment is written.
+addEventListener('keydown', (event) => {
+  if (ledger.hidden || !shown.length || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
+  event.preventDefault()
+  const at = shown.findIndex(({ id }) => id === picked?.id)
+  const next = shown[Math.min(shown.length - 1, Math.max(0, at < 0 ? 0 : at + (event.key === 'ArrowDown' ? 1 : -1)))]
+  pick(next)
+  actions?.onPoint(next)
+  rows.querySelector(`li[data-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' })
+})
 rows.onpointerleave = () => actions?.onPoint()
 
 form.onsubmit = async (event) => {
