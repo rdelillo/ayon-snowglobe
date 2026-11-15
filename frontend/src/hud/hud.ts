@@ -94,13 +94,17 @@ timeline.hidden = true
 const [start, end, track] = [document.createElement('span'), document.createElement('span'), document.createElement('input')]
 track.type = 'range'
 track.max = '1000'
-track.setAttribute('aria-label', 'Moment of the replay')
+track.setAttribute('aria-label', 'Moment of the replay: drag to replay from another moment')
 // Under the knob, a small mark for each present, in its colour: the busy moments of the day show at a glance.
 const marks = document.createElement('div')
 marks.className = 'marks'
 const rail = document.createElement('div')
 rail.className = 'rail'
-rail.append(marks, track)
+// Over the rail, where the pointer is: the hour there, and the present marked there if any.
+const peek = document.createElement('span')
+peek.className = 'peek'
+peek.hidden = true
+rail.append(marks, track, peek)
 // After the bar: how fast the replay runs, and a way to skip to its end.
 const [speed, skip] = [document.createElement('button'), document.createElement('button')]
 skip.textContent = '⏭'
@@ -167,8 +171,11 @@ export function offerTimeline(bar?: Timeline) {
     const fraction = Math.min(1, Math.max(0, (event.clientX - left - THUMB_PX / 2) / (width - THUMB_PX)))
     // The present marked under the pointer, if one is close enough to be pointed at.
     const near = presents.find(({ at }) => Math.abs(at - fraction) * (width - THUMB_PX) < NEAR_PX)
-    track.title = `${hourAt(fraction)}${near ? ` · ${near.name}` : ''} · drag to replay from another moment`
+    peek.textContent = `${hourAt(fraction)}${near ? ` · ${near.name}` : ''}`
+    peek.style.left = `${event.clientX - left}px`
+    peek.hidden = false
   }
+  track.onpointerleave = () => (peek.hidden = true)
   const seek = () => onSeek(Number(track.value) / 1000, isHeld)
   // The knob keeps the pointer until it is let go, wherever that is.
   track.onpointerdown = (event) => {
