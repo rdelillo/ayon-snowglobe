@@ -49,8 +49,8 @@ the roofs, the workshops whose work it used today. Click a present rolling on it
 The village keeps the screen calm: the signs only name the workshops, a red bubble counts what was
 sent back, a green light shows someone at work (a workfile saved in the last half hour). The
 **Info** tool shows each workshop's count, coloured from grey to red. Busy workshops take a larger
-parcel, built behind scaffolding; a fountain rises on the plaza at 50 presents in the day, a golden
-statue at 100. In October and November the forests turn red and gold. At the end of a replay, a
+parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
+is in the day: drag it to go back or forth, hold it to pause. In October and November the forests turn red and gold. At the end of a replay, a
 card sums up the day and names the busiest land (never a person). **Photo** saves a picture of
 the view. Keys: 1, 2 and 3 go to the lands, R replays, the space bar shows the whole village,
 Escape closes the ledger or goes back to the valley.

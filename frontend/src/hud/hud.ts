@@ -87,6 +87,49 @@ export function offerPhoto(take: () => string, name: () => string) {
   }
 }
 
+// The bar of a replay, in the bottom left corner: from the first present to the end, the knob where the replay is.
+const timeline = document.createElement('div')
+timeline.id = 'timeline'
+timeline.hidden = true
+const [start, end, track] = [document.createElement('span'), document.createElement('span'), document.createElement('input')]
+track.type = 'range'
+track.max = '1000'
+track.title = 'Drag to replay from another moment'
+track.setAttribute('aria-label', 'Moment of the replay')
+timeline.append(start, track, end)
+document.getElementById('tools')!.before(timeline)
+/** Whether the player holds the knob: the replay waits, and the bar is not moved under their finger. */
+let isHeld = false
+
+/**
+ * Offer the bar of a replay, from the moment `from` to the moment `to`: `onSeek` is told each move along it, as a fraction,
+ * and whether the knob is still held. Without `onSeek`, the bar is withdrawn.
+ */
+export function offerTimeline(onSeek?: (fraction: number, isHeld: boolean) => void, from = '', to = '') {
+  timeline.hidden = !onSeek
+  start.textContent = from
+  end.textContent = to
+  isHeld = false
+  const seek = () => onSeek?.(Number(track.value) / 1000, isHeld)
+  // The knob keeps the pointer until it is let go, wherever that is.
+  track.onpointerdown = (event) => {
+    isHeld = true
+    track.setPointerCapture(event.pointerId)
+  }
+  track.oninput = seek
+  // Let go, with or without moving, once: the replay goes on from there.
+  track.onpointerup = track.onpointercancel = track.onchange = () => {
+    if (!isHeld) return
+    isHeld = false
+    seek()
+  }
+}
+
+/** Put the knob where the replay is, as a fraction of it: not while the player holds it. */
+export function moveTimeline(fraction: number) {
+  if (!isHeld) track.value = String(Math.round(fraction * 1000))
+}
+
 /** Make the first counter of the score jump: something was just added to it. */
 export function pulseScore() {
   const counter = score.firstElementChild as HTMLElement | null

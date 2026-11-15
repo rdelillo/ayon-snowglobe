@@ -6,6 +6,9 @@ import { copyOf, WATER } from '../art/kit'
 const TILT = 0.75
 /** A journey of the camera takes this long. */
 const JOURNEY_MS = 1800
+/** Nobody has touched the page for this long: the view starts turning, one round in about four minutes. */
+const ALONE_TURN_MS = 3 * 60_000
+const TURN_SPEED = 0.25
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x18244a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xb8c8ff)]
 /**
@@ -148,14 +151,20 @@ export class World {
     // A name over the map must not stop the wheel from zooming.
     this.labels.addEventListener('wheel', (event) => renderer.domElement.dispatchEvent(new WheelEvent('wheel', event)))
 
+    // Left alone a while, the view turns slowly, as a screen saver: the first touch hands it back.
+    let stirredAt = performance.now()
+    for (const doing of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
+    this.controls.autoRotateSpeed = TURN_SPEED
+
     let last = 0
     renderer.setAnimationLoop((time) => {
+      this.controls.autoRotate = time - stirredAt > ALONE_TURN_MS
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
       for (const onFrame of [...this.kept.frames, ...this.view.frames]) onFrame(seconds, delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
-      if (this.controls.enabled) this.controls.update()
+      if (this.controls.enabled) this.controls.update(delta)
       this.light()
       renderer.render(scene, camera)
       this.placeLabels()
