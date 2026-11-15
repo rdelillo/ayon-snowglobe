@@ -27,7 +27,7 @@ import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
-import { setAmbience, type Ambience } from '../sound'
+import { play, setAmbience, type Ambience } from '../sound'
 import { seasonOf } from '../model/season'
 import type { Site } from './valley'
 import type { Target, World } from './world'
@@ -752,7 +752,10 @@ export class VillageLife {
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
       const color = this.project.statusColors.get(publish.status)
       // Not over a box already going back or leaving by canoe: one sign of it is enough.
-      if (kind === 'statusChanged' && color && fateOf(publish.status, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
+      if (kind === 'statusChanged' && color && fateOf(publish.status, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) {
+        this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
+        play('status')
+      }
       // A comment on a version in review rises as a speech bubble over the review's screen.
       if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))
     }

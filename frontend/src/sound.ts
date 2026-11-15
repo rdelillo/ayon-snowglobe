@@ -3,7 +3,7 @@
  * Silent until the player turns the sound on.
  */
 
-type Sound = 'arrival' | 'delivery' | 'sentBack' | 'forge' | 'click'
+type Sound = 'arrival' | 'delivery' | 'sentBack' | 'forge' | 'click' | 'status'
 
 /** One note: its pitch slides from `from` to `to` hertz while it fades out over `seconds`. */
 interface Note {
@@ -24,6 +24,11 @@ const NOTES: Record<Sound, Note[]> = {
   sentBack: [
     { wave: 'sine', from: 392, to: 392, seconds: 0.14 },
     { wave: 'sine', from: 294, to: 294, seconds: 0.22, after: 0.14 },
+  ],
+  // A version's status changes: two soft notes, rising.
+  status: [
+    { wave: 'sine', from: 523, to: 523, seconds: 0.12 },
+    { wave: 'sine', from: 784, to: 784, seconds: 0.2, after: 0.1 },
   ],
   // A button of the game pressed: a short knock on wood.
   click: [{ wave: 'triangle', from: 700, to: 420, seconds: 0.04 }],
