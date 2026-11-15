@@ -164,6 +164,8 @@ export interface Timeline {
   to: string
   /** Each present, where it leaves along the bar, in its colour, and its name. */
   presents: { at: number; color: string; name: string }[]
+  /** The days the bar goes through, each where it begins: a replay over several days. */
+  days: { at: number; label: string }[]
   /** The hour at a fraction of the bar, said when pointed at. */
   hourAt: (fraction: number) => string
 }
@@ -173,7 +175,7 @@ export function offerTimeline(bar?: Timeline) {
   timeline.hidden = !bar
   isHeld = false
   if (!bar) return
-  const { onSeek, onSpeed, from, to, presents, hourAt } = bar
+  const { onSeek, onSpeed, from, to, presents, hourAt, days } = bar
   start.textContent = from
   end.textContent = to
   let pace = 0
@@ -194,6 +196,13 @@ export function offerTimeline(bar?: Timeline) {
       mark.style.setProperty('--at', String(at))
       mark.style.background = color
       return mark
+    }),
+    // Each midnight: a taller stroke, with the name of the day it starts.
+    ...days.map(({ at, label }) => {
+      const day = document.createElement('b')
+      day.style.setProperty('--at', String(at))
+      day.dataset.label = label
+      return day
     }),
   )
   // The thumb's centre runs from half its width to the other end less half its width: the pointer is read the same way.

@@ -14,7 +14,7 @@ import { distance, downriver, keyOf, neighbours, type Land } from '../model/layo
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { courseOf, darkness, hourAt, hourOf, isLive, replayedTime, replayLength, showDelays, type Course } from '../model/time'
+import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, shareOf, replayLength, showDelays, type Course } from '../model/time'
 import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
@@ -905,6 +905,7 @@ export class VillageLife {
       to: clockIn(this.span, now),
       presents: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name })),
       hourAt: (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
+      days: midnightsOf(course).map((midnight) => ({ at: shareOf(course, midnight), label: new Date(midnight).toLocaleDateString('en', { weekday: 'short' }) })),
     })
   }
 

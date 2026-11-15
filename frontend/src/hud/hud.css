@@ -288,6 +288,27 @@
   display: none;
 }
 
+/* A midnight on the bar of a replay over several days, named above the rail. */
+#timeline .marks b {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: calc(9px + var(--at) * (100% - 18px));
+  width: 2px;
+  background: #3d2a1a;
+}
+
+#timeline .marks b::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  line-height: 1;
+  color: #fff6dc;
+}
+
 #timeline input {
   position: absolute;
   inset: 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { courseOf, darkness, hourOf, isLive, replayedTime, replayLength, showDelays } from './time'
+import { courseOf, darkness, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -76,6 +76,23 @@ describe('isLive', () => {
     const earliest = NOON - 3_600_000
     expect(showDelays([earliest], NOON, 10_000)).toEqual([0])
     expect(isLive(earliest, NOON)).toBe(false)
+  })
+})
+
+describe('shareOf', () => {
+  it('is the way back of replayedTime', () => {
+    const morning = [NOON - 90 * MINUTE, NOON - 60 * MINUTE, NOON - 2 * MINUTE]
+    const course = courseOf(morning, NOON)
+    for (const elapsed of [0, 3_000, 8_000, 16_000]) expect(shareOf(course, replayedTime(course, elapsed, 16_000))).toBeCloseTo(elapsed / 16_000)
+  })
+})
+
+describe('midnightsOf', () => {
+  it('lists the midnights between the first moment and the last', () => {
+    const monday = new Date(2026, 10, 23, 15).getTime()
+    const course = courseOf([monday], new Date(2026, 10, 25, 9).getTime())
+    expect(midnightsOf(course)).toEqual([new Date(2026, 10, 24).getTime(), new Date(2026, 10, 25).getTime()])
+    expect(midnightsOf(courseOf([monday], monday + 3_600_000))).toEqual([])
   })
 })
 

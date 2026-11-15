@@ -62,6 +62,26 @@ export function replayedTime({ times, marks }: Course, elapsedMs: number, replay
   return Math.min(times[last + 1], times[last] + (mark - marks[last]))
 }
 
+/**
+ * How far along a replay a moment of the day lies, from 0 to 1: the other way round of `replayedTime`.
+ * A moment within a gap that was cut lies where the gap was cut.
+ */
+export function shareOf({ times, marks }: Course, time: number): number {
+  const length = marks[marks.length - 1] || 1
+  const last = reached(times, time)
+  if (last === times.length - 1) return marks[last] / length
+  return (marks[last] + Math.min(time - times[last], marks[last + 1] - marks[last])) / length
+}
+
+/** The midnights a course goes through. */
+export function midnightsOf({ times }: Course): number[] {
+  const midnights: number[] = []
+  const first = new Date(times[0])
+  first.setHours(24, 0, 0, 0)
+  for (const day = first; day.getTime() < times[times.length - 1]; day.setDate(day.getDate() + 1)) midnights.push(day.getTime())
+  return midnights
+}
+
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
 export function hourOf(time: number): number {
   const date = new Date(time)
