@@ -131,7 +131,7 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     snow.position.copy(world.lookedAt).setY(-((seconds * SNOW_SPEED) % SNOW_HEIGHT))
     leaves.visible = isAutumn && !world.isSnowing && world.distance < SNOW_WITHIN
     // They fall slowly and drift with the wind, swaying a little.
-    leaves.position.copy(world.lookedAt).add(drift.set(Math.sin(seconds * 0.7) * LEAF_DRIFT * wind, -((seconds * LEAF_SPEED) % SNOW_HEIGHT), 0))
+    leaves.position.copy(world.lookedAt).add(drift.set(Math.sin(seconds * 0.7) * LEAF_DRIFT * wind, 0, 0)).setY(-((seconds * LEAF_SPEED) % SNOW_HEIGHT))
     sway.uTime.value = seconds
     sway.uWind.value = wind
     for (const cloud of clouds) {

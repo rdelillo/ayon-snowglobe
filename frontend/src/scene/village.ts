@@ -63,15 +63,13 @@ const SESSIONS_MS = 60_000
 const LEDGER_PX = 452
 const ledgerShare = () => Math.min(0.6, LEDGER_PX / Math.max(1, innerWidth))
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
-const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
+const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '', endOfDay: 24 }
 
 /** The end of the minute a moment lies in: what a clock showing that minute has seen. */
 const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
 /** A workshop pointed at names this many of the artists before it, then says how many more: a long list would hide the rest. */
 const MOST_NAMED = 3
-/** The working day ends at this hour: the card of the day comes by itself to a village left open. */
-const EVENING = 18
 /** An arrow key moves a replay by this share of it. */
 const ARROW_STEP = 0.05
 /** A version of a replay that is due this far behind the clock, as after a jump or a hidden tab, goes straight to the pile. */
@@ -137,7 +135,9 @@ export class VillageLife {
   private chimneys!: Chimneys
   private windows!: Windows
   /** Whether the card of the day was shown at the end of the working day: once. */
-  private isEveningTold = new Date().getHours() >= EVENING
+  private isEveningTold = false
+  /** The hour the village was opened at: opened after the working day, it waits for no evening. */
+  private readonly openedAt = new Date().getHours()
   /** Whether a workshop that grows from now on is news: not those already grown on arriving or on narrowing the view. */
   private isGrowthTold = false
   /** What the pointer was last over, worked out once per hexagon; forgotten whenever the day changes. */
@@ -270,7 +270,8 @@ export class VillageLife {
       const refresh = setInterval(() => {
         // At the end of the working day, the card of the day comes by itself, once: as a game sums up its period.
         const hour = new Date().getHours()
-        if (this.span === 'live' && hour >= EVENING && !this.isEveningTold && this.isTold && !this.timelapse && !this.replaying && this.areFatesTold && !document.hidden) {
+        const { endOfDay } = this.rules
+        if (this.span === 'live' && hour >= endOfDay && this.openedAt < endOfDay && !this.isEveningTold && this.isTold && !this.timelapse && !this.replaying && this.areFatesTold && !document.hidden) {
           this.isEveningTold = true
           this.showDayCard()
         }

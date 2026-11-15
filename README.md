@@ -99,6 +99,7 @@ In AYON, under Studio settings > Village (they can be overridden per project):
 | Delivered statuses | `Delivered` | Versions set to these statuses leave by canoe |
 | Sent back statuses | `Retake`, `Changes requested`, `Rejected` | Versions set to these statuses go back to their department |
 | Render farm machines | empty | A regular expression matching the farm's machine names, e.g. `^render` |
+| End of the working day | `18` | At this hour, a village left open shows the card of the day, once; `24` never shows it |
 
 Statuses are matched by name: use the names of your own projects. A farm publish is recognised
 by the machine it was published from (the version's `machine` attribute).
