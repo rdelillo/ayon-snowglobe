@@ -12,7 +12,7 @@ import { addMist } from './scene/sky'
 import { buildValley, siteAt, type Site } from './scene/valley'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
-import { Chimneys } from './scene/trimmings'
+import { Chimneys, greySmoke } from './scene/trimmings'
 
 /** A version created, seen from the valley, rises haloed with this colour. */
 const VALLEY_GOLD = '#ffd75e'
@@ -148,6 +148,7 @@ async function start() {
   offerSnow((isSnowy) => {
     setSnow(isSnowy)
     world.isSnowing = isSnowy
+    greySmoke(isSnowy)
   })
   // Only once everything is there: until then, this is also where a failure is told.
   document.getElementById('loading')!.remove()

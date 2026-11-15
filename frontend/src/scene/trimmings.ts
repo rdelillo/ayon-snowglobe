@@ -17,6 +17,8 @@ const SHAPES = {
 }
 /** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
 const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xfff4e6, transparent: true }))
+/** Over snow, white smoke would not show: it turns grey, as wood smoke in winter. */
+export const greySmoke = (isSnowy: boolean) => PUFFS.forEach((puff) => puff.color.set(isSnowy ? 0x8a8794 : 0xfff4e6))
 
 /** A campfire: its flame, a little off the middle of its ground. */
 export function flame(at: THREE.Vector3): THREE.Object3D {
