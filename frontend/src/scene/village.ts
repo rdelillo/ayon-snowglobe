@@ -746,6 +746,9 @@ export class VillageLife {
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, publish.name)
+      // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
+      const color = this.project.statusColors.get(publish.status)
+      if (kind === 'statusChanged' && color && this.roofs.has(publish.taskType ?? '')) this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
       // A comment on a version in review rises as a speech bubble over the review's screen.
       if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))
     }
