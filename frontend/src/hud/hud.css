@@ -4,9 +4,44 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 22px;
+}
+
+/* On a wooden plaque, as the rest of the game, with a wheel turning while the valley is laid. */
+#loading span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(520px, calc(100vw - 48px));
+  padding: 12px 22px;
+  font-size: 20px;
   font-weight: bold;
-  color: #3d2a1a;
+  color: #fff6dc;
+  text-shadow: 0 2px 0 #3d2a1a;
+  background: #6b4a2f;
+  border: 3px solid #3d2a1a;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #3d2a1a;
+}
+
+#loading span::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #e8c97a;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: turning 0.9s linear infinite;
+}
+
+#loading.failed span::before {
+  display: none;
+}
+
+@keyframes turning {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 /* Names floating over the map: cream letters with a dark outline, readable over any scenery. */

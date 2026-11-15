@@ -158,5 +158,7 @@ async function start() {
 }
 
 start().catch((error: Error) => {
-  document.getElementById('loading')!.textContent = `The village could not load: ${error.message}`
+  document.querySelector('#loading span')!.textContent = `The village could not load: ${error.message}`
+  // Nothing is loading any more: the wheel stops.
+  document.getElementById('loading')!.classList.add('failed')
 })
