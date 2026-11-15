@@ -6,9 +6,13 @@ https://kaylousberg.itch.io/kaykit-medieval-hexagon
     python tools/pack_kit.py <the pack's Assets/gltf folder>
 
 Writes frontend/src/art/kit.glb. Every model keeps the name of its file;
-all of them share the pack's single texture.
+all of them share the pack's single texture. The file is then made lighter
+(KHR_mesh_quantization): normals on bytes, texture coordinates on 16 bits.
+
+    python tools/pack_kit.py --slim      only makes the existing kit.glb lighter
 """
 
+import array
 import json
 import struct
 import sys
@@ -84,15 +88,77 @@ def pack(source: Path) -> None:
     text = pad(json.dumps(document, separators=(",", ":")).encode("utf-8"), b" ")
     length = 12 + 8 + len(text) + 8 + len(binary)
     OUTPUT.parent.mkdir(exist_ok=True)
+    write(document, binary)
+    print(f"{len(MODELS)} models, {length // 1024} kB -> {OUTPUT}")
+    slim()
+
+
+def write(document: dict, binary: bytes) -> None:
+    text = pad(json.dumps(document, separators=(",", ":")).encode("utf-8"), b" ")
+    binary = pad(binary)
     OUTPUT.write_bytes(
-        struct.pack("<4sII", b"glTF", 2, length)
+        struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(binary))
         + struct.pack("<I4s", len(text), b"JSON")
         + text
         + struct.pack("<I4s", len(binary), b"BIN\0")
         + binary
     )
-    print(f"{len(MODELS)} models, {length // 1024} kB -> {OUTPUT}")
+
+
+def slim() -> None:
+    """Store normals on signed bytes and texture coordinates on unsigned shorts, both normalized: a third lighter."""
+    data = OUTPUT.read_bytes()
+    (length,) = struct.unpack_from("<I", data, 12)
+    document = json.loads(data[20 : 20 + length])
+    old = data[20 + length + 8 :]
+    if "KHR_mesh_quantization" in document.get("extensionsUsed", []):
+        print("already slim")
+        return
+    kinds = {}
+    for mesh in document["meshes"]:
+        for name, index in mesh["primitives"][0]["attributes"].items():
+            kinds[index] = name
+    binary, views = bytearray(), []
+
+    def keep(raw: bytes, view: dict) -> int:
+        # Add a view of `raw` to the new buffer, each starting on four bytes; return its index.
+        views.append({**view, "buffer": 0, "byteOffset": len(binary), "byteLength": len(raw)})
+        binary.extend(pad(raw))
+        return len(views) - 1
+
+    # The texture first, as it was.
+    image_view = document["bufferViews"][document["images"][0]["bufferView"]]
+    document["images"][0]["bufferView"] = keep(old[image_view["byteOffset"] : image_view["byteOffset"] + image_view["byteLength"]], {})
+    for index, accessor in enumerate(document["accessors"]):
+        view = document["bufferViews"][accessor["bufferView"]]
+        start = view["byteOffset"] + accessor.get("byteOffset", 0)
+        kind = kinds.get(index)
+        accessor.pop("byteOffset", None)
+        if kind == "NORMAL":
+            floats = array.array("f", old[start : start + accessor["count"] * 12])
+            packed = array.array("b")
+            for nth in range(accessor["count"]):
+                packed.extend(round(max(-1.0, min(1.0, value)) * 127) for value in floats[nth * 3 : nth * 3 + 3])
+                packed.append(0)
+            accessor.update(componentType=5120, normalized=True)
+            accessor["bufferView"] = keep(packed.tobytes(), {"byteStride": 4, "target": 34962})
+        elif kind == "TEXCOORD_0":
+            floats = array.array("f", old[start : start + accessor["count"] * 8])
+            packed = array.array("H", (round(max(0.0, min(1.0, value)) * 65535) for value in floats))
+            accessor.update(componentType=5123, normalized=True)
+            accessor.pop("min", None)
+            accessor.pop("max", None)
+            accessor["bufferView"] = keep(packed.tobytes(), {"target": 34962})
+        else:
+            size = {5126: 4, 5123: 2, 5125: 4}[accessor["componentType"]] * {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[accessor["type"]]
+            target = 34962 if kind else 34963
+            accessor["bufferView"] = keep(old[start : start + accessor["count"] * size], {"target": target})
+    document["bufferViews"] = views
+    document["buffers"] = [{"byteLength": len(binary)}]
+    document["extensionsUsed"] = document["extensionsRequired"] = ["KHR_mesh_quantization"]
+    write(document, bytes(binary))
+    print(f"{len(data) // 1024} kB -> {OUTPUT.stat().st_size // 1024} kB")
 
 
 if __name__ == "__main__":
-    pack(Path(sys.argv[1]))
+    slim() if sys.argv[1:] == ["--slim"] else pack(Path(sys.argv[1]))

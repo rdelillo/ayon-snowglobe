@@ -68,7 +68,7 @@ Nothing runs on the server: no service, no background task, no database. The pag
 with the connected user's own session, so everyone sees only the projects they may access.
 
 - Opening the page: 1 request for all the projects and their task types, and the 3D models
-  in one file of 5.5 MB.
+  in one file of 3.6 MB.
   Over HTTPS (or on localhost) the page keeps that file in the browser and asks for it again
   only when the addon is updated; over plain HTTP the browser fetches it again on most visits.
 - Entering a village: 3 requests, 4 when publishes are linked through their workfiles.
