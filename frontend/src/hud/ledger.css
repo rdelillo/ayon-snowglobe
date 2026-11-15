@@ -54,6 +54,8 @@
 
 /* The list takes the room left and scrolls. */
 #ledger ol {
+  /* What the arrows measure its rows against. */
+  position: relative;
   flex: 1;
   margin: 0;
   padding: 0;

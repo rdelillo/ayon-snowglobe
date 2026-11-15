@@ -53,7 +53,7 @@ addEventListener('pointerdown', (event) => {
   if (!folders.contains(target)) folderList.hidden = true
   if (!spans.contains(target) && !replay.contains(target)) spans.hidden = true
   // Any button of the game knocks softly, when the sound is on.
-  if (target instanceof Element && target.closest('button')) play('click')
+  if (event.button === 0 && target instanceof Element && target.closest('button:not(:disabled)')) play('click')
 })
 // Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
 addEventListener('keydown', (event) => {

@@ -108,6 +108,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
 
 export function closeLedger() {
   actions?.onPoint()
+  shown = []
   tab = 'All'
   ledger.hidden = true
   listed = ROWS_AT_A_TIME
@@ -151,13 +152,19 @@ close.onclick = dismissLedger
 // The arrows up and down go from one present of the list to the next, as in a game's menu; not while a comment is written.
 addEventListener('keydown', (event) => {
   if (ledger.hidden || !shown.length || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
-  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
+  // Only from the ledger itself or the game: not from a menu, nor under the card that says what is what.
+  const from = event.target as Node
+  if (from !== document.body && !ledger.contains(from) && !(from instanceof HTMLCanvasElement)) return
+  if (from instanceof HTMLTextAreaElement || document.querySelector('#legend:not([hidden])')) return
   event.preventDefault()
   const at = shown.findIndex(({ id }) => id === picked?.id)
   const next = shown[Math.min(shown.length - 1, Math.max(0, at < 0 ? 0 : at + (event.key === 'ArrowDown' ? 1 : -1)))]
   pick(next)
   actions?.onPoint(next)
-  rows.querySelector(`li[data-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' })
+  // The list scrolls to it, and nothing else: the page AYON shows the village in stays where it is.
+  const row = rows.querySelector<HTMLElement>(`li[data-id="${CSS.escape(next.id)}"]`)
+  if (row && row.offsetTop < rows.scrollTop) rows.scrollTop = row.offsetTop
+  else if (row && row.offsetTop + row.offsetHeight > rows.scrollTop + rows.clientHeight) rows.scrollTop = row.offsetTop + row.offsetHeight - rows.clientHeight
 })
 rows.onpointerleave = () => actions?.onPoint()
 
