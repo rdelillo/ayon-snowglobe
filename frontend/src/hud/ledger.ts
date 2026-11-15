@@ -73,7 +73,7 @@ form.append(thumb, link, copy, text, send, note)
 // A long ledger can be searched: by the name of a version, its folder or its artist.
 const search = document.createElement('input')
 search.type = 'search'
-search.placeholder = 'Find a version, folder, workshop, artist or status'
+search.placeholder = 'Search name, folder, artist, status'
 search.setAttribute('aria-label', search.placeholder)
 search.oninput = () => {
   listed = ROWS_AT_A_TIME

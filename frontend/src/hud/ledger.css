@@ -225,3 +225,14 @@
   background: var(--status, transparent);
   border-radius: 50%;
 }
+
+/* On a phone, a version's name has the whole width: its status goes under it, with where and by whom. */
+@media (max-width: 500px) {
+  #ledger li {
+    grid-template-columns: 3.2em 1fr;
+  }
+
+  #ledger li span:nth-child(n + 3) {
+    grid-column: 2;
+  }
+}
