@@ -562,6 +562,9 @@ export class VillageLife {
         this.openLedger(taskType, holds)
         closer()
       }
+      // Pointed at, it lights up its buildings, as they do themselves.
+      sign.onpointerenter = () => this.world.outline(this.growth.shapesOf(taskType))
+      sign.onpointerleave = () => this.world.outline([])
       // The lots it spread onto answer as its own does.
       place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
     })
