@@ -602,11 +602,13 @@ export class VillageLife {
     // D: the showcase, for a screen in the studio's hall. The eye goes from land to land, then the whole village replays
     // its day, and again, until anything is touched.
     let showing = 0
+    const banner = Object.assign(document.createElement('div'), { id: 'banner' })
     const stopShowcase = () => {
       if (!showing) return
       clearInterval(showing)
       showing = 0
       document.body.classList.remove('showcase')
+      banner.remove()
       removeEventListener('pointerdown', stopShowcase)
       if (!this.hasLeft) announce('Showcase stopped.')
     }
@@ -615,6 +617,7 @@ export class VillageLife {
       const middles = [...lands.values()].map(({ middle }) => middle)
       let step = 0
       const next = () => {
+        banner.textContent = `${this.project.name} · ${hourAt(Date.now())}`
         // Not for a tab nobody looks at; and the whole village stays in view while its day is replayed.
         if (document.hidden || this.replaying) return
         if (this.ledger) dismissLedger()
@@ -630,6 +633,8 @@ export class VillageLife {
       showing = window.setInterval(next, SHOWCASE_STEP_MS)
       // A screen in a hall needs no plaque nor tools: they fade away until the showcase stops.
       document.body.classList.add('showcase')
+      // Without the plaque, a banner says which village this is, and the time, as a hall's screen should.
+      document.body.append(banner)
       addEventListener('pointerdown', stopShowcase)
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
     })

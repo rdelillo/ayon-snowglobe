@@ -619,3 +619,21 @@ textarea:focus-visible {
   opacity: 0;
   pointer-events: none;
 }
+
+/* In the showcase, the village's name and the time, on a large wooden banner at the foot of the screen. */
+#banner {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 10px 28px;
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffe08a;
+  text-shadow: 0 2px 0 #33263a;
+  white-space: nowrap;
+  background: linear-gradient(#7a3b2ee0, #5a2a22e0);
+  border: 3px solid #ffd75e;
+  border-radius: 6px 6px 18px 18px;
+  pointer-events: none;
+}

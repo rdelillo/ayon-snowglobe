@@ -90,6 +90,8 @@ with the connected user's own session, so everyone sees only the projects they m
 - When AYON does not answer: one request every five seconds per open tab, until it does.
 - Over the valley: nothing. Each version created in the studio shows over its village from the live
   events AYON already sends, without any request.
+- A showcase: nothing more than being in the village. A tour of the valley: what entering a village
+  costs, once per village and per round (a round of three villages takes about ten minutes).
 - Reading a ledger: nothing; the thumbnail of the version picked, once. Sending a comment: 1 request.
 
 A village shows at most the 1000 latest publishes of the day.
