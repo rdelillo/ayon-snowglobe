@@ -131,10 +131,35 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
 /** The photo tool: `take` gives the picture, which is saved under `name` and a time stamp. */
 export function offerPhoto(take: () => string, name: () => string) {
   photo.onclick = () => {
-    const link = document.createElement('a')
-    link.href = take()
-    link.download = `${name()} ${new Date().toISOString().slice(0, 16).replace(':', 'h')}.png`
-    link.click()
+    const [shot, title, now] = [new Image(), name(), new Date()]
+    // Stamped in its corner with where and when, on a wooden plate, as a postcard of the village.
+    shot.onload = () => {
+      const canvas = document.createElement('canvas')
+      ;[canvas.width, canvas.height] = [shot.width, shot.height]
+      const pen = canvas.getContext('2d')!
+      pen.drawImage(shot, 0, 0)
+      const size = Math.round(Math.max(14, shot.height / 40))
+      const stamp = `${title} · ${now.toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      pen.font = `bold ${size}px Georgia, serif`
+      const [width, margin] = [pen.measureText(stamp).width + size * 1.4, size]
+      pen.fillStyle = '#6b4a2f'
+      pen.strokeStyle = '#3d2a1a'
+      pen.lineWidth = Math.max(2, size / 6)
+      pen.beginPath()
+      pen.roundRect(canvas.width - width - margin, canvas.height - size * 2.2 - margin, width, size * 2.2, size / 2)
+      pen.fill()
+      pen.stroke()
+      pen.fillStyle = '#fff6dc'
+      pen.textBaseline = 'middle'
+      pen.fillText(stamp, canvas.width - width - margin + size * 0.7, canvas.height - size * 1.1 - margin)
+      const link = document.createElement('a')
+      link.href = canvas.toDataURL('image/png')
+      // Named by the time on the reader's clock, as the stamp is: '2026-11-23 09h11'.
+      const two = (value: number) => String(value).padStart(2, '0')
+      link.download = `${title} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}h${two(now.getMinutes())}.png`
+      link.click()
+    }
+    shot.src = take()
   }
 }
 
