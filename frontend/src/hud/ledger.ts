@@ -73,7 +73,7 @@ form.append(thumb, link, copy, text, send, note)
 // A long ledger can be searched: by the name of a version, its folder or its artist.
 const search = document.createElement('input')
 search.type = 'search'
-search.placeholder = 'Find a version, a folder, an artist'
+search.placeholder = 'Find a version, folder, workshop, artist or status'
 search.setAttribute('aria-label', search.placeholder)
 search.oninput = () => {
   listed = ROWS_AT_A_TIME
@@ -126,7 +126,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   )
   search.hidden = all.length <= SEARCHED_FROM
   const query = search.hidden ? '' : search.value.trim().toLowerCase()
-  const isFound = (publish: Publish) => !query || [publish.name, publish.folderPath, publish.author].some((text) => text.toLowerCase().includes(query))
+  const isFound = (publish: Publish) => !query || [publish.name, publish.folderPath, publish.taskType ?? '', publish.author, publish.status].some((text) => text.toLowerCase().includes(query))
   const versions = all.filter(offered.find(({ label }) => label === tab)!.holds).filter(isFound)
   shown = versions.slice(0, listed)
   // Nothing to click, nothing to explain.
