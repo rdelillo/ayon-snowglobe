@@ -86,9 +86,13 @@ sound.onclick = () => {
 }
 
 /** A tool is a small picture that looks pressed in while it is on; its name and state are said when pointed at. */
+/** The tools that are on or off: their picture, and the key that presses them. */
+const TOGGLES: Record<string, { picture: string; key: string }> = { Sound: { picture: '♪', key: 'M' }, Snow: { picture: '❄', key: 'S' } }
+
 function press(tool: HTMLElement, name: string, isOn: boolean) {
-  tool.textContent = name === 'Sound' ? '♪' : '❄'
-  tool.title = `${name}: ${isOn ? 'on' : 'off'}${name === 'Sound' ? ' (M)' : ' (S)'}`
+  const { picture, key } = TOGGLES[name]
+  tool.textContent = picture
+  tool.title = `${name}: ${isOn ? 'on' : 'off'} (${key})`
   tool.setAttribute('aria-label', tool.title)
   tool.setAttribute('aria-pressed', String(isOn))
 }
