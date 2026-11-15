@@ -62,9 +62,12 @@ const copy = document.createElement('button')
 copy.type = 'button'
 copy.textContent = 'Copy link'
 copy.onclick = () => {
+  // Said under the version copied only: not under another picked meanwhile.
+  const copied = picked?.id
+  const say = (text: string) => picked?.id === copied && (note.textContent = text)
   copyText(link.href)
-    .then(() => (note.textContent = 'Link copied.'))
-    .catch(() => (note.textContent = 'The browser would not copy the link.'))
+    .then(() => say('Link copied.'))
+    .catch(() => say('The browser would not copy the link.'))
 }
 form.append(thumb, link, copy, text, send, note)
 // A long ledger can be searched: by the name of a version, its folder or its artist.
