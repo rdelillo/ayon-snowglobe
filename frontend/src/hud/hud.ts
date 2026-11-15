@@ -53,6 +53,9 @@ spans.className = 'spans'
 spans.hidden = true
 folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, folders)
+// What opens at the top of the screen (the ledger, the card of the day) comes under the plaque, however many lines it takes.
+const plaque = document.getElementById('hud')!
+new ResizeObserver(() => document.documentElement.style.setProperty('--under-plaque', `${plaque.offsetTop + plaque.offsetHeight + 8}px`)).observe(plaque)
 document.getElementById('tools')!.append(spans, replay, info, photo, sound, snow)
 
 // An open menu closes when the player presses anywhere else, as in any game.

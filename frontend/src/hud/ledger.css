@@ -1,7 +1,7 @@
 /* A sheet of parchment on the right of the screen. */
 #ledger {
   position: absolute;
-  top: 76px;
+  top: var(--under-plaque, 76px);
   right: 12px;
   /* Above the tools. */
   bottom: 68px;
@@ -190,12 +190,6 @@
   right: 12px;
 }
 
-/* On a narrow screen the plaque takes two lines: the ledger starts under them. */
-@media (max-width: 1100px) {
-  #ledger {
-    top: 128px;
-  }
-}
 
 /* A word under the title: what the list is for. */
 #ledger > p {
