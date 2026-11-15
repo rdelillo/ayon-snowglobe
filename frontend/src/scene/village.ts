@@ -304,6 +304,14 @@ export class VillageLife {
     return { label: 'Valley', onClick: () => this.leave(this.onLeave) }
   }
 
+  /** Start the showcase, as the D key does: for a tour of the valley's villages. */
+  showcase = () => {}
+
+  /** Go back to the valley, as the plaque's button does. */
+  goBack() {
+    if (!this.hasLeft) this.wayBack().onClick()
+  }
+
   /** Leave the village as it is, then do what comes next: back to the valley, or the village over another span. */
   private leave(then: () => void) {
     this.rememberSeen()
@@ -598,7 +606,7 @@ export class VillageLife {
       removeEventListener('pointerdown', stopShowcase)
       if (!this.hasLeft) announce('Showcase stopped.')
     }
-    const showcase = () => {
+    const showcase = (this.showcase = () => {
       if (showing) return stopShowcase()
       const middles = [...lands.values()].map(({ middle }) => middle)
       let step = 0
@@ -618,7 +626,7 @@ export class VillageLife {
       showing = window.setInterval(next, SHOWCASE_STEP_MS)
       addEventListener('pointerdown', stopShowcase)
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
-    }
+    })
     this.undo.push(stopShowcase)
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)

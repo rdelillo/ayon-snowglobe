@@ -24,6 +24,8 @@ const THICKEST = 20
 const VALLEY_SMOKE = 3
 /** How long the village just left keeps its name in gold, back over the valley. */
 const LEFT_GLOW_MS = 6000
+/** A tour of the valley stays this long in each village, pausing this long on the way in and out. */
+const [TOUR_VILLAGE_MS, TOUR_PAUSE_MS] = [3 * 60_000, 4000]
 
 /**
  * The village shows one day: start afresh at midnight. Tabs reload a few minutes apart.
@@ -113,12 +115,40 @@ async function start() {
   })
 
   let glowing = 0
+  /** The village the player is in, if any. */
+  let life: VillageLife | undefined
+  // D over the valley: a tour of its villages, each shown in its own showcase for a while, until anything is touched.
+  let touring = 0
+  const stopTour = () => {
+    clearTimeout(touring)
+    touring = 0
+    removeEventListener('pointerdown', stopTour)
+    removeEventListener('keydown', stopTour)
+  }
+  const tour = (nth: number) => {
+    const site = valley.sites[nth % valley.sites.length]
+    enter(site)
+    // Once the village is told, its own showcase starts; after a while the next village.
+    touring = window.setTimeout(() => {
+      life?.showcase()
+      touring = window.setTimeout(() => {
+        life?.goBack()
+        touring = window.setTimeout(() => tour(nth + 1), TOUR_PAUSE_MS)
+      }, TOUR_VILLAGE_MS)
+    }, TOUR_PAUSE_MS)
+  }
   // Over the valley, the arrows go from one village to the next, its name in gold; Enter goes into it.
   let picked = -1
   addEventListener('keydown', (event) => {
     if (visited || !valley.sites.length || isTyping(event) || isModified(event)) return
     // Enter on a tool presses the tool, not the village.
     if (event.key === 'Enter' && picked >= 0 && !(event.target instanceof HTMLButtonElement)) return enter(valley.sites[picked])
+    if (event.key.toLowerCase() === 'd' && !event.repeat) {
+      // Added while this key is handled: it does not stop the tour it starts.
+      addEventListener('pointerdown', stopTour)
+      addEventListener('keydown', stopTour)
+      return tour(Math.max(0, picked))
+    }
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
     if (!step) return
     event.preventDefault()
@@ -163,7 +193,7 @@ async function start() {
     // Seen from a village, the rest of the valley lies under a sea of mist.
     addMist(world, toWorld(site.village.church), site.radius)
     world.travelTo(site.stage.centre, site.stage.width, site.width)
-    new VillageLife(world, session, site.project, valley.layout, site, () => {
+    life = new VillageLife(world, session, site.project, valley.layout, site, () => {
       // What was created while the player was in the village is no news to them: the count starts again, and says since when.
       created.set(site, { count: 0, since: hourAt(Date.now()) })
       keepVisited(undefined)

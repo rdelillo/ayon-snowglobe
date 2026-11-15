@@ -57,7 +57,7 @@ the end of the working day, each line opens its ledger, and **Save** keeps it as
 the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
 land's gate does), R replays, the space bar shows the whole village, I, P and M press Info, Photo
 and the sound, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
-day replayed, until anything is touched), Escape closes the ledger or goes back to the valley.
+day replayed, until anything is touched; over the valley, a tour of every village in turn), Escape closes the ledger or goes back to the valley.
 A long ledger can be searched by version, folder or artist. A reload goes back into the village
 the tab was in, and the replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
