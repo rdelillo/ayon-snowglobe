@@ -21,10 +21,13 @@ const [SMOKE_MS, THICKEST] = [3_600_000, 20]
 /** How large the smoke of a village is drawn, seen from the sky. */
 const VALLEY_SMOKE = 3
 
-/** The village shows one day: start afresh at midnight. Tabs reload a few minutes apart. */
+/**
+ * The village shows one day: start afresh at midnight. Tabs reload a few minutes apart.
+ * Looked at twice a minute rather than timed once: a computer that slept through midnight wakes on the right day.
+ */
 function reloadTomorrow() {
-  const midnight = new Date().setHours(24, 0, 0, 0)
-  setTimeout(() => window.location.reload(), midnight - Date.now() + Math.random() * 300_000)
+  const reloadAt = new Date().setHours(24, 0, 0, 0) + Math.random() * 300_000
+  setInterval(() => Date.now() > reloadAt && window.location.reload(), 30_000)
 }
 
 /** The light follows the real time of day, except while a village replays its day. */
