@@ -272,7 +272,8 @@
 
 #timeline .peek {
   position: absolute;
-  bottom: calc(100% + 10px);
+  /* Over the names of the days. */
+  bottom: calc(100% + 18px);
   transform: translateX(-50%);
   padding: 2px 8px;
   font-size: 12px;

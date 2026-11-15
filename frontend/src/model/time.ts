@@ -73,14 +73,25 @@ export function shareOf({ times, marks }: Course, time: number): number {
   return (marks[last] + Math.min(time - times[last], marks[last + 1] - marks[last])) / length
 }
 
-/** The midnights a course goes through. */
-export function midnightsOf({ times }: Course): number[] {
-  const midnights: number[] = []
-  const first = new Date(times[0])
-  first.setHours(24, 0, 0, 0)
-  for (const day = first; day.getTime() < times[times.length - 1]; day.setDate(day.getDate() + 1)) midnights.push(day.getTime())
+/**
+ * The midnights a course goes through, each with how far along the replay it lies. Several that a cut gap squeezes
+ * together, as over a quiet weekend, are one: the last, the day the replay goes on into.
+ */
+export function midnightsOf(course: Course): { at: number; share: number }[] {
+  const { times } = course
+  const midnights: { at: number; share: number }[] = []
+  const day = new Date(times[0])
+  // Set again each day: where the clocks change at midnight, a day can start at one o'clock.
+  for (day.setHours(24, 0, 0, 0); day.getTime() < times[times.length - 1]; day.setHours(24, 0, 0, 0)) {
+    const share = shareOf(course, day.getTime())
+    if (midnights.length && share - midnights[midnights.length - 1].share < CLOSE_SHARE) midnights.pop()
+    midnights.push({ at: day.getTime(), share })
+  }
   return midnights
 }
+
+/** Two midnights closer than this share of a replay are drawn as one. */
+const CLOSE_SHARE = 0.03
 
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
 export function hourOf(time: number): number {

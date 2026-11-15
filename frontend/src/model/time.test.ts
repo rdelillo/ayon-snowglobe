@@ -88,11 +88,18 @@ describe('shareOf', () => {
 })
 
 describe('midnightsOf', () => {
-  it('lists the midnights between the first moment and the last', () => {
+  it('lists the midnights between the first moment and the last, one per cut gap', () => {
     const monday = new Date(2026, 10, 23, 15).getTime()
     const course = courseOf([monday], new Date(2026, 10, 25, 9).getTime())
-    expect(midnightsOf(course)).toEqual([new Date(2026, 10, 24).getTime(), new Date(2026, 10, 25).getTime()])
+    expect(midnightsOf(course).map(({ at }) => at)).toEqual([new Date(2026, 10, 25).getTime()])
     expect(midnightsOf(courseOf([monday], monday + 3_600_000))).toEqual([])
+  })
+
+  it('keeps, of midnights squeezed together by a cut gap, the last', () => {
+    const friday = new Date(2026, 10, 20, 18).getTime()
+    const monday = new Date(2026, 10, 23, 9).getTime()
+    const course = courseOf([friday, monday, monday + 3_600_000], monday + 4 * 3_600_000)
+    expect(midnightsOf(course).map(({ at }) => at)).toEqual([new Date(2026, 10, 23).getTime()])
   })
 })
 
