@@ -636,4 +636,13 @@ textarea:focus-visible {
   border: 3px solid #ffd75e;
   border-radius: 6px 6px 18px 18px;
   pointer-events: none;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+
+/* Above the banner, the news. */
+.showcase #feed {
+  bottom: 100px;
 }

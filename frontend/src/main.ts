@@ -154,7 +154,8 @@ async function start() {
     if (visited || !valley.sites.length || isTyping(event) || isModified(event)) return
     // Enter on a tool presses the tool, not the village.
     if (event.key === 'Enter' && picked >= 0 && !(event.target instanceof HTMLButtonElement)) return enter(valley.sites[picked])
-    if (event.key.toLowerCase() === 'd' && !event.repeat) {
+    // During a tour, D is any key: it stops the tour rather than start another one.
+    if (event.key.toLowerCase() === 'd' && !event.repeat && !touring) {
       return startTour(Math.max(0, picked))
     }
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
