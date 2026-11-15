@@ -839,7 +839,13 @@ export class VillageLife {
     this.world.isLightHeld = true
     this.isVerdictDue = true
     this.areFatesTold = false
-    offerTimeline((fraction, isHeld) => this.seek(fraction, isHeld), clockIn(this.span, course.times[0]), clockIn(this.span, now))
+    offerTimeline(
+      (fraction, isHeld) => this.seek(fraction, isHeld),
+      clockIn(this.span, course.times[0]),
+      clockIn(this.span, now),
+      queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType) })),
+      (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
+    )
   }
 
   /**

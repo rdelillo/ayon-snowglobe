@@ -203,19 +203,40 @@
   display: none;
 }
 
-#timeline input {
+/* The rail the knob runs on, with the marks of the presents under it. */
+#timeline .rail {
+  position: relative;
   flex: 1;
   min-width: 0;
-  height: 10px;
-  margin: 0;
-  appearance: none;
+  height: 14px;
   background: #f1e2b8;
   border: 2px solid #3d2a1a;
   border-radius: 6px;
+}
+
+/* A present: a thin stroke of its colour where it leaves, along the run of the knob's centre (18px knob). */
+#timeline .marks i {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: calc(9px + var(--at) * (100% - 18px));
+  width: 2px;
+  opacity: 0.85;
+}
+
+#timeline input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
   cursor: pointer;
 }
 
 #timeline input::-webkit-slider-thumb {
+  box-sizing: border-box;
   width: 18px;
   height: 24px;
   appearance: none;
@@ -226,8 +247,9 @@
 }
 
 #timeline input::-moz-range-thumb {
-  width: 14px;
-  height: 20px;
+  box-sizing: border-box;
+  width: 18px;
+  height: 24px;
   background: #ffd75e;
   border: 2px solid #3d2a1a;
   border-radius: 5px;
