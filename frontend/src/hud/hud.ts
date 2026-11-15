@@ -212,8 +212,10 @@ export interface Timeline {
   /** The moments at either end of the bar. */
   from: string
   to: string
-  /** Each version, where it leaves along the bar, in its colour, and its name. */
-  versions: { at: number; color: string; name: string }[]
+  /** Each version, where it leaves along the bar, in its colour, its name and its workshop. */
+  versions: { at: number; color: string; name: string; taskType: string | null }[]
+  /** Told the workshop of the version pointed at on the bar, or none any more. */
+  onPoint: (taskType?: string | null) => void
   /** The days the bar goes through, each where it begins: a replay over several days. */
   days: { at: number; label: string }[]
   /** The hour at a fraction of the bar, said when pointed at. */
@@ -225,7 +227,7 @@ export function offerTimeline(bar?: Timeline) {
   timeline.hidden = !bar
   isHeld = false
   if (!bar) return
-  const { onSeek, onSpeed, from, to, versions, hourAt, days } = bar
+  const { onSeek, onSpeed, from, to, versions, hourAt, days, onPoint } = bar
   start.textContent = from
   end.textContent = to
   let pace = 0
@@ -262,10 +264,15 @@ export function offerTimeline(bar?: Timeline) {
     // The version marked under the pointer, if one is close enough to be pointed at.
     const near = versions.find(({ at }) => Math.abs(at - fraction) * (width - THUMB_PX) < NEAR_PX)
     peek.textContent = `${hourAt(fraction)}${near ? ` · ${near.name}` : ''}`
+    // Its workshop lights up, as from a ledger.
+    onPoint(near?.taskType)
     peek.style.left = `${event.clientX - left}px`
     peek.hidden = false
   }
-  track.onpointerleave = () => (peek.hidden = true)
+  track.onpointerleave = () => {
+    peek.hidden = true
+    onPoint()
+  }
   const seek = () => onSeek(Number(track.value) / 1000, isHeld)
   // The knob keeps the pointer until it is let go, wherever that is.
   track.onpointerdown = (event) => {

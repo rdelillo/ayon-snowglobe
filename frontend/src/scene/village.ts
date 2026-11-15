@@ -794,6 +794,8 @@ export class VillageLife {
   /** The timelapse is over, or the player is leaving: the light is that of the real hour again. */
   private releaseLight() {
     this.timelapse = undefined
+    // A workshop lit from the bar goes dark with it.
+    this.world.outline([])
     // The full count that follows a replay is no growth seen live.
     this.isGrowthTold = false
     offerTimeline()
@@ -915,7 +917,8 @@ export class VillageLife {
       onSpeed: (speed) => this.pace(speed),
       from: clockIn(this.span, course.times[0]),
       to: clockIn(this.span, now),
-      versions: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name })),
+      versions: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name, taskType: publish.taskType })),
+      onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
       hourAt: (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
       days: midnightsOf(course).map(({ at, share }) => ({ at: share, label: new Date(at).toLocaleDateString('en', { weekday: 'short' }) })),
     })

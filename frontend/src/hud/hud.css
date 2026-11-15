@@ -531,6 +531,15 @@ body {
   scrollbar-width: thin;
 }
 
+/* While a replay's bar is shown, the news rises above it and the label over its rail: nothing covers what the bar says. */
+body:has(#timeline:not([hidden])) #feed {
+  bottom: 104px;
+}
+
+#timeline {
+  z-index: 1;
+}
+
 /* On a narrow screen the bar of a replay takes its own row, above the tools, and the news rises over it. */
 @media (max-width: 900px) {
   #timeline {
