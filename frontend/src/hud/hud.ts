@@ -25,11 +25,29 @@ const snow = document.createElement('button')
 const replay = document.createElement('button')
 const info = document.createElement('button')
 info.textContent = 'Info'
-info.title = 'Show how many versions each workshop published, on a colour as warm as it was busy'
-info.onclick = () => info.setAttribute('aria-pressed', String(document.body.classList.toggle('info')))
+info.title = 'Show how many versions each workshop published, on a colour as warm as it was busy (I)'
+/** The info view is remembered by this browser, as the snow is. */
+const INFO_KEY = 'village-info'
+const showInfo = (isOn: boolean) => {
+  document.body.classList.toggle('info', isOn)
+  info.setAttribute('aria-pressed', String(isOn))
+}
+try {
+  showInfo(localStorage.getItem(INFO_KEY) === 'true')
+} catch {
+  // Not remembered, and that is all.
+}
+info.onclick = () => {
+  showInfo(!document.body.classList.contains('info'))
+  try {
+    localStorage.setItem(INFO_KEY, String(document.body.classList.contains('info')))
+  } catch {
+    // Not remembered, and that is all.
+  }
+}
 const photo = document.createElement('button')
 photo.textContent = 'Photo'
-photo.title = 'Save a picture of the village, without the signs'
+photo.title = 'Save a picture of the village, without the signs (P)'
 replay.hidden = true
 // The replay menu opens over its button: today live, the last day, the last week.
 const spans = document.createElement('div')
@@ -54,6 +72,14 @@ addEventListener('keydown', (event) => {
   folderList.hidden = spans.hidden = true
 })
 
+// I, P and M press the tools, as in a game: the info view, the photo, the sound. Not while something is typed.
+addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+  const tool = { i: info, p: photo, m: sound }[event.key.toLowerCase()]
+  if (tool && !tool.hidden) tool.click()
+})
+
 // The sound is off until asked for.
 let isSoundOn = false
 sound.onclick = () => {
@@ -65,7 +91,7 @@ sound.onclick = () => {
 /** A tool is a small picture that looks pressed in while it is on; its name and state are said when pointed at. */
 function press(tool: HTMLElement, name: string, isOn: boolean) {
   tool.textContent = name === 'Sound' ? '♪' : '❄'
-  tool.title = `${name}: ${isOn ? 'on' : 'off'}`
+  tool.title = `${name}: ${isOn ? 'on' : 'off'}${name === 'Sound' ? ' (M)' : ''}`
   tool.setAttribute('aria-label', tool.title)
   tool.setAttribute('aria-pressed', String(isOn))
 }
