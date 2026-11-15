@@ -56,12 +56,13 @@ card sums up the day and names the busiest land (never a person). **Photo** save
 the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
 land's gate does), R replays, the space bar shows the whole village, I, P and M press Info, Photo
 and the sound, F shows the frames a second, Escape closes the ledger or goes back to the valley.
-A long ledger can be searched by version, folder or artist.
+A long ledger can be searched by version, folder or artist. A reload goes back into the village
+the tab was in, and the replay speed last chosen is kept.
 Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
-A few secrets are hidden in the village, for who looks closely. The church holds
-them all. Pick a version to open it in AYON or to comment on it, as yourself: AYON refuses what
+A few secrets are hidden in the village, for who looks closely. The church's ledger lists every
+version of the day. Pick a version to open it in AYON or to comment on it, as yourself: AYON refuses what
 you may not do.
 
 ## What it costs the server
@@ -129,10 +130,12 @@ frontend/src/
               people    the artists                    harbour    the canoe
               trimmings campfire, smoke, flags            growth     workshops that grow onto more lots
               transports zipline, drone, conveyor belt    screen     the open-air review's projection
-              eggs      a few secrets
+              eggs      a few secrets                  canals     the canals and their rafts
+              lands     the themed lands, their gates and life
   art/      the 3D models of a free pack, and the figures it lacks (people, boxes, a warehouse, the review, a belt, a canoe)
   hud/      the plaque with the day's score, the signs, the news, the ledger, the tools
   sound.ts  the sounds, synthesised by the browser
+  memory.ts what this browser keeps: villages seen today, the snow, the info view, the replay speed
 tools/simulate.py               a fake studio to develop against
 tools/pack_kit.py               packs the 3D models into one file
 ```

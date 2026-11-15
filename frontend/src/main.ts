@@ -1,3 +1,4 @@
+import { GOLD } from './art/figures'
 import { loadKit, setSnow, toWorld } from './art/kit'
 import { fetchActiveProjects } from './ayon/api'
 import { CREATED } from './ayon/follow'
@@ -5,8 +6,10 @@ import { listen } from './ayon/live'
 import { waitForSession } from './ayon/session'
 import { offerPhoto, offerSnow, showPlaque } from './hud/hud'
 import { versions } from './hud/sign'
-import { recall } from './memory'
+import { recall, store, stored } from './memory'
+import { isModified, isTyping } from './hud/keys'
 import { darkness, hourAt, hourOf } from './model/time'
+import { SMOKE_WINDOW_MS } from './model/village'
 import type { Span } from './model/span'
 import { addMist } from './scene/sky'
 import { buildValley, siteAt, type Site } from './scene/valley'
@@ -15,9 +18,8 @@ import { World } from './scene/world'
 import { Chimneys, greySmoke } from './scene/trimmings'
 
 /** A version created, seen from the valley, rises haloed with this colour. */
-const VALLEY_GOLD = '#ffd75e'
 /** Seen from the valley, a village smokes with the versions created there in the last hour: this many make the thickest smoke. */
-const [SMOKE_MS, THICKEST] = [3_600_000, 20]
+const THICKEST = 20
 /** How large the smoke of a village is drawn, seen from the sky. */
 const VALLEY_SMOKE = 3
 /** How long the village just left keeps its name in gold, back over the valley. */
@@ -36,21 +38,8 @@ function reloadTomorrow() {
 
 /** Which village this tab is in, kept for as long as the tab is open: a reload goes back into it. */
 const VISITED_KEY = 'village-in'
-function keepVisited(project: string | undefined) {
-  try {
-    if (project) sessionStorage.setItem(VISITED_KEY, project)
-    else sessionStorage.removeItem(VISITED_KEY)
-  } catch {
-    // Not kept: a reload shows the valley.
-  }
-}
-function visitedBefore(): string | null {
-  try {
-    return sessionStorage.getItem(VISITED_KEY)
-  } catch {
-    return null
-  }
-}
+const keepVisited = (project: string | undefined) => store(VISITED_KEY, project, true)
+const visitedBefore = () => stored(VISITED_KEY, true)
 
 /** The light follows the real time of day, except while a village replays its day. */
 function followDaylight(world: World) {
@@ -83,7 +72,7 @@ async function start() {
   const puffVillages = () => {
     const now = Date.now()
     for (const site of valley.sites) {
-      const times = (lately.get(site) ?? []).filter((time) => now - time < SMOKE_MS)
+      const times = (lately.get(site) ?? []).filter((time) => now - time < SMOKE_WINDOW_MS)
       lately.set(site, times)
       smoke?.set(site.project.name, toWorld(site.village.church, 2.6), Math.min(1, times.length / THICKEST))
     }
@@ -119,7 +108,7 @@ async function start() {
       nameVillages()
       puffVillages()
       // The village the player is in shows its own versions.
-      if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), VALLEY_GOLD)
+      if (site !== visited && !document.hidden) world.float('+1', toWorld(site.village.church, 4), GOLD)
     },
   })
 
@@ -127,7 +116,7 @@ async function start() {
   // Over the valley, the arrows go from one village to the next, its name in gold; Enter goes into it.
   let picked = -1
   addEventListener('keydown', (event) => {
-    if (visited || !valley.sites.length || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    if (visited || !valley.sites.length || isTyping(event) || isModified(event)) return
     // Enter on a tool presses the tool, not the village.
     if (event.key === 'Enter' && picked >= 0 && !(event.target instanceof HTMLButtonElement)) return enter(valley.sites[picked])
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]

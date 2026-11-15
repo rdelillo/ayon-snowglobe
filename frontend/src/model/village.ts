@@ -116,6 +116,9 @@ export const MOST_PUBLISHES = 1000
 
 /** The pile by the church is a stepped pyramid: its bottom layer is this many versions wide, each layer above one less. */
 export const PILE_SIDE = 5
+/** A chimney smokes for what was published in the last hour, over the valley as in a village. */
+export const SMOKE_WINDOW_MS = 3_600_000
+
 /** An artist who has not published for this long has left the village. */
 export const IDLE_AFTER_MS = 4 * 3_600_000
 

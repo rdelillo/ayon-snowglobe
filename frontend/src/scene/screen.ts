@@ -6,7 +6,7 @@ import { REVIEW_SCALE } from './valley'
 import type { World } from './world'
 
 /** What is projected: a version, the colour of its department, and its thumbnail if AYON has one. */
-export interface Showing {
+interface Showing {
   title: string
   subtitle: string
   color: string

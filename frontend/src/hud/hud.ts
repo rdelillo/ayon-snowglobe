@@ -1,10 +1,12 @@
 import './hud.css'
 import { SPANS, type Span } from '../model/span'
 import { play, setSound } from '../sound'
+import { store, stored } from '../memory'
+import { isModified, isTyping } from './keys'
 import { announce } from './feed'
 
 // The plaque at the top of the screen: the way back, where we are, the count of the day, a folder to narrow the view to.
-// The tools in the bottom right corner: replay the day, the sound, the snow.
+// The tools in the bottom right corner: replay the day, the info view, a photo, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
 // Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
@@ -34,18 +36,10 @@ const showInfo = (isOn: boolean) => {
   document.body.classList.toggle('info', isOn)
   info.setAttribute('aria-pressed', String(isOn))
 }
-try {
-  showInfo(localStorage.getItem(INFO_KEY) === 'true')
-} catch {
-  // Not remembered, and that is all.
-}
+showInfo(stored(INFO_KEY) === 'true')
 info.onclick = () => {
   showInfo(!document.body.classList.contains('info'))
-  try {
-    localStorage.setItem(INFO_KEY, String(document.body.classList.contains('info')))
-  } catch {
-    // Not remembered, and that is all.
-  }
+  store(INFO_KEY, String(document.body.classList.contains('info')))
 }
 const photo = document.createElement('button')
 photo.textContent = 'Photo'
@@ -76,8 +70,7 @@ addEventListener('keydown', (event) => {
 
 // I, P and M press the tools, as in a game: the info view, the photo, the sound. Not while something is typed.
 addEventListener('keydown', (event) => {
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+  if (isTyping(event) || isModified(event) || event.repeat) return
   const tool = { i: info, p: photo, m: sound }[event.key.toLowerCase()]
   if (tool && !tool.hidden) tool.click()
 })
@@ -113,20 +106,10 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
     onChoice(isSnowy)
   }
   // A browser may refuse to remember: the snow is then simply off at the next visit.
-  let remembered = false
-  try {
-    remembered = localStorage.getItem(SNOW_KEY) === 'true'
-  } catch {
-    // Not remembered, and that is all.
-  }
-  choose(remembered)
+  choose(stored(SNOW_KEY) === 'true')
   snow.onclick = () => {
     choose(!isSnowy)
-    try {
-      localStorage.setItem(SNOW_KEY, String(isSnowy))
-    } catch {
-      // Not remembered, and that is all.
-    }
+    store(SNOW_KEY, String(isSnowy))
   }
 }
 
@@ -207,7 +190,7 @@ const SPEEDS = [1, 2, 4]
 const SPEED_KEY = 'village-replay-speed'
 
 /** The bar of a replay, as offered by the village. */
-export interface Timeline {
+interface Timeline {
   /** Told each move along the bar, as a fraction of it, and whether the knob is still held. */
   onSeek: (fraction: number, isHeld: boolean) => void
   /** Told each change of speed. */
@@ -234,12 +217,7 @@ export function offerTimeline(bar?: Timeline) {
   start.textContent = from
   end.textContent = to
   // The speed last chosen is kept by this browser, as the snow is: a replay starts at it.
-  let pace = 0
-  try {
-    pace = Math.max(0, SPEEDS.indexOf(Number(localStorage.getItem(SPEED_KEY))))
-  } catch {
-    // Not remembered: at its own pace.
-  }
+  let pace = Math.max(0, SPEEDS.indexOf(Number(stored(SPEED_KEY))))
   const showSpeed = () => {
     speed.textContent = `×${SPEEDS[pace]}`
     speed.title = `Replay speed: ×${SPEEDS[pace]}`
@@ -250,11 +228,7 @@ export function offerTimeline(bar?: Timeline) {
     pace = (pace + 1) % SPEEDS.length
     showSpeed()
     onSpeed(SPEEDS[pace])
-    try {
-      localStorage.setItem(SPEED_KEY, String(SPEEDS[pace]))
-    } catch {
-      // Not remembered, and that is all.
-    }
+    store(SPEED_KEY, String(SPEEDS[pace]))
   }
   skip.onclick = () => onSeek(1, false)
   marks.replaceChildren(

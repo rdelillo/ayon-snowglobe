@@ -3,7 +3,7 @@ import { hourAt } from '../model/time'
 import type { Publish } from '../model/village'
 
 /** What the reader of a ledger can do with a version, as the connected user. */
-export interface LedgerActions {
+interface LedgerActions {
   /** The address of a version's page in AYON. */
   pageOf: (publish: Publish) => string
   /** Comment on a version; rejects when AYON refuses. */
@@ -16,7 +16,7 @@ export interface LedgerActions {
 }
 
 /** A tab of the ledger: the versions it keeps, under a name. */
-export interface Tab {
+interface Tab {
   label: string
   holds: (publish: Publish) => boolean
 }
@@ -24,7 +24,7 @@ export interface Tab {
 /** The latest versions are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
 const ROWS_AT_A_TIME = 100
 
-// The ledger of a building: its versions of the day, and for the picked one, a link to AYON and a comment to write.
+// The ledger of a place, a land, a counter or a version: its versions of the day, and for the picked one, a link to AYON and a comment to write.
 const ledger = document.getElementById('ledger')!
 // For a screen reader, a panel named by its title.
 ledger.setAttribute('role', 'dialog')
@@ -72,7 +72,7 @@ let shown: Publish[] = []
 /** The tab picked, by its label; '' for all the versions. */
 let tab = ''
 
-/** Open the ledger of a building, empty until it is filled. */
+/** Open a ledger, empty until it is filled. */
 export function openLedger(forReader: LedgerActions) {
   closeLedger()
   actions = forReader
@@ -80,7 +80,7 @@ export function openLedger(forReader: LedgerActions) {
 }
 
 /**
- * Write the versions of the building, latest first. The picked version stays picked while it is listed.
+ * Write the versions of the ledger, latest first. The picked version stays picked while it is listed.
  * `sorts` are the tabs offered besides all of them: only those that keep some versions show, each with its count.
  */
 export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
@@ -110,7 +110,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   shown = versions.slice(0, listed)
   // Nothing to click, nothing to explain.
   help.hidden = versions.length === 0
-  rows.replaceChildren(...versions.slice(0, listed).map(rowOf))
+  rows.replaceChildren(...shown.map(rowOf))
   const unlisted = versions.length - listed
   if (unlisted > 0) {
     const rest = rows.appendChild(document.createElement('li'))

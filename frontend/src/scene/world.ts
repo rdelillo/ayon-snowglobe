@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { isModified, isTyping } from '../hud/keys'
 import { MapControls } from 'three/addons/controls/MapControls.js'
 import { copyOf, WATER } from '../art/kit'
 
@@ -29,7 +30,7 @@ const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x3
 const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
 const UNDER_PX = 46
-/** What a label names: places and people give way to one another, a reward passes over them. */
+/** What a label names: places and lands give way to one another, a reward passes over them. */
 type Kind = 'place' | 'reward' | 'land'
 /** The lake around the valley is this wide: far beyond any map. */
 const LAKE = 20_000
@@ -174,8 +175,7 @@ export class World {
     parent.append(meter)
     let [counted, countedSince] = [0, 0]
     addEventListener('keydown', (event) => {
-      if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      if (event.key.toLowerCase() !== 'f' || isModified(event) || isTyping(event) || event.repeat) return
       meter.hidden = !meter.hidden
       meter.textContent = '… fps'
     })
@@ -337,11 +337,12 @@ export class World {
     }
   }
 
-  /** The width of the view framed last, before any glance closer; and how to stop the journey under way. */
+  /** The width of the view framed last, before any glance closer. */
   private homeWidth = 1
+  /** How to stop the journey under way, if any. */
+  private journey?: () => void
   /** Outline buildings in gold, as when pointed at, from outside the map: a line of a ledger pointed at. None takes it away. */
   outline: (shapes: Shape[]) => void = () => {}
-  private journey?: () => void
 
   /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
   private readonly travelling = new Map<THREE.Object3D, string>()

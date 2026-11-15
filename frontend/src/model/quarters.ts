@@ -37,3 +37,10 @@ export const LANDS: Record<Quarter, Land> = {
   shots: { name: 'Studio Row', buildings: ['tavern', 'barracks', 'archeryrange'], roof: 'blue', ground: 0x9a9aa6, props: ['tent', 'crate_B_small', 'bucket_water', 'tent'] },
   others: { name: 'Market Lane', buildings: ['market', 'home_A', 'home_B'], roof: 'yellow', ground: 0xe6d6a8, props: ['wheelbarrow', 'crate_B_small', 'barrel', 'sack'] },
 }
+
+/** How many of these versions each land made, the busiest first: those without a task type belong to no land. */
+export function countByLand(taskTypes: (string | null)[]): [Quarter, number][] {
+  const byLand = new Map<Quarter, number>()
+  for (const taskType of taskTypes) if (taskType) byLand.set(quarterOf(taskType), (byLand.get(quarterOf(taskType)) ?? 0) + 1)
+  return [...byLand].sort(([, one], [, other]) => other - one)
+}

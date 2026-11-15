@@ -452,7 +452,8 @@
 }
 
 /* The info view, as in a city builder: each sign says its count, on a colour from cool to warm with how busy it was. */
-.label.sign .count {
+.label.sign .count,
+.label.land .count {
   display: none;
   font-size: inherit;
 }
@@ -460,11 +461,6 @@
 .info .label.sign .count,
 .info .label.land .count {
   display: inline;
-}
-
-.label.land .count {
-  display: none;
-  font-size: inherit;
 }
 
 .info .label.sign[data-heat='0'] {

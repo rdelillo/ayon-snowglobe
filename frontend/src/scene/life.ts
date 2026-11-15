@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PAD_TOP, box } from '../art/figures'
+import { GOLD, PAD_TOP, box } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
@@ -45,7 +45,7 @@ const WAYS = ['cart', 'zipline'] as const
 /** A cartload is wrapped in brown paper and tied in red. */
 const [KRAFT, TWINE] = [0xc58a4e, 0xe0452f]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
-const [HARVEST_GOLD, HARVEST_RIBBON, SENT_BACK_RED] = ['#ffd75e', '#c8402f', '#ff5a45']
+const [HARVEST_RIBBON, SENT_BACK_RED] = ['#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
 const [SPARKS, SPARKS_S] = [12, 0.8]
 
@@ -159,7 +159,7 @@ function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Obj
   })
 }
 
-/** Sparks fly from a roof: a workshop at work, or the church when a cartload is full. */
+/** Sparks fly from a point: a workshop at work, the pile as a box comes in, a forge. */
 export function bustle(world: World, roof: THREE.Vector3) {
   const sparks = Array.from({ length: SPARKS }, () => world.add(SHAPES.spark.clone()))
   let age = 0
@@ -192,13 +192,13 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const { village } = site
   // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
   const door = placeOf(village.stock)
+  const pileTop = () => toWorld(village.stock, PILE_TOP)
   const bounce = () => {
     play('arrival')
     onArrival()
-    if (!inHaste) bustle(world, toWorld(village.stock, PILE_TOP))
+    if (!inHaste) bustle(world, pileTop())
   }
   const department = village.departments.get(taskType ?? '')
-  const pileTop = () => toWorld(village.stock, PILE_TOP)
 
   if (arrival === 'parachute' || !department) {
     // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
@@ -213,7 +213,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   let awaited = suppliers.length
   const send = () => {
     // A render from the farm flies in under a drone.
-    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), box(HARVEST_GOLD, HARVEST_RIBBON), inHaste, bounce)
+    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), box(GOLD, HARVEST_RIBBON), inHaste, bounce)
     const roof = roofs.get(taskType!)!
     if (!inHaste) bustle(world, roof)
     // Each workshop has its own way to the pile, always the same: on a cart, or down a zipline from its roof.
@@ -265,8 +265,10 @@ export function cartOff(setting: Setting) {
   convey(setting.world, beltOf(setting.site.village), parcel)
 }
 
-/** A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red. */
-/** `name`, the version's, is what its box answers when pointed at on its way, as any box on a cart does. */
+/**
+ * A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red.
+ * `name`, the version's, is what its box answers when pointed at on its way, as any box on a cart does.
+ */
 export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour, name?: string) {
   const { village } = setting.site
   const warehouse = placeOf(village.warehouse)

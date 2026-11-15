@@ -15,13 +15,13 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { busiestHour, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, type Publish, type Village } from '../model/village'
+import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
-import { LANDS, quarterOf, type Quarter } from '../model/quarters'
+import { countByLand, LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
@@ -31,6 +31,8 @@ import { setAmbience, type Ambience } from '../sound'
 import { seasonOf } from '../model/season'
 import type { Site } from './valley'
 import type { Target, World } from './world'
+import { GOLD } from '../art/figures'
+import { isTyping } from '../hud/keys'
 
 /** The day so far is replayed in at most this many milliseconds: when entering a village, or on request. */
 const REPLAY_MS = 45_000
@@ -45,13 +47,11 @@ const LIVE_BACKLOG_MS = 30_000
 /** When the replay ends, what became of the day's versions is shown one thing after the other, this far apart. */
 const VERDICT_MS = 600
 /** The canoe that takes the whole day's deliveries away rises its count in this colour. */
-const DELIVERED_GOLD = '#ffd75e'
 /** Two presses of Escape closer than this are one gesture. */
 const SAME_GESTURE_MS = 700
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
-const SMOKE_WINDOW_MS = 3_600_000
 const THICKEST_SMOKE = 5
 /** A review session is considered over when nobody has commented or changed a status for this long. */
 const REVIEW_QUIET_MS = 10 * 60_000
@@ -104,8 +104,8 @@ interface Timelapse {
 const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', others: 'murmur' }
 const HEARD_WITHIN = 9
 
-/** Said once per visit of the page, in the first village entered: what a version is. */
-let isMetaphorTold = false
+/** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
+let isHintTold = false
 
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
@@ -182,8 +182,8 @@ export class VillageLife {
   private shownClock = ''
   /** Whether what became of the day's versions is still to be shown, once the replay ends. */
   private isVerdictDue = false
-  /** The open ledger, if any: its title (a building, an artist, an hour, a counter, a version) and the versions it lists. */
-  private ledger?: { title: string; holds: (publish: Publish) => boolean; isCounted: boolean }
+  /** The open ledger, if any: its title (a building, a land, a counter, a line of the day's card, a version) and the versions it lists. */
+  private ledger?: { title: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, hideRecap, clearFeed, () => showScore(), () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
@@ -216,7 +216,7 @@ export class VillageLife {
     // Escape closes the open ledger, or takes the player back to the valley: once per press, and never over a comment being written.
     let ledgerClosedAt = 0
     const onKey = (event: KeyboardEvent) => {
-      const isWriting = (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) && event.target.value !== ''
+      const isWriting = isTyping(event) && (event.target as HTMLInputElement).value !== ''
       if (event.key !== 'Escape' || event.repeat || isWriting) return
       // A second press right after the one that closed a ledger is the same gesture: it does not leave the village.
       if (this.ledger) {
@@ -333,8 +333,7 @@ export class VillageLife {
       // A single count on the plaque: what became of the versions is told by the review, the canoe, and when pointed at.
       showScore(!this.isTold ? [] : [published])
     }
-    // Once the village is awake, the day can be seen again: one replay at a time.
-    // A day of a single version, or none, is no day to replay.
+    // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
@@ -346,8 +345,7 @@ export class VillageLife {
     })
     if (this.ledger) {
       const listed = publishes.filter(this.ledger.holds).reverse()
-      // A person's ledger wears their name only: nobody is counted against anybody.
-      const { title, isCounted } = this.ledger
+      const { title } = this.ledger
       // What became of the versions sorts them, once it is told: not during a replay, which would spoil its end.
       const sorts = !this.areFatesTold
         ? []
@@ -356,7 +354,7 @@ export class VillageLife {
             { label: 'Sent back', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
-      fillLedger(isCounted ? `${title} · ${versions(listed.length)} ${this.words}${this.where()}` : `${title}${this.where()}`, listed, sorts)
+      fillLedger(`${title} · ${versions(listed.length)} ${this.words}${this.where()}`, listed, sorts)
     }
   }
 
@@ -383,9 +381,9 @@ export class VillageLife {
   }
 
   /** Open a ledger under a title: those of the day's versions it holds, latest first. */
-  private openLedger(title: string, holds: (publish: Publish) => boolean, isCounted = true) {
+  private openLedger(title: string, holds: (publish: Publish) => boolean) {
     const { session, village } = this
-    this.ledger = { title, holds, isCounted }
+    this.ledger = { title, holds }
     openLedger({
       pageOf: (publish) => versionPage(village.project, publish.id),
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
@@ -426,9 +424,7 @@ export class VillageLife {
       const { full, loose, toNext } = cartloads(count)
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
       // Which lands they came from, the busiest first: the pile's colours, told.
-      const byLand = new Map<Quarter, number>()
-      for (const { taskType } of today().publishes) if (taskType) byLand.set(quarterOf(taskType), (byLand.get(quarterOf(taskType)) ?? 0) + 1)
-      const lands = [...byLand].sort(([, one], [, other]) => other - one).map(([land, made]) => `${LANDS[land].name} ${made}`)
+      const lands = countByLand(today().publishes.map(({ taskType }) => taskType)).map(([land, made]) => `${LANDS[land].name} ${made}`)
       return [`Pile · ${versions(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`, ...lands].join(' · ')
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
@@ -513,7 +509,7 @@ export class VillageLife {
     // Not while something is being typed or chosen.
     const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      if (isTyping(event)) return
       // On a button, the space bar and the arrows are the button's: pressing it, moving through a menu.
       if (event.target instanceof HTMLButtonElement && (event.key === ' ' || event.key.startsWith('Arrow'))) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -569,8 +565,8 @@ export class VillageLife {
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
-    if (!isMetaphorTold) announce('Point at anything to learn more.')
-    isMetaphorTold = true
+    if (!isHintTold) announce('Point at anything to learn more.')
+    isHintTold = true
   }
 
   /** A village nobody touched for a while, where nothing is being published, shows its day again: something to watch on a screen left open. */
@@ -831,12 +827,10 @@ export class VillageLife {
     sentBackFrom.forEach((taskType, nth) => this.world.after(nth * VERDICT_MS, () => showFate(this.setting, 'sentBack', taskType, this.harbour)))
     // The numbers come with the canoe: the verdict is played, then told.
     this.world.after(sentBackFrom.length * VERDICT_MS, () => {
-      if (delivered) this.harbour.sail(DELIVERED_GOLD, `${delivered} delivered`)
+      if (delivered) this.harbour.sail(GOLD, `${delivered} delivered`)
       // The card of the day: what happened, and the land that made the most; never a person.
-      const byLand = new Map<Quarter, number>()
-      for (const { taskType } of publishes) if (taskType) byLand.set(quarterOf(taskType), (byLand.get(quarterOf(taskType)) ?? 0) + 1)
       // A land is the busiest only if it made more than every other.
-      const [busiest, next] = [...byLand].sort(([, one], [, other]) => other - one)
+      const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
       const isBusiest = busiest && (!next || busiest[1] > next[1])
       const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
       showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [

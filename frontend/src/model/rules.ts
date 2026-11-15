@@ -40,7 +40,7 @@ function matches(expression: string, text: string): boolean {
 }
 
 /** How the day stands: versions published, those in a review session, sent back, and delivered. */
-export interface Tally {
+interface Tally {
   made: number
   inReview: number
   sentBack: number

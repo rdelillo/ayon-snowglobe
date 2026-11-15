@@ -21,7 +21,9 @@ function figure(parts: Part[]): THREE.Mesh {
   return whole
 }
 
-const [FUR, RED, SKIN, LEATHER, BARK, GOLD] = [0x6b4a2f, 0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a, 0xffd75e]
+const [FUR, RED, SKIN, LEATHER, BARK] = [0x6b4a2f, 0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a]
+/** The gold of the game: ribbons, rewards, the renders of the farm, the deliveries. */
+export const GOLD = '#ffd75e'
 const [EYE, NOSE, CREAM] = [0x2a1c14, 0xe89a7a, 0xfff3d6]
 /** People are larger than life, to be seen from above the roofs. */
 const TALL = 2.1

@@ -160,7 +160,7 @@ export function distance(a: Hex, b: Hex): number {
 }
 
 /** The hexagons at `radius` steps from one, in a round: from the east, anticlockwise. */
-export function ringOf(centre: Hex, radius: number): Hex[] {
+function ringOf(centre: Hex, radius: number): Hex[] {
   const ring: Hex[] = []
   let hex = step(centre, EAST, radius)
   for (const direction of [NORTH_WEST, WEST, SOUTH_WEST, SOUTH_EAST, EAST, NORTH_EAST]) {
@@ -203,7 +203,7 @@ const SIDES = [
 /** A street runs this many hexagons at most before it ends; this share of them end on a small square. */
 const [LONGEST_STREET, SQUARE_SHARE] = [4, 0.35]
 /** A workshop stands on one lot, and spreads onto at most this many in all. */
-export const MOST_LOTS = 3
+const MOST_LOTS = 3
 /** How far the lane and the road to the mill could ever have to go: their way is kept free that far. */
 const KEPT = 60
 

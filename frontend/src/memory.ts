@@ -11,13 +11,33 @@ export interface Seen {
   upTo: number
 }
 
+/** A value this browser keeps under `key`, or null: a browser may refuse to keep anything. `forTab`: kept for the tab only. */
+export function stored(key: string, forTab = false): string | null {
+  try {
+    return (forTab ? sessionStorage : localStorage).getItem(key)
+  } catch {
+    return null
+  }
+}
+
+/** Keep `value` under `key`, or forget what was kept when there is none. A browser that refuses simply keeps nothing. */
+export function store(key: string, value: string | undefined, forTab = false) {
+  try {
+    const place = forTab ? sessionStorage : localStorage
+    if (value === undefined) place.removeItem(key)
+    else place.setItem(key, value)
+  } catch {
+    // Not kept, and that is all.
+  }
+}
+
 const KEY = 'village-seen'
 const today = () => new Date().toDateString()
 
 /** The villages seen today, by project. A browser may refuse to remember: then none was seen. */
 export function recall(): Record<string, Seen> {
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    const kept = JSON.parse(stored(KEY) ?? '{}')
     return kept.day === today() ? (kept.villages ?? {}) : {}
   } catch {
     return {}
@@ -26,9 +46,5 @@ export function recall(): Record<string, Seen> {
 
 /** Remember how a village stood when the player left it. */
 export function remember(project: string, seen: Seen) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ day: today(), villages: { ...recall(), [project]: seen } }))
-  } catch {
-    // Not remembered, and that is all.
-  }
+  store(KEY, JSON.stringify({ day: today(), villages: { ...recall(), [project]: seen } }))
 }
