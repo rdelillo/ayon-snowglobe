@@ -678,7 +678,7 @@ export class VillageLife {
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
-    if (!isHintTold) announce('Point at anything to learn more.')
+    if (!isHintTold) announce('Point at anything to learn more; point at the plaque for the keys.')
     isHintTold = true
   }
 
