@@ -329,7 +329,7 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
  * The day's score: a small counter for each thing counted, named in a word, with more about it when pointed at.
  * A click on one does its `onClick`, or says in the news what it counts. None over the valley.
  */
-export function showScore(counters: { name: string; count: number; about: string; onClick?: () => void }[] = []) {
+export function showScore(counters: { name: string; count: number | string; about: string; onClick?: () => void }[] = []) {
   score.hidden = counters.length === 0
   // Counters are kept from one telling to the next, so that one being pointed at or pressed is still there.
   while (score.children.length > counters.length) score.lastElementChild!.remove()

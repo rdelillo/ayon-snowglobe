@@ -160,6 +160,8 @@ export class VillageLife {
   private readonly thumbnails = new Map<string, ImageBitmap | null>()
   /** The thumbnails asked for, each asked once: answered by the image, or none. */
   private readonly thumbnailAsks = new Map<string, Promise<ImageBitmap | null>>()
+  /** Whether AYON told only the latest part of the span, as it tells at most so many at once: then every count is at least so many. */
+  private isCut = false
   /** Whether AYON has told the day: until then, nothing is counted. */
   private isTold = false
   private harbour!: Harbour
@@ -357,7 +359,7 @@ export class VillageLife {
       // The score of the day; before the rules are known, only what was published.
       const { made } = tallyOf(publishes, this.rules)
       showPlaque(`${this.named(project)}${this.spanTag}`, this.wayBack())
-      const published = { name: 'published', count: made, about: `Versions published ${this.words}`, onClick: () => this.openLedger('Published', () => true) }
+      const published = { name: 'published', count: `${made}${this.isCut ? '+' : ''}`, about: `Versions published ${this.words}`, onClick: () => this.openLedger('Published', () => true) }
       // A single count on the plaque: what became of the versions is told by the review, the canoe, and when pointed at.
       showScore(!this.isTold ? [] : [published])
     }
@@ -435,7 +437,8 @@ export class VillageLife {
    * than it says: then every count is at least so many, '12+ versions'.
    */
   private counted(count: number): string {
-    return this.village.publishes.length >= MOST_PUBLISHES ? `${count}+ version${count === 1 ? '' : 's'}` : versions(count)
+    // At least one is still 'versions': '1+ versions'.
+    return this.isCut ? `${count}+ versions` : versions(count)
   }
 
   /** What pointing at the news of a version does: light up its workshop's buildings, as from a ledger. */
@@ -497,14 +500,14 @@ export class VillageLife {
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
       // Which lands they came from, the busiest first: the pile's colours, told.
       // Past what AYON tells, the counts are at least so many, and the cartloads are not known.
-      const isCut = this.village.publishes.length >= MOST_PUBLISHES
+      const { isCut } = this
       const lands = countByLand(today().publishes.map(({ taskType }) => taskType)).map(([land, made]) => `${LANDS[land].name} ${made}${isCut ? '+' : ''}`)
       if (isCut) return [`Pile · ${this.counted(count)} ${this.words}`, ...lands].join(' · ')
       return [`Pile · ${this.counted(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`, ...lands].join(' · ')
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
-      return `Warehouse · ${full}${this.village.publishes.length >= MOST_PUBLISHES ? '+' : ''} cartload${full === 1 ? '' : 's'} put away ${this.words} (${this.counted(full * CARTLOAD)})`
+      return `Warehouse · ${full}${this.isCut ? '+' : ''} cartload${full === 1 ? '' : 's'} put away ${this.words} (${this.counted(full * CARTLOAD)})`
     })
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       // What its screen shows, once what became of the versions is told: not during a replay, which would spoil its end.
@@ -514,7 +517,7 @@ export class VillageLife {
     offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${this.counted(count)} dropped ${this.words}`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered ${this.words}`)
-    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of the versions published ${this.words} delivered`)
+    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count}${this.isCut ? '+' : ''} of the versions published ${this.words} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     this.undo.push(
       () => this.projection.dispose(),
@@ -728,7 +731,7 @@ export class VillageLife {
     // The version seen arriving that fills the pile is told: the cartload is full. Not while the day is replayed,
     // when the pile is behind the day; nor for a version of another folder than the one in view.
     const { full, loose } = cartloads(stocked.length)
-    if (isSeen && publish && !this.replaying && inFolder(publish, this.folder) && full && !loose) {
+    if (isSeen && publish && !this.replaying && !this.isCut && inFolder(publish, this.folder) && full && !loose) {
       announce(`Cartload ${full} is full: ${this.counted(stocked.length)} ${this.words}`, () => this.openLedger('Church', () => true))
     }
   }
@@ -766,7 +769,7 @@ export class VillageLife {
     this.growth.show(byDepartment, SPANS[this.span].days, grown)
     this.isGrowthTold = this.isTold
     // In the info view, each land's name says how many its workshops made, as their signs do.
-    const cut = this.village.publishes.length >= MOST_PUBLISHES ? '+' : ''
+    const cut = this.isCut ? '+' : ''
     for (const [land, count] of this.landCounts) count.textContent = ` · ${[...byDepartment].filter(([taskType]) => quarterOf(taskType) === land).reduce((sum, [, made]) => sum + made, 0)}${cut}`
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
@@ -818,7 +821,8 @@ export class VillageLife {
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
-    if (!this.isTold && this.village.publishes.length >= MOST_PUBLISHES) announce(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
+    if (!this.isTold) this.isCut = this.village.publishes.length >= MOST_PUBLISHES
+    if (!this.isTold && this.isCut) announce(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
     if (live.length) this.lastStirAt = Date.now()
@@ -913,7 +917,7 @@ export class VillageLife {
    */
   private moments(): Moment[] {
     // The moments are those of a day: over another span, there are none.
-    return this.span !== 'live' || this.folder || this.village.publishes.length >= MOST_PUBLISHES ? [] : momentsOf(this.village.publishes)
+    return this.span !== 'live' || this.folder || this.isCut ? [] : momentsOf(this.village.publishes)
   }
 
   /** Tell the moments of the day that happened from one moment up to another, at the hour of the first: in one line, so that the news is not flooded. */
@@ -952,7 +956,7 @@ export class VillageLife {
     sentBackFrom.forEach((taskType, nth) => this.world.after(nth * VERDICT_MS, () => showFate(this.setting, 'sentBack', taskType, this.harbour)))
     // The numbers come with the canoe: the verdict is played, then told.
     this.world.after(sentBackFrom.length * VERDICT_MS, () => {
-      if (delivered) this.harbour.sail(GOLD, `${delivered} delivered`)
+      if (delivered) this.harbour.sail(GOLD, `${delivered}${this.isCut ? '+' : ''} delivered`)
       this.showDayCard()
       this.tellFates()
     })
@@ -966,7 +970,8 @@ export class VillageLife {
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
     // A land is the busiest only if it made more than every other; and only on a whole count: past what AYON tells,
     // the versions left out could make another land, or another day, the busiest.
-    const isWhole = this.village.publishes.length < MOST_PUBLISHES
+    const isWhole = !this.isCut
+    const plus = this.isCut ? '+' : ''
     const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
     const isBusiest = isWhole && busiest && (!next || busiest[1] > next[1])
     const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
@@ -975,10 +980,10 @@ export class VillageLife {
     showRecap(`${this.village.project} · ${this.span === 'live' ? 'today so far' : SPANS[this.span].words}${this.where()}`, [
       // AYON tells at most so many: beyond, the count is that and more.
       // Each line opens the ledger of what it counts.
-      [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
-      [inReview, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
-      [sentBack.length, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
-      [delivered, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
+      [`${made}${plus}`, made === 1 && !plus ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
+      [`${inReview}${plus}`, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
+      [`${sentBack.length}${plus}`, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
+      [`${delivered}${plus}`, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
       ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
       // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
       ...(peakDay ? [[peakDay.count, `on ${new Date(peakDay.day).toLocaleDateString('en', { weekday: 'long' })}, the busiest day`] as [number, string]] : []),
@@ -1003,7 +1008,7 @@ export class VillageLife {
     const isNew = (publish: Publish) => publish.publishedAt > (seen?.upTo ?? 0)
     for (const publish of day) if (!isNew(publish)) this.stocked.add(publish.id)
     const news = day.filter(isNew)
-    if (seen) announce(news.length ? `Since your last look at ${hourAt(seen.at)}: ${this.counted(news.length)}` : `Nothing new since your last look at ${hourAt(seen.at)}.`)
+    if (seen) announce(news.length ? `Since your last look at ${hourAt(seen.at)}: ${versions(news.length)}` : `Nothing new since your last look at ${hourAt(seen.at)}.`)
     this.showArrivals(news, 'day')
   }
 
