@@ -605,3 +605,17 @@ textarea:focus-visible {
   outline: 3px solid #ffd75e;
   outline-offset: 2px;
 }
+
+/* The showcase, on a screen in a hall: the plaque, the tools and the replay's bar fade away; the news stays. */
+#hud,
+#tools,
+#timeline {
+  transition: opacity 0.8s;
+}
+
+.showcase #hud,
+.showcase #tools,
+.showcase #timeline {
+  opacity: 0;
+  pointer-events: none;
+}

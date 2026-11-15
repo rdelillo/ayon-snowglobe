@@ -24,6 +24,8 @@ const THICKEST = 20
 const VALLEY_SMOKE = 3
 /** How long the village just left keeps its name in gold, back over the valley. */
 const LEFT_GLOW_MS = 6000
+/** Whether this tab is touring the valley, kept for the tab. */
+const TOUR_KEY = 'village-tour'
 /** A tour of the valley stays this long in each village, pausing this long on the way in and out. */
 const [TOUR_VILLAGE_MS, TOUR_PAUSE_MS] = [3 * 60_000, 4000]
 
@@ -122,10 +124,19 @@ async function start() {
   const stopTour = () => {
     clearTimeout(touring)
     touring = 0
+    store(TOUR_KEY, undefined, true)
     removeEventListener('pointerdown', stopTour)
     removeEventListener('keydown', stopTour)
   }
+  const startTour = (nth: number) => {
+    // Added while a key is handled: it does not stop the tour it starts.
+    addEventListener('pointerdown', stopTour)
+    addEventListener('keydown', stopTour)
+    tour(nth)
+  }
   const tour = (nth: number) => {
+    // Kept for the tab: the reload at midnight goes on with the tour.
+    store(TOUR_KEY, 'on', true)
     const site = valley.sites[nth % valley.sites.length]
     enter(site)
     // Once the village is told, its own showcase starts; after a while the next village.
@@ -144,10 +155,7 @@ async function start() {
     // Enter on a tool presses the tool, not the village.
     if (event.key === 'Enter' && picked >= 0 && !(event.target instanceof HTMLButtonElement)) return enter(valley.sites[picked])
     if (event.key.toLowerCase() === 'd' && !event.repeat) {
-      // Added while this key is handled: it does not stop the tour it starts.
-      addEventListener('pointerdown', stopTour)
-      addEventListener('keydown', stopTour)
-      return tour(Math.max(0, picked))
+      return startTour(Math.max(0, picked))
     }
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
     if (!step) return
@@ -210,7 +218,8 @@ async function start() {
   overValley()
   // Reloaded while in a village, as at midnight or by the player: back into it, today.
   const was = valley.sites.find((site) => site.project.name === visitedBefore())
-  if (was) enter(was)
+  if (stored(TOUR_KEY, true)) startTour(was ? valley.sites.indexOf(was) : 0)
+  else if (was) enter(was)
   reloadTomorrow()
   followDaylight(world)
   // A picture of what is in view, named after the village visited or the valley.

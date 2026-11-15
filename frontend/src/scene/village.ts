@@ -304,8 +304,11 @@ export class VillageLife {
     return { label: 'Valley', onClick: () => this.leave(this.onLeave) }
   }
 
-  /** Start the showcase, as the D key does: for a tour of the valley's villages. */
-  showcase = () => {}
+  /** Start the showcase, as the D key does: for a tour of the valley's villages. Asked before the village is awake, it starts once it is. */
+  showcase = () => {
+    this.isShowcaseDue = true
+  }
+  private isShowcaseDue = false
 
   /** Go back to the valley, as the plaque's button does. */
   goBack() {
@@ -603,6 +606,7 @@ export class VillageLife {
       if (!showing) return
       clearInterval(showing)
       showing = 0
+      document.body.classList.remove('showcase')
       removeEventListener('pointerdown', stopShowcase)
       if (!this.hasLeft) announce('Showcase stopped.')
     }
@@ -624,10 +628,13 @@ export class VillageLife {
       }
       next()
       showing = window.setInterval(next, SHOWCASE_STEP_MS)
+      // A screen in a hall needs no plaque nor tools: they fade away until the showcase stops.
+      document.body.classList.add('showcase')
       addEventListener('pointerdown', stopShowcase)
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
     })
     this.undo.push(stopShowcase)
+    if (this.isShowcaseDue) showcase()
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
     // The campfire lights the plaza.
