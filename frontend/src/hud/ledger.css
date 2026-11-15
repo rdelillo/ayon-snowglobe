@@ -29,6 +29,24 @@
   font-size: 20px;
 }
 
+/* The search of a long ledger: a strip of parchment to write on. */
+#ledger input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: #3d2a1a;
+  background: #fbf3dc;
+  border: 2px solid #a88a55;
+  border-radius: 6px;
+}
+
+#ledger input[type='search']:focus {
+  border-color: #3d2a1a;
+  outline: none;
+}
+
 /* The tabs of the ledger: small wooden buttons, the one picked pressed in. */
 #ledger .tabs {
   display: flex;

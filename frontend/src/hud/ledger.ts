@@ -45,7 +45,18 @@ link.rel = 'noopener'
 text.required = true
 send.textContent = 'Send comment'
 form.append(link, text, send, note)
-ledger.append(close, heading, help, tabs, rows, form)
+// A long ledger can be searched: by the name of a version, its folder or its artist.
+const search = document.createElement('input')
+search.type = 'search'
+search.placeholder = 'Find a version, a folder, an artist'
+search.setAttribute('aria-label', search.placeholder)
+search.oninput = () => {
+  listed = ROWS_AT_A_TIME
+  fillLedger(filled.title, filled.presents, filled.sorts)
+}
+/** A ledger longer than this offers the search. */
+const SEARCHED_FROM = 8
+ledger.append(close, heading, help, search, tabs, rows, form)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
@@ -88,7 +99,10 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
       return button
     }),
   )
-  const presents = all.filter(offered.find(({ label }) => label === tab)!.holds)
+  search.hidden = all.length <= SEARCHED_FROM
+  const query = search.hidden ? '' : search.value.trim().toLowerCase()
+  const isFound = (publish: Publish) => !query || [publish.name, publish.folderPath, publish.author].some((text) => text.toLowerCase().includes(query))
+  const presents = all.filter(offered.find(({ label }) => label === tab)!.holds).filter(isFound)
   shown = presents.slice(0, listed)
   // Nothing to click, nothing to explain.
   help.hidden = presents.length === 0
@@ -108,6 +122,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
 
 export function closeLedger() {
   actions?.onPoint()
+  search.value = ''
   shown = []
   tab = 'All'
   ledger.hidden = true
