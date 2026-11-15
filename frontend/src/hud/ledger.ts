@@ -56,7 +56,26 @@ send.textContent = 'Send comment'
 const thumb = document.createElement('canvas')
 thumb.className = 'thumb'
 thumb.hidden = true
-form.append(thumb, link, text, send, note)
+// Beside the link, a way to copy it: to paste in a chat with the team.
+const copy = document.createElement('button')
+copy.type = 'button'
+copy.textContent = 'Copy link'
+copy.onclick = () => {
+  navigator.clipboard
+    .writeText(link.href)
+    .catch(() => {
+      // Inside AYON's frame the clipboard may be refused: the older way, through a selection, then.
+      const holder = Object.assign(document.createElement('textarea'), { value: link.href })
+      document.body.append(holder)
+      holder.select()
+      const isCopied = document.execCommand('copy')
+      holder.remove()
+      if (!isCopied) throw new Error('refused')
+    })
+    .then(() => (note.textContent = 'Link copied.'))
+    .catch(() => (note.textContent = 'The browser would not copy the link.'))
+}
+form.append(thumb, link, copy, text, send, note)
 // A long ledger can be searched: by the name of a version, its folder or its artist.
 const search = document.createElement('input')
 search.type = 'search'
