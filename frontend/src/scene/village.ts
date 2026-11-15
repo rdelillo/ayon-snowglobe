@@ -270,7 +270,7 @@ export class VillageLife {
       const refresh = setInterval(() => {
         // At the end of the working day, the card of the day comes by itself, once: as a game sums up its period.
         const hour = new Date().getHours()
-        if (this.span === 'live' && hour >= EVENING && !this.isEveningTold && this.isTold && !this.timelapse && !document.hidden) {
+        if (this.span === 'live' && hour >= EVENING && !this.isEveningTold && this.isTold && !this.timelapse && !this.replaying && this.areFatesTold && !document.hidden) {
           this.isEveningTold = true
           this.showDayCard()
         }
