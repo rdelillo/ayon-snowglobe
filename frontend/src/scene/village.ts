@@ -70,6 +70,8 @@ const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
 /** A workshop pointed at names this many of the artists before it, then says how many more: a long list would hide the rest. */
 const MOST_NAMED = 3
+/** In the showcase, the eye stays this long on each land, and on the whole village. */
+const SHOWCASE_STEP_MS = 12_000
 /** An arrow key moves a replay by this share of it. */
 const ARROW_STEP = 0.05
 /** A version of a replay that is due this far behind the clock, as after a jump or a hidden tab, goes straight to the pile. */
@@ -562,7 +564,7 @@ export class VillageLife {
       }
     }
     // The keyboard, as in any game on a computer (Escape is handled above): 1, 2 and 3 go to the lands,
-    // R replays, the space bar shows the whole village again, the arrows move a replay back or forth.
+    // R replays, the space bar shows the whole village again, the arrows move a replay back or forth, D starts the showcase.
     // Not while something is being typed or chosen.
     const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
     const onKey = (event: KeyboardEvent) => {
@@ -580,10 +582,38 @@ export class VillageLife {
         event.preventDefault()
         if (this.ledger) dismissLedger()
         world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
-      }
+      } else if (key === 'd') showcase()
     }
     addEventListener('keydown', onKey)
     this.undo.push(() => removeEventListener('keydown', onKey))
+    // D: the showcase, for a screen in the studio's hall. The eye goes from land to land, then the whole village replays
+    // its day, and again, until anything is touched.
+    let showing = 0
+    const stopShowcase = () => {
+      clearInterval(showing)
+      showing = 0
+      removeEventListener('pointerdown', stopShowcase)
+    }
+    const showcase = () => {
+      if (showing) return stopShowcase()
+      const middles = [...lands.values()].map(({ middle }) => middle)
+      let step = 0
+      const next = () => {
+        if (this.ledger) dismissLedger()
+        // Each land in turn, then the whole village, which replays its day if it is not already.
+        if (step % (middles.length + 1) < middles.length) world.lookCloser(middles[step % (middles.length + 1)], 0.6)
+        else {
+          world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
+          if (!this.replaying && this.village.publishes.length > 1) this.replayDay()
+        }
+        step++
+      }
+      next()
+      showing = window.setInterval(next, SHOWCASE_STEP_MS)
+      addEventListener('pointerdown', stopShowcase)
+      announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
+    }
+    this.undo.push(stopShowcase)
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
     // The campfire lights the plaza.
