@@ -11,6 +11,8 @@ interface Standing {
   sentBack: number
   /** How many days the span shown counts: the heat, as the size of the workshop, is by what a day holds. */
   days: number
+  /** Whether AYON told only part of the span: the count is then at least so many. */
+  isCut: boolean
 }
 
 import { lotsFor } from '../model/growth'
@@ -30,7 +32,7 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
 }
 
 /** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there; a bubble for what was sent back. */
-export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBack, days }: Standing) {
+export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBack, days, isCut }: Standing) {
   const dot = document.createElement('i')
   dot.style.background = color
   writePlate(sign, name, made)
@@ -38,7 +40,7 @@ export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBa
   // In the info view, the sign also says how many versions, on a colour as warm as the workshop was busy.
   const count = document.createElement('small')
   count.className = 'count'
-  count.textContent = ` · ${made}`
+  count.textContent = ` · ${made}${isCut ? '+' : ''}`
   sign.append(count)
   sign.dataset.heat = String(made ? lotsFor(made, days) : 0)
   if (sentBack) {
