@@ -37,6 +37,6 @@ class VillageSettings(BaseSettingsModel):
         title="End of the working day",
         description="At this hour, a village left open shows the card of the day, once. "
         "24 never shows it.",
-        ge=0,
+        ge=1,
         le=24,
     )

@@ -511,7 +511,9 @@ export class VillageLife {
         for (const { app } of sittings) byApp.set(app, (byApp.get(app) ?? 0) + 1)
         const working = [...byApp].map(([app, count]) => `${count} in ${app}`)
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
-        return [`${taskType} workshop`, `${versions(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        // Its latest version, by the hour replayed during a replay: what it is on now.
+        const latest = today().publishes.filter(holds).at(-1)
+        return [`${taskType} workshop`, `${versions(made)} ${this.words}`, ...(latest ? [`latest: ${latest.name} at ${hourAt(latest.publishedAt)}`] : []), ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
       // A click on a workshop also takes the eye a little closer to it, beside its ledger.
       const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
