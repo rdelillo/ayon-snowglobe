@@ -28,6 +28,8 @@ export interface Setting {
 const DOORSTEP = 0.6
 /** How far a cart rolls in a second, at its pace and in haste: a hexagon is 2 wide. */
 const [STROLL, HASTE] = [0.55, 0.8]
+/** The cart from the landing pad comes from out of the village: it takes the road at an express pace. */
+const EXPRESS = 1.6
 /** What a cart carries sits this high. */
 const CART_TOP = 0.12
 /** No two loads take quite the same line: each strays this far from the middle of the road, at most. */
@@ -143,14 +145,14 @@ function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
  * A load rolls by itself on a little cart out of a building, along the roads, and into another.
  * Given a `name`, it can be pointed at and followed on its way.
  */
-function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, name?: string) {
+function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, name?: string, speed = inHaste ? HASTE : STROLL) {
   load.position.y = CART_TOP
   const cart = world.add(new THREE.Group().add(SHAPES.cart.clone(), load))
   const untrack = name ? world.track(cart, name) : () => {}
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
-  rollAlong(world, cart, new THREE.CatmullRomCurve3(way, false, 'centripetal'), inHaste ? HASTE : STROLL, () => {
+  rollAlong(world, cart, new THREE.CatmullRomCurve3(way, false, 'centripetal'), speed, () => {
     untrack()
     world.remove(cart)
     onArrival?.()
@@ -202,7 +204,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
     // and a cart brings it in to the pile.
     const load = present(wrappingOf(taskType))
-    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, name))
+    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, name, EXPRESS))
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
