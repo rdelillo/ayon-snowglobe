@@ -106,6 +106,19 @@ async function start() {
   })
 
   let glowing = 0
+  // Over the valley, the arrows go from one village to the next, its name in gold; Enter goes into it.
+  let picked = -1
+  addEventListener('keydown', (event) => {
+    if (visited || !valley.sites.length || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    // Enter on a tool presses the tool, not the village.
+    if (event.key === 'Enter' && picked >= 0 && !(event.target instanceof HTMLButtonElement)) return enter(valley.sites[picked])
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    picked = (picked + step + valley.sites.length) % valley.sites.length
+    clearTimeout(glowing)
+    valley.sites.forEach((site, nth) => site.sign.classList.toggle('left', nth === picked))
+  })
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
     for (const site of valley.sites) site.sign.hidden = false
@@ -116,6 +129,7 @@ async function start() {
     for (const site of valley.sites) site.sign.classList.toggle('left', site === left)
     glowing = window.setTimeout(() => left?.sign.classList.remove('left'), LEFT_GLOW_MS)
     visited = undefined
+    picked = left ? valley.sites.indexOf(left) : -1
     nameVillages()
     // The smoke is drawn again over the valley: leaving a village cleared it.
     smoke = new Chimneys(world, VALLEY_SMOKE)
