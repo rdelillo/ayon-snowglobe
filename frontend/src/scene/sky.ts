@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { copyOf } from '../art/kit'
+import { seasonOf } from '../model/season'
 import { sway } from './ground'
 import type { World } from './world'
 
@@ -45,6 +46,9 @@ const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('25
 const fireflyMaterial = new THREE.PointsMaterial({ toneMapped: false, color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 
 const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
+/** In autumn, without snow, a few leaves drift down instead: fewer, larger, slower, in the forest's red and gold. */
+const [LEAVES, LEAF_SPEED, LEAF_DRIFT] = [300, 0.7, 1.2]
+const leafMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 140, 40'), size: 0.8, transparent: true, depthWrite: false })
 
 /** The bulbs of a garland are white lights, each tinted with its own colour; they show by day and shine at night. */
 const BULB_SIZE = 0.7
@@ -113,11 +117,21 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
   const [lower, upper] = [new THREE.Points(box, flakeMaterial), new THREE.Points(box, flakeMaterial)]
   upper.position.y = SNOW_HEIGHT
   const snow = world.add(new THREE.Group().add(lower, upper))
+  // The leaves are the first flakes of the same box, drawn in their own colour.
+  const leafBox = new THREE.BufferGeometry().setFromPoints(flakes.slice(0, LEAVES))
+  const [lowLeaves, highLeaves] = [new THREE.Points(leafBox, leafMaterial), new THREE.Points(leafBox, leafMaterial)]
+  highLeaves.position.y = SNOW_HEIGHT
+  const leaves = world.add(new THREE.Group().add(lowLeaves, highLeaves))
+  const isAutumn = seasonOf(new Date()) === 'autumn'
+  const drift = new THREE.Vector3()
 
   world.onFrame((seconds, delta) => {
     const wind = windAt(seconds)
     snow.visible = world.isSnowing && world.distance < SNOW_WITHIN
     snow.position.copy(world.lookedAt).setY(-((seconds * SNOW_SPEED) % SNOW_HEIGHT))
+    leaves.visible = isAutumn && !world.isSnowing && world.distance < SNOW_WITHIN
+    // They fall slowly and drift with the wind, swaying a little.
+    leaves.position.copy(world.lookedAt).add(drift.set(Math.sin(seconds * 0.7) * LEAF_DRIFT * wind, -((seconds * LEAF_SPEED) % SNOW_HEIGHT), 0))
     sway.uTime.value = seconds
     sway.uWind.value = wind
     for (const cloud of clouds) {
