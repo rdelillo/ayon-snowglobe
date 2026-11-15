@@ -14,7 +14,7 @@ import { distance, downriver, keyOf, neighbours, type Land } from '../model/layo
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { busiestHour, twoDigits, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
+import { busiestDay, busiestHour, twoDigits, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
 import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
@@ -952,10 +952,14 @@ export class VillageLife {
     const { publishes } = this.inView
     const { made, inReview, delivered } = tallyOf(publishes, this.rules)
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
-    // A land is the busiest only if it made more than every other.
+    // A land is the busiest only if it made more than every other; and only on a whole count: past what AYON tells,
+    // the versions left out could make another land, or another day, the busiest.
+    const isWhole = this.village.publishes.length < MOST_PUBLISHES
     const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
-    const isBusiest = busiest && (!next || busiest[1] > next[1])
+    const isBusiest = isWhole && busiest && (!next || busiest[1] > next[1])
     const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
+    // Over several days, the busiest of them.
+    const peakDay = isWhole && SPANS[this.span].days > 1 ? busiestDay(publishes.map((publish) => publish.publishedAt)) : undefined
     showRecap(`${this.village.project} · ${this.span === 'live' ? 'today so far' : SPANS[this.span].words}${this.where()}`, [
       // AYON tells at most so many: beyond, the count is that and more.
       // Each line opens the ledger of what it counts.
@@ -965,7 +969,8 @@ export class VillageLife {
       [delivered, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
       ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
       // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
-      ...(peak && this.span === 'live' ? [[peak.count, `between ${twoDigits(peak.hour)}:00 and ${twoDigits(peak.hour + 1)}:00, the busiest hour`] as [number, string]] : []),
+      ...(peakDay ? [[peakDay.count, `on ${new Date(peakDay.day).toLocaleDateString('en', { weekday: 'long' })}, the busiest day`] as [number, string]] : []),
+      ...(peak && isWhole && this.span === 'live' ? [[peak.count, `between ${twoDigits(peak.hour)}:00 and ${twoDigits(peak.hour + 1)}:00, the busiest hour`] as [number, string]] : []),
     ])
   }
 

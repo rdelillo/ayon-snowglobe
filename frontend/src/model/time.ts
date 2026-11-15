@@ -102,6 +102,18 @@ export function busiestHour(times: number[]): { hour: number; count: number } | 
   return { hour: first[0], count: first[1] }
 }
 
+/** The day that saw the most of these moments, as its midnight, and how many: none when two days tie. */
+export function busiestDay(times: number[]): { day: number; count: number } | undefined {
+  const byDay = new Map<number, number>()
+  for (const time of times) {
+    const day = new Date(time).setHours(0, 0, 0, 0)
+    byDay.set(day, (byDay.get(day) ?? 0) + 1)
+  }
+  const [first, second] = [...byDay].sort(([, one], [, other]) => other - one)
+  if (!first || (second && second[1] === first[1])) return undefined
+  return { day: first[0], count: first[1] }
+}
+
 /** A number on two digits: '07'. */
 export const twoDigits = (value: number) => String(value).padStart(2, '0')
 
