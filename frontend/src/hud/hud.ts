@@ -47,6 +47,19 @@ folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, folders)
 document.getElementById('tools')!.append(spans, replay, info, photo, sound, snow, help)
 
+// An open menu closes when the player presses anywhere else, as in any game.
+addEventListener('pointerdown', (event) => {
+  const target = event.target as Node
+  if (!folders.contains(target)) folderList.hidden = true
+  if (!spans.contains(target) && !replay.contains(target)) spans.hidden = true
+})
+// Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || (folderList.hidden && spans.hidden)) return
+  event.stopImmediatePropagation()
+  folderList.hidden = spans.hidden = true
+})
+
 // The sound is off until asked for.
 let isSoundOn = false
 sound.onclick = () => {

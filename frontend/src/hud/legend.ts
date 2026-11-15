@@ -34,7 +34,7 @@ document.getElementById('hud')!.after(card)
 card.onclick = () => toggleLegend(false)
 // The ? key opens or closes it; Escape closes it, and only it: listened to before the village, which would leave.
 addEventListener('keydown', (event) => {
-  const isTyping = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement
+  const isTyping = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
   if (event.key === '?' && !isTyping) toggleLegend()
   else if (event.key === 'Escape' && !card.hidden) {
     event.stopImmediatePropagation()

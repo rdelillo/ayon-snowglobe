@@ -467,3 +467,9 @@ body,
 #game {
   overflow: clip;
 }
+
+/* Scrollbars in wood on parchment, as the rest of the game: the menus, the ledger, the card. */
+body {
+  scrollbar-color: #6b4a2f #f1e2b8;
+  scrollbar-width: thin;
+}

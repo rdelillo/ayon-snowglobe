@@ -489,7 +489,9 @@ export class VillageLife {
     // Not while something is being typed or chosen.
     const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      // On a button, the space bar and the arrows are the button's: pressing it, moving through a menu.
+      if (event.target instanceof HTMLButtonElement && (event.key === ' ' || event.key.startsWith('Arrow'))) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const key = event.key.toLowerCase()
       if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
