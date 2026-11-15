@@ -48,6 +48,13 @@ export function showRecap(title: string, lines: [count: number | string, what: s
   hiding = window.setTimeout(hideRecap, RECAP_MS)
 }
 
+// Escape closes the card, and only it: listened to before the village, which would leave.
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || card.hidden) return
+  event.stopImmediatePropagation()
+  hideRecap()
+})
+
 export function hideRecap() {
   card.hidden = true
   clearTimeout(hiding)
