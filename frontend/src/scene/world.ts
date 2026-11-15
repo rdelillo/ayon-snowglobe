@@ -167,7 +167,23 @@ export class World {
     let last = 0
     let frames: number[] = []
     const sharpest = renderer.getPixelRatio()
+    // F shows how fast the screen draws, as many games do: frames a second, and how sharp the picture is drawn.
+    const meter = document.createElement('div')
+    meter.id = 'fps'
+    meter.hidden = true
+    parent.append(meter)
+    let [counted, countedSince] = [0, 0]
+    addEventListener('keydown', (event) => {
+      if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      meter.hidden = !meter.hidden
+    })
     renderer.setAnimationLoop((time) => {
+      counted++
+      if (time - countedSince >= 1000) {
+        if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${renderer.getPixelRatio()}×`
+        ;[counted, countedSince] = [0, time]
+      }
       // Only frames of a page in view, without a pause, tell how fast the screen draws.
       if (!document.hidden && time - last < 100) frames.push(time - last)
       if (frames.length === FRAMES_JUDGED) {
