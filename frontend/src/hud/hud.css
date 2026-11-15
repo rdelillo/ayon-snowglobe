@@ -509,7 +509,8 @@
 .label.sign.idle {
   padding: 1px 6px 2px;
   font-size: 12px;
-  opacity: 0.6;
+  /* Discreet, yet readable: at least 4.5 to 1 against the wood. */
+  opacity: 0.75;
 }
 
 /* The picture darkens a little towards its corners, as through a lens. */
