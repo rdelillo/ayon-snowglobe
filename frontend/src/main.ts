@@ -34,6 +34,24 @@ function reloadTomorrow() {
   setInterval(() => Date.now() > reloadAt && !isWriting() && window.location.reload(), 30_000)
 }
 
+/** Which village this tab is in, kept for as long as the tab is open: a reload goes back into it. */
+const VISITED_KEY = 'village-in'
+function keepVisited(project: string | undefined) {
+  try {
+    if (project) sessionStorage.setItem(VISITED_KEY, project)
+    else sessionStorage.removeItem(VISITED_KEY)
+  } catch {
+    // Not kept: a reload shows the valley.
+  }
+}
+function visitedBefore(): string | null {
+  try {
+    return sessionStorage.getItem(VISITED_KEY)
+  } catch {
+    return null
+  }
+}
+
 /** The light follows the real time of day, except while a village replays its day. */
 function followDaylight(world: World) {
   const update = () => {
@@ -146,6 +164,7 @@ async function start() {
   }
   const enter = (site: Site, span: Span = 'live') => {
     visited = site
+    keepVisited(site.project.name)
     // In a village, the plaque says its name: those floating over the valley would only be in the way.
     for (const each of valley.sites) each.sign.hidden = true
     // The valley's smoke dies down in a village: it is cleared with the village on leaving.
@@ -158,6 +177,7 @@ async function start() {
     new VillageLife(world, session, site.project, valley.layout, site, () => {
       // What was created while the player was in the village is no news to them: the count starts again, and says since when.
       created.set(site, { count: 0, since: hourAt(Date.now()) })
+      keepVisited(undefined)
       world.clear()
       world.travelTo(valley.centre, valley.width)
       overValley()
@@ -169,6 +189,9 @@ async function start() {
   }
   world.frame(valley.centre, valley.width)
   overValley()
+  // Reloaded while in a village, as at midnight or by the player: back into it, today.
+  const was = valley.sites.find((site) => site.project.name === visitedBefore())
+  if (was) enter(was)
   reloadTomorrow()
   followDaylight(world)
   // A picture of what is in view, named after the village visited or the valley.
