@@ -9,6 +9,8 @@ export interface LedgerActions {
   /** Comment on a present; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
+  /** The colour a present is wrapped in: its workshop's. */
+  colorOf: (publish: Publish) => string
   /** A present pointed at in the list, or none any more. */
   onPoint: (publish?: Publish) => void
 }
@@ -82,6 +84,8 @@ export function closeLedger() {
 function rowOf(present: Publish) {
   const row = document.createElement('li')
   row.dataset.id = present.id
+  // Its name wears a dot of its workshop's colour, as the present does.
+  if (actions) row.style.setProperty('--tint', actions.colorOf(present))
   row.onclick = () => pick(present)
   row.onpointerenter = () => actions?.onPoint(present)
   for (const value of [hourAt(present.publishedAt), present.name, present.status, present.folderPath, present.author]) {

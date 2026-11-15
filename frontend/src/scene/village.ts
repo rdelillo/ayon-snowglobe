@@ -375,6 +375,7 @@ export class VillageLife {
       pageOf: (publish) => versionPage(village.project, publish.id),
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
       onClose: () => (this.ledger = undefined),
+      colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
       // A present pointed at in the list lights up its workshop's buildings.
       onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
     })

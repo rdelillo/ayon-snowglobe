@@ -10,7 +10,17 @@ const back = document.createElement('button')
 const title = document.createElement('h1')
 const score = document.createElement('div')
 score.className = 'score'
-const folders = document.createElement('select')
+// The folder to narrow the view to: a wooden menu, as the replay's, opening under its button.
+const folders = document.createElement('div')
+folders.className = 'folders'
+const folderButton = folders.appendChild(document.createElement('button'))
+const folderList = folders.appendChild(document.createElement('div'))
+folderList.className = 'list'
+folderList.hidden = true
+folderButton.onclick = () => (folderList.hidden = !folderList.hidden)
+/** The folder picked, '' for all; and what the menu was last built from. */
+let pickedFolder = ''
+let folderMenu = ''
 const sound = document.createElement('button')
 const snow = document.createElement('button')
 const replay = document.createElement('button')
@@ -273,14 +283,29 @@ export function showPlaque(text: string, wayBack?: { label: string; onClick: () 
  */
 export function offerFolders(paths: string[], onPick?: (path: string) => void) {
   folders.hidden = paths.length === 0
-  folders.onchange = () => onPick?.(folders.value)
-
-  // Rebuilt only when the list changes, so that it does not close under the player's finger.
+  if (folders.hidden) folderList.hidden = true
   const options = ['', ...paths]
-  if (options.join('\n') === [...folders.options].map((option) => option.value).join('\n')) return
-  const picked = folders.value
-  folders.replaceChildren(...options.map((path) => new Option(path || 'All folders', path)))
-  folders.value = options.includes(picked) ? picked : ''
   // The picked folder is gone, with its last publish: the view is on the whole project again.
-  if (folders.value !== picked) onPick?.('')
+  if (!options.includes(pickedFolder)) {
+    pickedFolder = ''
+    onPick?.('')
+  }
+  folderButton.textContent = `${pickedFolder || 'All folders'} ▾`
+  // Rebuilt only when the list or the pick changes, so that it does not change under the player's finger.
+  const menu = [pickedFolder, ...options].join('\n')
+  if (menu === folderMenu) return
+  folderMenu = menu
+  folderList.replaceChildren(
+    ...options.map((path) => {
+      const choice = document.createElement('button')
+      choice.textContent = path || 'All folders'
+      choice.setAttribute('aria-pressed', String(path === pickedFolder))
+      choice.onclick = () => {
+        folderList.hidden = true
+        pickedFolder = path
+        onPick?.(path)
+      }
+      return choice
+    }),
+  )
 }

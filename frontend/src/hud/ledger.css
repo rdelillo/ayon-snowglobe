@@ -82,6 +82,18 @@
   overflow-wrap: anywhere;
 }
 
+#ledger li span:nth-child(2)::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  background: var(--tint, #e9e2d0);
+  border: 1px solid #3d2a1a;
+  border-radius: 50%;
+}
+
 #ledger li:hover,
 #ledger li.picked {
   background: #e3cc8e;
