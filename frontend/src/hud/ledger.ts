@@ -132,6 +132,12 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   // Nothing to click, nothing to explain.
   help.hidden = versions.length === 0
   rows.replaceChildren(...shown.map(rowOf))
+  // An empty list says why, rather than nothing.
+  if (versions.length === 0) {
+    const none = rows.appendChild(document.createElement('li'))
+    none.className = 'none'
+    none.textContent = query ? `No version matches “${search.value.trim()}”.` : 'No version here.'
+  }
   const unlisted = versions.length - listed
   if (unlisted > 0) {
     const rest = rows.appendChild(document.createElement('li'))

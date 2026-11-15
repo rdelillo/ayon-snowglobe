@@ -98,9 +98,17 @@
 }
 
 /* The last line of a long list: what it leaves out, and a click away. Not a version. */
-#ledger li.rest {
+#ledger li.rest,
+#ledger li.none {
   display: block;
   font-style: italic;
+}
+
+/* Only a word: nothing to click. */
+#ledger li.none,
+#ledger li.none:hover {
+  cursor: default;
+  background: none;
 }
 
 #ledger li span:nth-child(4) {
