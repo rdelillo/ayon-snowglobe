@@ -154,7 +154,9 @@ function rowOf(version: Publish) {
   if (status) row.style.setProperty('--status', status)
   row.onclick = () => pick(version)
   row.onpointerenter = () => actions?.onPoint(version)
-  for (const value of [hourAt(version.publishedAt), version.name, version.status, version.folderPath, version.author]) {
+  // Under its name, where it lies and which workshop made it: a ledger may mix several.
+  const where = version.taskType ? `${version.folderPath} · ${version.taskType}` : version.folderPath
+  for (const value of [hourAt(version.publishedAt), version.name, version.status, where, version.author]) {
     row.appendChild(document.createElement('span')).textContent = value
   }
   return row
