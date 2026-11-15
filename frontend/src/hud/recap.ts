@@ -27,7 +27,22 @@ export function showRecap(title: string, lines: [count: number | string, what: s
     row.append(number, ` ${what}`)
     return row
   })
-  card.replaceChildren(heading, ...rows)
+  // Its numbers can be saved as a small text file, for a team's morning or evening round.
+  const save = document.createElement('button')
+  save.textContent = 'Save'
+  save.title = 'Save the numbers of the day as a text file'
+  save.onclick = (event) => {
+    event.stopPropagation()
+    const text = [title, '', ...lines.map(([count, what]) => `${count} ${what}`)].join('\n')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+    const two = (value: number) => String(value).padStart(2, '0')
+    const now = new Date()
+    link.download = `${title} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}h${two(now.getMinutes())}.txt`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+  }
+  card.replaceChildren(heading, ...rows, save)
   card.hidden = false
   card.onclick = hideRecap
   clearTimeout(hiding)

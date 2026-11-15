@@ -892,7 +892,7 @@ export class VillageLife {
     const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
     const isBusiest = busiest && (!next || busiest[1] > next[1])
     const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
-    showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
+    showRecap(`${this.village.project} · ${this.span === 'live' ? 'today so far' : SPANS[this.span].words}${this.where()}`, [
       // AYON tells at most so many: beyond, the count is that and more.
       // Each line opens the ledger of what it counts.
       [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions', () => this.openLedger('Published', () => true)],

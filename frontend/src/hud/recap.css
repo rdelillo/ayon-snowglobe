@@ -47,3 +47,18 @@
 #recap p.clickable:hover {
   text-decoration: underline;
 }
+
+/* Saving the card: a small wooden button under its lines. */
+#recap button {
+  display: block;
+  margin: 8px auto 0;
+  padding: 2px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: #3d2a1a;
+  background: #e8c97a;
+  border: 2px solid #3d2a1a;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #3d2a1a;
+  cursor: pointer;
+}
