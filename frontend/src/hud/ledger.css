@@ -207,7 +207,7 @@
 }
 
 /* Its status wears a dot of the colour the project gives it in AYON. */
-#ledger li span:nth-child(3)::before {
+#ledger li[style*='--status'] span:nth-child(3)::before {
   content: '';
   display: inline-block;
   width: 8px;

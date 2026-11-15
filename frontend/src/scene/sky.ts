@@ -46,7 +46,7 @@ const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('25
 const fireflyMaterial = new THREE.PointsMaterial({ toneMapped: false, color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
 
 const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
-/** In autumn, without snow, a few leaves drift down instead: fewer, larger, slower, in the forest's red and gold. */
+/** In autumn, without snow, a few leaves drift down instead: fewer, larger, slower, in an autumn orange. */
 const [LEAVES, LEAF_SPEED, LEAF_DRIFT] = [300, 0.7, 1.2]
 const leafMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 140, 40'), size: 0.8, transparent: true, depthWrite: false })
 

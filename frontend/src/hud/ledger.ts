@@ -181,7 +181,6 @@ function pick(version?: Publish) {
       thumb.getContext('2d')!.drawImage(image, 0, 0)
       thumb.hidden = false
     })
-    .catch(() => {})
   link.textContent = `Open ${version.name} in AYON ↗`
   text.placeholder = `A comment on ${version.name}`
 }

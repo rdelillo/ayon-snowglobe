@@ -2,6 +2,7 @@ import './hud.css'
 import { SPANS, type Span } from '../model/span'
 import { play, setSound } from '../sound'
 import { store, stored } from '../memory'
+import { fileName } from '../model/time'
 import { isModified, isTyping } from './keys'
 import { announce } from './feed'
 
@@ -143,9 +144,8 @@ export function offerPhoto(take: () => string, name: () => string) {
         if (!picture) return
         const link = document.createElement('a')
         link.href = URL.createObjectURL(picture)
-        // Named by the time on the reader's clock, as the stamp is: '2026-11-23 09h11'.
-        const two = (value: number) => String(value).padStart(2, '0')
-        link.download = `${title} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}h${two(now.getMinutes())}.png`
+        // Named by the time on the reader's clock, as the stamp is.
+        link.download = `${fileName(title, now)}.png`
         link.click()
         setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
       }, 'image/png')

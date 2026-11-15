@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busiestHour, courseOf, darkness, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
+import { busiestHour, courseOf, darkness, fileName, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -76,6 +76,12 @@ describe('isLive', () => {
     const earliest = NOON - 3_600_000
     expect(showDelays([earliest], NOON, 10_000)).toEqual([0])
     expect(isLive(earliest, NOON)).toBe(false)
+  })
+})
+
+describe('fileName', () => {
+  it('names a file by the clock of the reader, with no character a file name may not hold', () => {
+    expect(fileName('sim_series · today in /sq01/sh010', new Date(2026, 10, 23, 9, 5))).toBe('sim_series · today in -sq01-sh010 2026-11-23 09h05')
   })
 })
 

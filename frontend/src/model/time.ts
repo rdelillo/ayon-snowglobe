@@ -102,6 +102,15 @@ export function busiestHour(times: number[]): { hour: number; count: number } | 
   return { hour: first[0], count: first[1] }
 }
 
+/** A number on two digits: '07'. */
+export const twoDigits = (value: number) => String(value).padStart(2, '0')
+
+/** A name and the moment, as a file may be called by the reader's clock: 'sim_series 2026-11-23 09h11', any character a file name may not hold made a dash. */
+export function fileName(name: string, at: Date): string {
+  const stamp = `${at.getFullYear()}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())} ${twoDigits(at.getHours())}h${twoDigits(at.getMinutes())}`
+  return `${name.replace(/[\\/:*?"<>|]/g, '-')} ${stamp}`
+}
+
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
 export function hourOf(time: number): number {
   const date = new Date(time)

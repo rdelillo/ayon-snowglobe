@@ -14,7 +14,7 @@ import { distance, downriver, keyOf, neighbours, type Land } from '../model/layo
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { busiestHour, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
+import { busiestHour, twoDigits, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
 import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
@@ -152,7 +152,7 @@ export class VillageLife {
   private reviewPlate!: HTMLElement
   /** The review is live until then: someone just acted on a version in review. */
   private reviewLiveUntil = 0
-  /** The open-air review, the version on its screen, and the thumbnails already asked for (null: none). */
+  /** The open-air review, the version on its screen, and the thumbnails AYON answered (null: it has none). */
   private projection!: Projection
   private onScreen?: string
   private readonly thumbnails = new Map<string, ImageBitmap | null>()
@@ -384,8 +384,8 @@ export class VillageLife {
   }
 
   /**
-   * The thumbnail of a version, asked of AYON once per visit and kept, as the review's screen does; none if AYON has none.
-   * A version still being asked for answers none to a second ask.
+   * The thumbnail of a version, asked of AYON once per visit and kept, for the review's screen and the ledger alike;
+   * none if AYON has none. An ask that fails is forgotten: the next one asks again.
    */
   private thumbnailOf(id: string): Promise<ImageBitmap | null> {
     // The ask itself is kept: whoever asks second waits for the same answer, the ledger or the screen.
@@ -402,7 +402,10 @@ export class VillageLife {
           if (image) this.showSigns()
           return image
         })
-        .catch(() => null)
+        .catch(() => {
+          this.thumbnailAsks.delete(id)
+          return null
+        })
       this.thumbnailAsks.set(id, ask)
     }
     return ask
@@ -774,6 +777,7 @@ export class VillageLife {
       announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, publish.name)
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
+      // A status the project gives no colour raises none.
       const color = this.project.statusColors.get(publish.status)
       // Not over a box already going back or leaving by canoe: one sign of it is enough.
       if (kind === 'statusChanged' && color && fateOf(publish.status, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) {
@@ -888,6 +892,7 @@ export class VillageLife {
 
   /** The card of the day: what happened, and the land that made the most; never a person. */
   private showDayCard() {
+    if (new Date().getHours() >= this.rules.endOfDay) this.isEveningTold = true
     const { publishes } = this.inView
     const { made, inReview, delivered } = tallyOf(publishes, this.rules)
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
@@ -904,7 +909,7 @@ export class VillageLife {
       [delivered, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
       ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
       // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
-      ...(peak && this.span === 'live' ? [[peak.count, `between ${String(peak.hour).padStart(2, '0')}:00 and ${String(peak.hour + 1).padStart(2, '0')}:00, the busiest hour`] as [number, string]] : []),
+      ...(peak && this.span === 'live' ? [[peak.count, `between ${twoDigits(peak.hour)}:00 and ${twoDigits(peak.hour + 1)}:00, the busiest hour`] as [number, string]] : []),
     ])
   }
 

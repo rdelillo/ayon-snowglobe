@@ -1,4 +1,5 @@
 import './recap.css'
+import { fileName } from '../model/time'
 
 /** How long the card of the day stays, unless it is clicked away. */
 const RECAP_MS = 9000
@@ -36,10 +37,7 @@ export function showRecap(title: string, lines: [count: number | string, what: s
     const text = [title, '', ...lines.map(([count, what]) => `${count} ${what}`)].join('\n')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-    const two = (value: number) => String(value).padStart(2, '0')
-    const now = new Date()
-    // A folder's slashes, or any character a file name may not hold, become dashes.
-    link.download = `${title.replace(/[\\/:*?"<>|]/g, '-')} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}h${two(now.getMinutes())}.txt`
+    link.download = `${fileName(title, new Date())}.txt`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
   }

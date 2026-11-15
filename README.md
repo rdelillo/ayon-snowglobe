@@ -51,8 +51,9 @@ sent back, a green light shows someone at work (a workfile saved in the last hal
 parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
 is in the day, with a mark for each box in its colour: drag it to go back or forth, hold it to
 pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
-while you watch is announced. In October and November the forests turn red and gold; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
-card sums up the day and names the busiest land (never a person). **Photo** saves a picture of
+while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
+card sums up the day and names the busiest land (never a person); it also comes by itself at
+the end of the working day, each line opens its ledger, and **Save** keeps it as a text file. **Photo** saves a picture of
 the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
 land's gate does), R replays, the space bar shows the whole village, I, P and M press Info, Photo
 and the sound, F shows the frames a second, Escape closes the ledger or goes back to the valley.
@@ -61,7 +62,9 @@ the tab was in, and the replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
 thumbnail, and Enter, or its link, opens it in AYON. Over the valley, the arrows go from village to village
 and Enter goes in. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
-the plaque says which version of the addon is installed. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
+the plaque says which version of the addon is installed, and lists the keys. A workshop pointed at
+names its latest version and at most three of the artists there; the folder menu shows the first
+level, and the folders within the one picked. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
 A few secrets are hidden in the village, for who looks closely. The church's ledger lists every
@@ -73,7 +76,8 @@ you may not do.
 Nothing runs on the server: no service, no background task, no database. The page reads AYON
 with the connected user's own session, so everyone sees only the projects they may access.
 
-- Opening the page: 1 request for all the projects and their task types, and the 3D models
+- Opening the page: 1 request for all the projects, their task types and the colours of their
+  statuses, and the 3D models
   in one file of 3.6 MB.
   Over HTTPS (or on localhost) the page keeps that file in the browser and asks for it again
   only when the addon is updated; over plain HTTP the browser fetches it again on most visits.
