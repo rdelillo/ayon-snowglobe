@@ -44,8 +44,8 @@ const plainOf = (color: number) => {
  * sparks flying from the forges of Makers' Hollow, pennants strung between the shops of Market Lane.
  * `roofs` gives the top of each department's building. Returns the sign of each land and the middle of its workshops.
  */
-export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, church: Hex): Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }> {
-  const shown = new Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3 }>()
+export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, church: Hex): Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3; gate?: Hex }> {
+  const shown = new Map<Quarter, { sign: HTMLElement; middle: THREE.Vector3; gate?: Hex }>()
   // The streets that leave the plaza: where a land's gate can stand, each used once.
   const entrances = neighbours(church).flatMap((side) => neighbours(side).filter((hex) => distance(hex, church) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))).map((hex) => ({ hex, from: side })))
   const taken = new Set<string>()
@@ -70,7 +70,7 @@ export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, grou
     // It is shown before any sign: it is what tells the village apart at a glance.
     const sign = world.label(LANDS[land].name, signAt, 'land')
     sign.dataset.rank = '1000000'
-    shown.set(land, { sign, middle: middle.setY(0) })
+    shown.set(land, { sign, middle: middle.setY(0), gate: entrance?.hex })
     if (land === 'shots') tops.slice(0, 2).forEach((top, nth) => searchlight(world, top, nth))
     if (land === 'assets') tops.forEach((top, nth) => forge(world, top, nth))
     if (land === 'others') for (let nth = 1; nth < tops.length; nth++) if (tops[nth].distanceTo(tops[nth - 1]) < 7) bunting(world, tops[nth - 1], tops[nth])

@@ -491,7 +491,9 @@ export class VillageLife {
       setAmbience(levels)
     })
     this.undo.push(() => setAmbience({}))
-    for (const [land, { sign, middle }] of lands) {
+    for (const [land, { sign, middle, gate }] of lands) {
+      // The gate over the street answers as the name on it does.
+      if (gate && !targets.has(keyOf(gate))) targets.set(keyOf(gate), () => ({ hint: `${LANDS[land].name} · click to list`, at: toWorld(gate), onClick: () => sign.click() }))
       sign.classList.add('clickable')
       sign.onclick = () => {
         this.openLedger(LANDS[land].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === land)
