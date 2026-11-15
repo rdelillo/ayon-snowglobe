@@ -171,11 +171,17 @@ export function dismissLedger() {
 close.onclick = dismissLedger
 // The arrows up and down go from one version of the list to the next, as in a game's menu; not while a comment is written.
 addEventListener('keydown', (event) => {
-  if (ledger.hidden || !shown.length || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
-  // Only from the ledger itself or the game: not from a menu.
+  const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+  if (ledger.hidden || !shown.length || (!isArrow && event.key !== 'Enter')) return
+  // Only from the ledger itself or the game: not from a menu, nor from a button, which Enter presses.
   const from = event.target as Node
   if (from !== document.body && !ledger.contains(from) && !(from instanceof HTMLCanvasElement)) return
-  if (from instanceof HTMLTextAreaElement) return
+  if (from instanceof HTMLTextAreaElement || from instanceof HTMLButtonElement || from instanceof HTMLAnchorElement) return
+  // Enter opens the version picked in AYON, as its link does.
+  if (!isArrow) {
+    if (picked && !form.hidden) link.click()
+    return
+  }
   event.preventDefault()
   const at = shown.findIndex(({ id }) => id === picked?.id)
   const next = shown[Math.min(shown.length - 1, Math.max(0, at < 0 ? 0 : at + (event.key === 'ArrowDown' ? 1 : -1)))]
