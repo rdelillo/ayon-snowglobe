@@ -70,6 +70,8 @@ const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
 /** A workshop pointed at names this many of the artists before it, then says how many more: a long list would hide the rest. */
 const MOST_NAMED = 3
+/** The working day ends at this hour: the card of the day comes by itself to a village left open. */
+const EVENING = 18
 /** An arrow key moves a replay by this share of it. */
 const ARROW_STEP = 0.05
 /** A version of a replay that is due this far behind the clock, as after a jump or a hidden tab, goes straight to the pile. */
@@ -134,6 +136,8 @@ export class VillageLife {
   private rules = NO_RULES
   private chimneys!: Chimneys
   private windows!: Windows
+  /** Whether the card of the day was shown at the end of the working day: once. */
+  private isEveningTold = new Date().getHours() >= EVENING
   /** Whether a workshop that grows from now on is news: not those already grown on arriving or on narrowing the view. */
   private isGrowthTold = false
   /** What the pointer was last over, worked out once per hexagon; forgotten whenever the day changes. */
@@ -264,6 +268,12 @@ export class VillageLife {
       const unseen = setInterval(() => document.hidden && this.followClock(), 1000)
       this.undo.push(() => clearInterval(unseen))
       const refresh = setInterval(() => {
+        // At the end of the working day, the card of the day comes by itself, once: as a game sums up its period.
+        const hour = new Date().getHours()
+        if (this.span === 'live' && hour >= EVENING && !this.isEveningTold && this.isTold && !this.timelapse && !document.hidden) {
+          this.isEveningTold = true
+          this.showDayCard()
+        }
         this.updateHud()
         this.showLife()
         this.replayIfAlone()
@@ -861,31 +871,38 @@ export class VillageLife {
     this.isVerdictDue = false
     if (!isDue) return this.tellFates()
     const { publishes } = this.inView
-    const { made, inReview, delivered } = tallyOf(publishes, this.rules)
+    const { delivered } = tallyOf(publishes, this.rules)
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
     const sentBackFrom = [...new Set(sentBack.map((publish) => publish.taskType))].filter((taskType) => this.signs.has(taskType ?? ''))
     sentBackFrom.forEach((taskType, nth) => this.world.after(nth * VERDICT_MS, () => showFate(this.setting, 'sentBack', taskType, this.harbour)))
     // The numbers come with the canoe: the verdict is played, then told.
     this.world.after(sentBackFrom.length * VERDICT_MS, () => {
       if (delivered) this.harbour.sail(GOLD, `${delivered} delivered`)
-      // The card of the day: what happened, and the land that made the most; never a person.
-      // A land is the busiest only if it made more than every other.
-      const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
-      const isBusiest = busiest && (!next || busiest[1] > next[1])
-      const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
-      showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
-        // AYON tells at most so many: beyond, the count is that and more.
-        // Each line opens the ledger of what it counts.
-        [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
-        [inReview, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
-        [sentBack.length, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
-        [delivered, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
-        ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
-        // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
-        ...(peak && this.span === 'live' ? [[peak.count, `between ${String(peak.hour).padStart(2, '0')}:00 and ${String(peak.hour + 1).padStart(2, '0')}:00, the busiest hour`] as [number, string]] : []),
-      ])
+      this.showDayCard()
       this.tellFates()
     })
+  }
+
+  /** The card of the day: what happened, and the land that made the most; never a person. */
+  private showDayCard() {
+    const { publishes } = this.inView
+    const { made, inReview, delivered } = tallyOf(publishes, this.rules)
+    const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
+    // A land is the busiest only if it made more than every other.
+    const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
+    const isBusiest = busiest && (!next || busiest[1] > next[1])
+    const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
+    showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
+      // AYON tells at most so many: beyond, the count is that and more.
+      // Each line opens the ledger of what it counts.
+      [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
+      [inReview, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
+      [sentBack.length, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
+      [delivered, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
+      ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
+      // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
+      ...(peak && this.span === 'live' ? [[peak.count, `between ${String(peak.hour).padStart(2, '0')}:00 and ${String(peak.hour + 1).padStart(2, '0')}:00, the busiest hour`] as [number, string]] : []),
+    ])
   }
 
   /** What became of the day's versions shows again: on the plaque, the signs and the plates. */
