@@ -21,15 +21,15 @@ reach the pile, live. Click a village to dive into it: it is the same from afar 
 | A version is delivered | A present leaves the warehouse for the bridge, and the canoe takes it down the river |
 | A version is sent back | A red present goes from the warehouse back to its department |
 | A department published 5, then 15 versions today | Its workshop grows, onto a second, then a third lot; one that published nothing is smaller |
-| A workfile was saved in the last half hour | A badge on the workshop's sign: the artist and the application (Maya, Nuke, Houdini...) |
+| A workfile was saved in the last half hour | A green light on the workshop's sign, and its door glows; pointed at, it says how many work there, in which application (Maya, Nuke, Houdini...) |
 | A version is in a review session | The open-air screen shows it: its thumbnail, or its name on its department's colour |
 | Someone comments or changes a status in a review session | The projector shines and the review's plate says "live" for ten minutes |
-| An artist published in the last four hours | Their trapper stands in front of that department |
+| An artist published in the last four hours | They stand in front of that workshop, or at the review while their latest version is in review |
 | A department published in the last hour | Its chimney smokes |
 
-Entering a village replays the day so far in thirty seconds, as a timelapse: the plaque shows the
+Entering a village replays the day so far in at most 45 seconds, as a timelapse: the plaque shows the
 hour being replayed and counts what was published by then, as do the signs of the workshops, and
-the light is that hour's. A stretch of more than a quarter of an hour without a publish is skipped. The news tells the moments
+the light is that hour's. A stretch without a publish is cut to five minutes. The news tells the moments
 of the day as the clock passes them: its first present, the first of each department, the 100th. When the
 last present is in, a red present goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live. The "Replay" menu shows the day
@@ -37,7 +37,6 @@ again, or the last 24 hours, or the last 7 days, each replayed whole. Each brows
 when you left it: the valley shows it, and coming back the same day replays only what was
 published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
-In the plaque, a bar for each hour gives the shape of the day; a click on one lists its presents.
 A click on a counter of the score lists what it counts.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
 is the snow, which turns the valley into a winter village.
@@ -51,12 +50,14 @@ sent back, a green light shows someone at work (a workfile saved in the last hal
 **Info** tool shows each workshop's count, coloured from grey to red. Busy workshops take a larger
 parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
 is in the day, with a mark for each present in its colour: drag it to go back or forth, hold it to
-pause, run it two or four times faster, or skip to the end. A workshop that grows onto a new lot
+pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day and names the busiest land (never a person). **Photo** saves a picture of
 the view. Keys: 1, 2 and 3 go to the lands, R replays, the space bar shows the whole village,
 Escape closes the ledger or goes back to the valley.
-Point at a present in a ledger to light up its workshop. With the sound on, each land has its own
+Point at a present in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
+delivered. A comment on a version in review rises as a speech bubble over the review's screen. The **?** tool (or
+the ? key) opens a card that says what is what. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
 A few secrets are hidden in the village, for who looks closely. The church holds
 them all. Pick a present to open it in AYON or to comment on it, as yourself: AYON refuses what
