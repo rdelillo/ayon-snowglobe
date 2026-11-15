@@ -14,7 +14,7 @@ import { distance, downriver, keyOf, neighbours, type Land } from '../model/layo
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
+import { busiestHour, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
 import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
@@ -818,6 +818,7 @@ export class VillageLife {
       // A land is the busiest only if it made more than every other.
       const [busiest, next] = [...byLand].sort(([, one], [, other]) => other - one)
       const isBusiest = busiest && (!next || busiest[1] > next[1])
+      const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
       showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
         // AYON tells at most so many: beyond, the count is that and more.
         [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'present' : 'presents'],
@@ -825,6 +826,8 @@ export class VillageLife {
         [sentBack.length, 'sent back'],
         [delivered, 'delivered'],
         ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`] as [number, string]] : []),
+        // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
+        ...(peak && this.span === 'live' ? [[peak.count, `between ${String(peak.hour).padStart(2, '0')}:00 and ${String(peak.hour + 1).padStart(2, '0')}:00, the busiest hour`] as [number, string]] : []),
       ])
       this.tellFates()
     })

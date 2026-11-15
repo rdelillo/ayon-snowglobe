@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { courseOf, darkness, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
+import { busiestHour, courseOf, darkness, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -76,6 +76,15 @@ describe('isLive', () => {
     const earliest = NOON - 3_600_000
     expect(showDelays([earliest], NOON, 10_000)).toEqual([0])
     expect(isLive(earliest, NOON)).toBe(false)
+  })
+})
+
+describe('busiestHour', () => {
+  it('is the hour with the most, and none on a tie', () => {
+    const at = (hour: number, minute = 0) => new Date(2026, 10, 23, hour, minute).getTime()
+    expect(busiestHour([at(9), at(14, 5), at(14, 50), at(15)])).toEqual({ hour: 14, count: 2 })
+    expect(busiestHour([at(9), at(14)])).toBeUndefined()
+    expect(busiestHour([])).toBeUndefined()
   })
 })
 

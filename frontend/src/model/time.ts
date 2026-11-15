@@ -93,6 +93,15 @@ export function midnightsOf(course: Course): { at: number; share: number }[] {
 /** Two midnights closer than this share of a replay are drawn as one. */
 const CLOSE_SHARE = 0.03
 
+/** The hour of the day that saw the most of these moments, and how many: none when two hours tie. */
+export function busiestHour(times: number[]): { hour: number; count: number } | undefined {
+  const byHour = new Map<number, number>()
+  for (const time of times) byHour.set(new Date(time).getHours(), (byHour.get(new Date(time).getHours()) ?? 0) + 1)
+  const [first, second] = [...byHour].sort(([, one], [, other]) => other - one)
+  if (!first || (second && second[1] === first[1])) return undefined
+  return { hour: first[0], count: first[1] }
+}
+
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
 export function hourOf(time: number): number {
   const date = new Date(time)
