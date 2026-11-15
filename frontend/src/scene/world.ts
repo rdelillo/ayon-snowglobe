@@ -257,6 +257,21 @@ export class World {
     return element
   }
 
+  /** Make a name answer a click, and the keyboard as a button does: Tab comes to it, Enter or the space bar presses it. */
+  clickable(element: HTMLElement, onClick: () => void) {
+    element.classList.add('clickable')
+    element.setAttribute('role', 'button')
+    element.tabIndex = 0
+    element.onclick = onClick
+    element.onkeydown = (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      // The space bar is the name's here, not the village's (which shows the whole village with it).
+      event.preventDefault()
+      event.stopPropagation()
+      element.click()
+    }
+  }
+
   /** A word that rises from a point of the map and fades away, haloed with a colour: a small reward. */
   float(text: string, from: THREE.Vector3, color: string) {
     const position = from.clone()

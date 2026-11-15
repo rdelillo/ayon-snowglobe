@@ -557,14 +557,13 @@ export class VillageLife {
       offer(spot, taskType, holds, say, undefined, closer, shapes)
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
       const sign = this.signs.get(taskType)!
-      sign.classList.add('clickable')
-      sign.onclick = () => {
+      this.world.clickable(sign, () => {
         this.openLedger(taskType, holds)
         closer()
-      }
-      // Pointed at, it lights up its buildings, as they do themselves.
-      sign.onpointerenter = () => this.world.outline(this.growth.shapesOf(taskType))
-      sign.onpointerleave = () => this.world.outline([])
+      })
+      // Pointed at, or come to by the keyboard, it lights up its buildings, as they do themselves.
+      sign.onpointerenter = sign.onfocus = () => this.world.outline(this.growth.shapesOf(taskType))
+      sign.onpointerleave = sign.onblur = () => this.world.outline([])
       // The lots it spread onto answer as its own does.
       place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
     })
@@ -592,11 +591,10 @@ export class VillageLife {
     for (const [land, { sign, middle, gate }] of lands) {
       // The gate over the street answers as the name on it does.
       if (gate && !targets.has(keyOf(gate))) targets.set(keyOf(gate), () => ({ hint: `${LANDS[land].name} · click to list`, at: toWorld(gate), onClick: () => sign.click() }))
-      sign.classList.add('clickable')
-      sign.onclick = () => {
+      world.clickable(sign, () => {
         this.openLedger(LANDS[land].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === land)
         world.lookCloser(middle, undefined, ledgerShare())
-      }
+      })
     }
     // The keyboard, as in any game on a computer (Escape is handled above): 1, 2 and 3 go to the lands,
     // R replays, the space bar shows the whole village again, the arrows move a replay back or forth, D starts the showcase.
