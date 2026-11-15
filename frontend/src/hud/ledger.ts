@@ -177,6 +177,8 @@ addEventListener('keydown', (event) => {
   const from = event.target as Node
   if (from !== document.body && !ledger.contains(from) && !(from instanceof HTMLCanvasElement)) return
   if (from instanceof HTMLTextAreaElement || from instanceof HTMLButtonElement || from instanceof HTMLAnchorElement) return
+  // In the search, Enter is the search's: only the arrows go through the list from there.
+  if (from instanceof HTMLInputElement && !isArrow) return
   // Enter opens the version picked in AYON, as its link does.
   if (!isArrow) {
     if (picked && !form.hidden) link.click()

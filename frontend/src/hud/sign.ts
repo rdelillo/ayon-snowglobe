@@ -9,11 +9,13 @@ interface Standing {
   isBusy: boolean
   /** How many of its versions were sent back: a red bubble says it, as in a game a building's need does. */
   sentBack: number
+  /** How many days the span shown counts: the heat, as the size of the workshop, is by what a day holds. */
+  days: number
 }
 
-/** A count of versions, as AYON calls them: '1 version', '12 versions'. */
-import { LOT_STEPS } from '../model/growth'
+import { lotsFor } from '../model/growth'
 
+/** A count of versions, as AYON calls them: '1 version', '12 versions'. */
 export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
 
 /**
@@ -28,7 +30,7 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
 }
 
 /** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there; a bubble for what was sent back. */
-export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBack }: Standing) {
+export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBack, days }: Standing) {
   const dot = document.createElement('i')
   dot.style.background = color
   writePlate(sign, name, made)
@@ -38,7 +40,7 @@ export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBa
   count.className = 'count'
   count.textContent = ` · ${made}`
   sign.append(count)
-  sign.dataset.heat = String(LOT_STEPS.filter((step) => made >= step).length + (made ? 1 : 0))
+  sign.dataset.heat = String(made ? lotsFor(made, days) : 0)
   if (sentBack) {
     const bubble = document.createElement('b')
     bubble.className = 'bubble'

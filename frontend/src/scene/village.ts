@@ -653,7 +653,7 @@ export class VillageLife {
       // Someone at work there now: its door glows warm, as a lit window.
       const { spot, gate } = this.setting.site.village.departments.get(taskType)!
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !!sessions.get(taskType)?.length)
-      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, isBusy: !!sessions.get(taskType)?.length, sentBack })
+      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, isBusy: !!sessions.get(taskType)?.length, sentBack, days: SPANS[this.span].days })
     }
   }
 
