@@ -649,3 +649,25 @@ textarea:focus-visible {
 .showcase #feed {
   bottom: 100px;
 }
+
+/* What is known of a village, after its name. */
+.label .known::before {
+  content: ' · ';
+}
+
+/* Over the valley on a phone, a village's name and each thing known of it take a line, centred. */
+@media (max-width: 500px) {
+  .label .known {
+    display: block;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .label .known::before {
+    content: none;
+  }
+
+  .label:has(.known) {
+    text-align: center;
+  }
+}

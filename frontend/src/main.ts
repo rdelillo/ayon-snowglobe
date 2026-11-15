@@ -91,7 +91,9 @@ async function start() {
     for (const site of valley.sites) {
       const { name } = site.project
       const [then, news] = [seen[name], created.get(site)?.count]
-      site.sign.textContent = [name, then && `${versions(then.made)} · seen ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
+      // The name, then what is known of it: on a phone, each on a line of its own, so that signs stay on the screen and apart.
+      const known = [then && versions(then.made), then && `seen ${hourAt(then.at)}`, news && `${news} new`].filter((text): text is string => !!text)
+      site.sign.replaceChildren(name, ...known.map((textContent) => Object.assign(document.createElement('span'), { className: 'known', textContent })))
       // Where signs would cover one another, the busier village shows.
       site.sign.dataset.rank = String(news ?? 0)
     }
