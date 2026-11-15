@@ -55,8 +55,8 @@ while you watch is announced. In October and November the forests turn red and g
 card sums up the day and names the busiest land (never a person); it also comes by itself at
 the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. **Photo** saves a picture of
 the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
-land's gate does), R replays, the space bar shows the whole village, I, P and M press Info, Photo
-and the sound, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
+land's gate does), R replays, the space bar shows the whole village, I, P, M and S press Info, Photo,
+the sound and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
 day replayed, until anything is touched; over the valley, a tour of every village in turn), Escape closes the ledger or goes back to the valley.
 A long ledger can be searched by version, folder or artist. A reload goes back into the village
 the tab was in, and the replay speed last chosen is kept.

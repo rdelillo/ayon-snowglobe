@@ -12,7 +12,7 @@ const back = document.createElement('button')
 const title = document.createElement('h1')
 // Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
 // And the keys of the game, for who does not point at the tools one by one.
-title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: 1, 2, 3 the lands · R replay · ← → along a replay · space the whole village · I info · P photo · M sound · F frames a second · D showcase · ↑ ↓ Enter in a ledger · ← → Enter pick a village in the valley · Esc back`
+title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: 1, 2, 3 the lands · R replay · ← → along a replay · space the whole village · I info · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter in a ledger · ← → Enter pick a village in the valley · Esc back`
 const score = document.createElement('div')
 score.className = 'score'
 // The folder to narrow the view to: a wooden menu, as the replay's, opening under its button.
@@ -70,10 +70,10 @@ addEventListener('keydown', (event) => {
   folderList.hidden = spans.hidden = true
 })
 
-// I, P and M press the tools, as in a game: the info view, the photo, the sound. Not while something is typed.
+// I, P, M and S press the tools, as in a game: the info view, the photo, the sound, the snow. Not while something is typed.
 addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
-  const tool = { i: info, p: photo, m: sound }[event.key.toLowerCase()]
+  const tool = { i: info, p: photo, m: sound, s: snow }[event.key.toLowerCase()]
   if (tool && !tool.hidden) tool.click()
 })
 
@@ -88,7 +88,7 @@ sound.onclick = () => {
 /** A tool is a small picture that looks pressed in while it is on; its name and state are said when pointed at. */
 function press(tool: HTMLElement, name: string, isOn: boolean) {
   tool.textContent = name === 'Sound' ? '♪' : '❄'
-  tool.title = `${name}: ${isOn ? 'on' : 'off'}${name === 'Sound' ? ' (M)' : ''}`
+  tool.title = `${name}: ${isOn ? 'on' : 'off'}${name === 'Sound' ? ' (M)' : ' (S)'}`
   tool.setAttribute('aria-label', tool.title)
   tool.setAttribute('aria-pressed', String(isOn))
 }

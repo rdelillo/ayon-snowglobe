@@ -205,6 +205,12 @@ export function dismissLedger() {
 }
 close.onclick = dismissLedger
 // The arrows up and down go from one version of the list to the next, as in a game's menu; not while a comment is written.
+// '/' goes to the search of an open ledger, as on many a site.
+addEventListener('keydown', (event) => {
+  if (event.key !== '/' || ledger.hidden || search.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+  event.preventDefault()
+  search.focus()
+})
 addEventListener('keydown', (event) => {
   const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
   if (ledger.hidden || !shown.length || (!isArrow && event.key !== 'Enter')) return
