@@ -1,5 +1,6 @@
 import './recap.css'
 import { fileName } from '../model/time'
+import { copyText } from './clipboard'
 
 /** How long the card of the day stays, unless it is clicked away. */
 const RECAP_MS = 9000
@@ -41,7 +42,20 @@ export function showRecap(title: string, lines: [count: number | string, what: s
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
   }
-  card.replaceChildren(heading, ...rows, save)
+  // Or copied, to paste in the team's chat.
+  const copy = document.createElement('button')
+  copy.textContent = 'Copy'
+  copy.title = 'Copy the numbers of the day, to paste in a chat'
+  copy.onclick = (event) => {
+    event.stopPropagation()
+    copyText([title, ...lines.map(([count, what]) => `${count} ${what}`)].join('\n'))
+      .then(() => (copy.textContent = 'Copied'))
+      .catch(() => (copy.textContent = 'Not copied'))
+  }
+  const buttons = document.createElement('div')
+  buttons.className = 'buttons'
+  buttons.append(save, copy)
+  card.replaceChildren(heading, ...rows, buttons)
   card.hidden = false
   card.onclick = hideRecap
   clearTimeout(hiding)

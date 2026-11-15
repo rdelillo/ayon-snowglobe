@@ -49,9 +49,15 @@
 }
 
 /* Saving the card: a small wooden button under its lines. */
+#recap .buttons {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 #recap button {
   display: block;
-  margin: 8px auto 0;
   padding: 2px 12px;
   font: inherit;
   font-size: 13px;

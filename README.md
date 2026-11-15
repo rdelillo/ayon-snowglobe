@@ -53,7 +53,7 @@ is in the day, with a mark for each box in its colour: drag it to go back or for
 pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day and names the busiest land (never a person); it also comes by itself at
-the end of the working day, each line opens its ledger, and **Save** keeps it as a text file. **Photo** saves a picture of
+the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. **Photo** saves a picture of
 the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
 land's gate does), R replays, the space bar shows the whole village, I, P and M press Info, Photo
 and the sound, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the

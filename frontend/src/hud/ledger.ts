@@ -1,5 +1,6 @@
 import './ledger.css'
 import { hourAt } from '../model/time'
+import { copyText } from './clipboard'
 import type { Publish } from '../model/village'
 
 /** What the reader of a ledger can do with a version, as the connected user. */
@@ -61,17 +62,7 @@ const copy = document.createElement('button')
 copy.type = 'button'
 copy.textContent = 'Copy link'
 copy.onclick = () => {
-  navigator.clipboard
-    .writeText(link.href)
-    .catch(() => {
-      // Inside AYON's frame the clipboard may be refused: the older way, through a selection, then.
-      const holder = Object.assign(document.createElement('textarea'), { value: link.href })
-      document.body.append(holder)
-      holder.select()
-      const isCopied = document.execCommand('copy')
-      holder.remove()
-      if (!isCopied) throw new Error('refused')
-    })
+  copyText(link.href)
     .then(() => (note.textContent = 'Link copied.'))
     .catch(() => (note.textContent = 'The browser would not copy the link.'))
 }
