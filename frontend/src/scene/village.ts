@@ -817,11 +817,12 @@ export class VillageLife {
 
   private onChange(changes: Change[]) {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
+    // Known before the day is shown: its replay already says whether AYON cut it short.
+    if (!this.isTold) this.isCut = this.village.publishes.length >= MOST_PUBLISHES
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
-    if (!this.isTold) this.isCut = this.village.publishes.length >= MOST_PUBLISHES
     if (!this.isTold && this.isCut) announce(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
@@ -1062,7 +1063,8 @@ export class VillageLife {
     offerTimeline({
       onSeek: (fraction, isHeld) => this.seek(fraction, isHeld),
       onSpeed: (speed) => this.pace(speed),
-      from: clockIn(this.span, course.times[0]),
+      // A span AYON cut short began before its oldest version told: '…' says there was more before.
+      from: `${this.isCut ? '… ' : ''}${clockIn(this.span, course.times[0])}`,
       to: clockIn(this.span, now),
       versions: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name, taskType: publish.taskType })),
       onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
