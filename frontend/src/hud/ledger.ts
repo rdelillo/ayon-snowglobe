@@ -26,7 +26,11 @@ const ROWS_AT_A_TIME = 100
 
 // The ledger of a building: its presents of the day, and for the picked one, a link to AYON and a comment to write.
 const ledger = document.getElementById('ledger')!
+// For a screen reader, a panel named by its title.
+ledger.setAttribute('role', 'dialog')
+ledger.setAttribute('aria-labelledby', 'ledger-title')
 const heading = document.createElement('h2')
+heading.id = 'ledger-title'
 const close = document.createElement('button')
 const tabs = document.createElement('div')
 tabs.className = 'tabs'

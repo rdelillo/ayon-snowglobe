@@ -3,6 +3,9 @@ import { hourAt } from '../model/time'
 
 /** The latest news of the village, in a corner of the screen: a line fades away by itself, except the latest. */
 const feed = document.getElementById('feed')!
+// A screen reader reads each piece of news as it comes, without interrupting.
+feed.setAttribute('role', 'log')
+feed.setAttribute('aria-live', 'polite')
 const MOST_LINES = 2
 
 /** Tell a piece of news, with the time it happened: now, unless told otherwise. A click on it does `onClick`, if given. */
