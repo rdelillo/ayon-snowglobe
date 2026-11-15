@@ -204,6 +204,7 @@ let isHeld = false
 
 /** How fast a replay can run: a press on the speed button goes to the next. */
 const SPEEDS = [1, 2, 4]
+const SPEED_KEY = 'village-replay-speed'
 
 /** The bar of a replay, as offered by the village. */
 export interface Timeline {
@@ -232,16 +233,28 @@ export function offerTimeline(bar?: Timeline) {
   const { onSeek, onSpeed, from, to, versions, hourAt, days, onPoint } = bar
   start.textContent = from
   end.textContent = to
+  // The speed last chosen is kept by this browser, as the snow is: a replay starts at it.
   let pace = 0
+  try {
+    pace = Math.max(0, SPEEDS.indexOf(Number(localStorage.getItem(SPEED_KEY))))
+  } catch {
+    // Not remembered: at its own pace.
+  }
   const showSpeed = () => {
     speed.textContent = `×${SPEEDS[pace]}`
     speed.title = `Replay speed: ×${SPEEDS[pace]}`
   }
   showSpeed()
+  if (pace) onSpeed(SPEEDS[pace])
   speed.onclick = () => {
     pace = (pace + 1) % SPEEDS.length
     showSpeed()
     onSpeed(SPEEDS[pace])
+    try {
+      localStorage.setItem(SPEED_KEY, String(SPEEDS[pace]))
+    } catch {
+      // Not remembered, and that is all.
+    }
   }
   skip.onclick = () => onSeek(1, false)
   marks.replaceChildren(
