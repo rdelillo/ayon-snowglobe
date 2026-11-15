@@ -2,6 +2,7 @@ import './legend.css'
 import { LOT_STEPS } from '../model/growth'
 import { OPEN_MS } from '../model/sessions'
 import { CARTLOAD, IDLE_AFTER_MS } from '../model/village'
+import { hideRecap } from './recap'
 
 // What is what, as in the encyclopedia of a management game: closed until asked for, it takes no room.
 const card = document.createElement('section')
@@ -14,15 +15,15 @@ const LINES: [thing: string, meaning: string][] = [
   ['A present', 'a published version, wrapped in the colour of its workshop'],
   ['A workshop', `a task type of the project; it takes a larger parcel at ${LOT_STEPS.join(' and ')} presents in a day`],
   ['The pile', `the day's presents, on the plaza; each ${CARTLOAD} go to the warehouse as a cartload`],
-  ['A sack from the warehouse', 'the work of other workshops a version was made from'],
-  ['A parachute, a drone', 'a version from an ingest task, from the render farm'],
+  ['A sack from the warehouse', 'the work of other workshops a version was made from (not shown in replays)'],
+  ['A parachute, a drone', 'a version from an ingest task or from no workshop; one from the render farm'],
   ['A red bubble ↩', 'versions of the workshop sent back'],
   ['A green light', `someone saved a workfile there in the last ${OPEN_MS / 60_000} minutes`],
   ['The open-air review', 'versions in a review session; “live” while reviewers act on them'],
   ['The canoe', 'versions delivered'],
   ['The people', `artists who published in the last ${hours(IDLE_AFTER_MS)} hours, at their workshop or at the review`],
   ['The bar of a replay', 'drag it to go back or forth, hold it to pause; ← and → too'],
-  ['Keys', '1, 2, 3: the lands · R: replay · space: the whole village · Esc: back'],
+  ['Keys', '1, 2, 3: the lands · R: replay · space: the whole village · Esc: back · ?: this card'],
 ]
 const list = card.appendChild(document.createElement('dl'))
 for (const [thing, meaning] of LINES) {
@@ -44,6 +45,8 @@ addEventListener('keydown', (event) => {
 /** Open or close the card, or turn it over when nothing says which; `onToggle` hears of it. */
 export function toggleLegend(isOpen = card.hidden === true) {
   card.hidden = !isOpen
+  // One card at a time in the middle of the screen.
+  if (isOpen) hideRecap()
   onToggle(isOpen)
 }
 let onToggle = (_isOpen: boolean) => {}

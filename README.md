@@ -13,12 +13,12 @@ reach the pile, live. Click a village to dive into it: it is the same from afar 
 
 | In AYON | In the village |
 | --- | --- |
-| A version is published | The workshop throws sparks, and its present, wrapped in the department's colour, reaches the pile on the plaza: carried on foot, pushed in a wheelbarrow or sliding down a zipline from the roof, always the same way for a given workshop |
+| A version is published | The workshop throws sparks, and its present, wrapped in the department's colour, reaches the pile on the plaza: rolled on a cart that drives itself, floated down a canal on a raft or sliding down a zipline from the roof, always the same way for a given workshop |
 | ...made from the work of other departments (AYON links) | First, a sack in the colour of each of them is wheeled from the warehouse to the workshop: the production line |
 | ...from an ingest task | The present comes down under a parachute |
 | ...from the render farm | A golden present flies in from the mill under a drone |
 | The pile reaches 55 presents | It rides a conveyor belt into the warehouse as a parcel, a cartload, and starts again |
-| A version is delivered | A present leaves the warehouse for the bridge, and a helper rows it down the river in the canoe |
+| A version is delivered | A present leaves the warehouse for the bridge, and the canoe takes it down the river |
 | A version is sent back | A red present goes from the warehouse back to its department |
 | A department published 5, then 15 versions today | Its workshop grows, onto a second, then a third lot; one that published nothing is smaller |
 | A workfile was saved in the last half hour | A badge on the workshop's sign: the artist and the application (Maya, Nuke, Houdini...) |
@@ -124,7 +124,7 @@ frontend/src/
               ground    the hexagons, the trees        sky        wind, clouds, lamps, snow
               valley    all the villages, built once   village    one village come to life: the game
               life      what happens to a present      pile       the day's presents and their cartloads
-              people    artists and helpers            harbour    the canoe
+              people    the artists                    harbour    the canoe
               trimmings campfire, smoke, flags            growth     workshops that grow onto more lots
               transports zipline, drone, conveyor belt    screen     the open-air review's projection
               eggs      a few secrets
