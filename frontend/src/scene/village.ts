@@ -15,7 +15,7 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { courseOf, darkness, hourAt, hourOf, isLive, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, type Publish, type Village } from '../model/village'
+import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
@@ -50,8 +50,6 @@ const DELIVERED_GOLD = '#ffd75e'
 const SAME_GESTURE_MS = 700
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
-/** An artist who has not published for this long has left the village. */
-const IDLE_AFTER_MS = 4 * 3_600_000
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
 const SMOKE_WINDOW_MS = 3_600_000
 const THICKEST_SMOKE = 5
@@ -704,6 +702,8 @@ export class VillageLife {
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish))
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour)
+      // A comment on a version in review rises as a speech bubble over the review's screen.
+      if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))
     }
     this.updateHud()
     this.showLife()

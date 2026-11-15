@@ -2,6 +2,7 @@ import './hud.css'
 import { SPANS, type Span } from '../model/span'
 import { setSound } from '../sound'
 import { announce } from './feed'
+import { onLegend, toggleLegend } from './legend'
 
 // The plaque at the top of the screen: the way back, where we are, the count of the day, a folder to narrow the view to.
 // The tools in the bottom right corner: replay the day, the sound, the snow.
@@ -17,6 +18,13 @@ const info = document.createElement('button')
 info.textContent = 'Info'
 info.title = 'Show how many presents each workshop made, on a colour as warm as it was busy'
 info.onclick = () => info.setAttribute('aria-pressed', String(document.body.classList.toggle('info')))
+// What is what: a card that explains the village, opened here or with the ? key.
+const help = document.createElement('button')
+help.textContent = '?'
+help.title = 'What is what'
+help.setAttribute('aria-label', help.title)
+help.onclick = () => toggleLegend()
+onLegend((isOpen) => help.setAttribute('aria-pressed', String(isOpen)))
 const photo = document.createElement('button')
 photo.textContent = 'Photo'
 photo.title = 'Save a picture of the village, without the signs'
@@ -27,7 +35,7 @@ spans.className = 'spans'
 spans.hidden = true
 folders.hidden = true
 document.getElementById('hud')!.append(back, title, score, folders)
-document.getElementById('tools')!.append(spans, replay, info, photo, sound, snow)
+document.getElementById('tools')!.append(spans, replay, info, photo, sound, snow, help)
 
 // The sound is off until asked for.
 let isSoundOn = false
