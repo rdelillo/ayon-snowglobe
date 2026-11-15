@@ -131,7 +131,9 @@ export function layLand(world: World, land: Land): THREE.Vector3[] {
   // the trees cast them only close up, in a village.
   let isShadowed = true
   world.onFrame(() => {
-    if (isShadowed === world.distance < TREE_SHADOWS_WITHIN) return
+    // A little room either side of the threshold, so that a zoom that hovers there does not make them flicker.
+    const { distance } = world
+    if (isShadowed ? distance < TREE_SHADOWS_WITHIN + 5 : distance > TREE_SHADOWS_WITHIN - 5) return
     isShadowed = !isShadowed
     forest.children.forEach((piece) => (piece.castShadow = isShadowed))
   })

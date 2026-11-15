@@ -401,7 +401,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
   // Across the road from the mill, or by the hexagon of road before; the mill's own place if there is no room at all.
   const before = millRoad.path[millRoad.laid - 2] ?? end
-  const pad = settle(end, SIDES[0]) ?? settle(end, SIDES[1]) ?? settle(before, SIDES[0]) ?? settle(before, SIDES[1]) ?? mill
+  const [across, beside] = SIDES[0].some((direction) => keyOf(step(end, direction)) === keyOf(mill.spot)) ? [SIDES[1], SIDES[0]] : SIDES
+  const pad = settle(end, across) ?? settle(end, beside) ?? settle(before, across) ?? settle(before, beside) ?? mill
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }

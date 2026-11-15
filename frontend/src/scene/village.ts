@@ -426,7 +426,8 @@ export class VillageLife {
     })
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => `Open-air review · ${versions(count)} in a review session`)
     offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${versions(count)} dropped ${this.words}`)
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${versions(count)} rendered ${this.words}`)
+    // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${versions(count)} rendered ${this.words}`)
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of the versions published ${this.words} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     this.undo.push(
@@ -688,7 +689,7 @@ export class VillageLife {
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
     // Over a long span, AYON is asked for no more than its latest presents at once: said, not hidden.
-    if (!this.isTold && this.village.publishes.length >= MOST_PUBLISHES) announce(`Only the latest ${MOST_PUBLISHES} presents ${this.words} are shown.`)
+    if (!this.isTold && this.village.publishes.length >= MOST_PUBLISHES) announce(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
     if (live.length) this.lastStirAt = Date.now()

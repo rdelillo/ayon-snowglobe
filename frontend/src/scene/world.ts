@@ -11,9 +11,10 @@ const ALONE_TURN_MS = 3 * 60_000
 const TURN_SPEED = 0.25
 /**
  * A screen that draws too slowly is drawn less sharply: when the frames of the last few seconds came, half of them,
- * further apart than this, the picture takes the next step down, until it is drawn at one pixel per pixel.
+ * further apart than the first, the picture takes the next step down, down to one pixel per pixel; when they come
+ * closer than the second, it takes a step back up, as far as the screen's own. A screen held to 30 frames a second is not slow.
  */
-const SLOW_FRAME_MS = 24
+const [SLOW_FRAME_MS, FAST_FRAME_MS] = [40, 18]
 const SHARPNESS_STEPS = [2, 1.5, 1.25, 1]
 const FRAMES_JUDGED = 120
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x18244a)]
@@ -165,13 +166,17 @@ export class World {
 
     let last = 0
     let frames: number[] = []
+    const sharpest = renderer.getPixelRatio()
     renderer.setAnimationLoop((time) => {
       // Only frames of a page in view, without a pause, tell how fast the screen draws.
       if (!document.hidden && time - last < 100) frames.push(time - last)
       if (frames.length === FRAMES_JUDGED) {
         const typical = frames.sort((a, b) => a - b)[FRAMES_JUDGED / 2]
-        const lower = SHARPNESS_STEPS.find((step) => step < renderer.getPixelRatio())
+        const ratio = renderer.getPixelRatio()
+        const lower = SHARPNESS_STEPS.find((step) => step < ratio)
+        const higher = [...SHARPNESS_STEPS].reverse().find((step) => step > ratio && step <= sharpest)
         if (typical > SLOW_FRAME_MS && lower) renderer.setPixelRatio(lower)
+        else if (typical < FAST_FRAME_MS && higher) renderer.setPixelRatio(higher)
         frames = []
       }
       // Not under someone reading a ledger.
