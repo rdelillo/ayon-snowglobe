@@ -129,3 +129,36 @@ export class Windows {
     this.lit.set(key, window)
   }
 }
+
+// The Christmas tree of the plaza, made once: three tiers of fir, a golden star, and bulbs that twinkle in turn.
+const FIR = solid(0x2f6b3a)
+const TRUNK = solid(0x6b4a2f)
+const STAR_GOLD = new THREE.MeshStandardMaterial({ color: 0xffd75e, emissive: 0xffb020, emissiveIntensity: 0.8, flatShading: true })
+const TIERS = [0.55, 0.42, 0.28].map((radius, nth) => new THREE.ConeGeometry(radius, 0.6, 7).translate(0, 0.45 + nth * 0.35, 0))
+const STEM = new THREE.CylinderGeometry(0.07, 0.08, 0.25, 6).translate(0, 0.12, 0)
+const TOP = new THREE.OctahedronGeometry(0.11)
+const BULB = new THREE.SphereGeometry(0.04, 6, 4)
+const BULBS = [0xff4b4b, 0xffd75e, 0x5ec8ff, 0x7dff8a].map((color) => new THREE.MeshBasicMaterial({ color }))
+
+/** In December, a lit Christmas tree stands on the plaza at `at`. */
+export function christmasTree(world: World, at: THREE.Vector3) {
+  const tree = world.add(new THREE.Group())
+  tree.position.copy(at)
+  tree.add(new THREE.Mesh(STEM, TRUNK), ...TIERS.map((tier) => new THREE.Mesh(tier, FIR)))
+  const star = new THREE.Mesh(TOP, STAR_GOLD)
+  star.position.y = 1.5
+  tree.add(star)
+  // The bulbs wind up the tree; each lights up and dims in its turn.
+  const bulbs = Array.from({ length: 18 }, (_, nth) => {
+    const height = 0.3 + (nth / 18) * 1.0
+    const radius = 0.5 * (1 - (height - 0.2) / 1.2) + 0.04
+    const bulb = new THREE.Mesh(BULB, BULBS[nth % BULBS.length])
+    bulb.position.set(Math.cos(nth * 2.4) * radius, height, Math.sin(nth * 2.4) * radius)
+    tree.add(bulb)
+    return bulb
+  })
+  world.onFrame((seconds) => {
+    star.rotation.y = seconds
+    bulbs.forEach((bulb, nth) => (bulb.visible = Math.sin(seconds * 2 + nth * 1.7) > -0.4))
+  })
+}

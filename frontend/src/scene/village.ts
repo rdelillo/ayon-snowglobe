@@ -26,7 +26,8 @@ import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Stock } from './pile'
-import { Chimneys, Windows } from './trimmings'
+import { christmasTree, Chimneys, Windows } from './trimmings'
+import { seasonOf } from '../model/season'
 import type { Site } from './valley'
 import type { Target, World } from './world'
 
@@ -485,6 +486,11 @@ export class VillageLife {
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
     this.windows = new Windows(world)
+    // In December, a lit Christmas tree stands on the free side of the plaza, on the way to the review.
+    if (seasonOf(new Date()) === 'christmas') {
+      const forecourt = neighbours(place.church).find((hex) => distance(hex, place.tent) === 1) ?? place.church
+      christmasTree(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
+    }
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
     // A workshop's sign, sparks and zipline follow the top of its building as it grows.
