@@ -575,3 +575,9 @@ body {
 #fps[hidden] {
   display: none;
 }
+
+/* The village just left, back over the valley: its name in gold a little while. */
+.label.left {
+  color: #ffd75e;
+  transition: color 1s;
+}

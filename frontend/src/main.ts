@@ -20,6 +20,8 @@ const VALLEY_GOLD = '#ffd75e'
 const [SMOKE_MS, THICKEST] = [3_600_000, 20]
 /** How large the smoke of a village is drawn, seen from the sky. */
 const VALLEY_SMOKE = 3
+/** How long the village just left keeps its name in gold, back over the valley. */
+const LEFT_GLOW_MS = 6000
 
 /**
  * The village shows one day: start afresh at midnight. Tabs reload a few minutes apart.
@@ -104,6 +106,10 @@ async function start() {
   // The player is either over the valley, where a click on a village dives into it, or in a village.
   const overValley = () => {
     for (const site of valley.sites) site.sign.hidden = false
+    // The village just left keeps its name in gold a little while: the eye finds it again in the valley.
+    const left = visited
+    left?.sign.classList.add('left')
+    setTimeout(() => left?.sign.classList.remove('left'), LEFT_GLOW_MS)
     visited = undefined
     nameVillages()
     // The smoke is drawn again over the valley: leaving a village cleared it.
