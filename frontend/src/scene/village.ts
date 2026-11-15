@@ -132,6 +132,8 @@ export class VillageLife {
   private rules = NO_RULES
   private chimneys!: Chimneys
   private windows!: Windows
+  /** Whether a workshop that grows from now on is news: not those already grown on arriving or on narrowing the view. */
+  private isGrowthTold = false
   /** What the pointer was last over, worked out once per hexagon; forgotten whenever the day changes. */
   private pointed?: { key: string; target: Target | undefined }
   /** When the next live present may leave its workshop. */
@@ -252,6 +254,9 @@ export class VillageLife {
       watch()
       const watching = setInterval(watch, SESSIONS_MS)
       this.undo.push(() => clearInterval(watching))
+      // A hidden tab draws no pictures: its replay's clock still runs, once a second, and ends out of sight.
+      const unseen = setInterval(() => document.hidden && this.followClock(), 1000)
+      this.undo.push(() => clearInterval(unseen))
       const refresh = setInterval(() => {
         this.updateHud()
         this.showLife()
@@ -331,6 +336,7 @@ export class VillageLife {
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
     offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
       this.folder = folder
+      this.isGrowthTold = false
       // The review of another folder is not known to be live.
       this.reviewLiveUntil = 0
       this.updateHud()
@@ -598,7 +604,14 @@ export class VillageLife {
     // The sessions are of now: none is shown while the clock of a replay runs.
     const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
     // The busier a workshop, the larger it is drawn, on more lots: by what a day holds, over a longer span too.
-    this.growth.show(byDepartment, SPANS[this.span].days)
+    // A workshop that grows while one watches live is news, greeted on its new parcel; not on arriving, nor during a replay.
+    const grown = (taskType: string, lots: number, count: number) => {
+      if (!this.isGrowthTold || this.timelapse) return
+      announce(`The ${taskType} workshop grows onto ${lots} lots: ${presents(count)}${this.where()} ${this.words}.`)
+      this.world.float('▲', this.growth.middleOf(taskType).setY(2.4), this.setting.wrappingOf(taskType))
+    }
+    this.growth.show(byDepartment, SPANS[this.span].days, grown)
+    this.isGrowthTold = this.isTold
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
       const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0

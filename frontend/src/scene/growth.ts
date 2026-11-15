@@ -125,8 +125,8 @@ export class Growth {
     private readonly onSize: (taskType: string, top: THREE.Vector3) => void,
   ) {}
 
-  /** Show each workshop at the size of what it made; `made` gives the count of each. */
-  show(made: Map<string, number>, days = 1) {
+  /** Show each workshop at the size of what it made; `made` gives the count of each. `onGrown` is told of each that takes more lots. */
+  show(made: Map<string, number>, days = 1, onGrown: (taskType: string, lots: number, count: number) => void = () => {}) {
     for (const [taskType, workshop] of this.workshops) {
       const count = made.get(taskType) ?? 0
       const lots = Math.min(lotsFor(count, days) - 1, workshop.yard.length)
@@ -141,6 +141,7 @@ export class Growth {
         }
         shown.parcel = lots ? this.lay(workshop, lots, shown.lots) : undefined
         workshop.own(!lots)
+        if (lots > shown.lots) onGrown(taskType, lots + 1, count)
         shown.lots = lots
       }
       const size = lots ? MAIN[lots] : sizeFor(count)
