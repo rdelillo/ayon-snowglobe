@@ -444,6 +444,16 @@ export class World {
     let pressedAt = { x: 0, y: 0 }
     /** Where what a finger tapped last stands. */
     let touched: string | undefined
+    // A press on a name that answers a click goes to the map, so that a drag from it moves the view: let go where it began, it clicks the name.
+    let pressedName: HTMLElement | undefined
+    this.labels.addEventListener('pointerdown', (event) => {
+      const name = event.target instanceof Element ? event.target.closest<HTMLElement>('.clickable') : null
+      if (!name) return
+      canvas.dispatchEvent(new PointerEvent('pointerdown', event))
+      pressedName = event.button === 0 ? name : undefined
+    })
+    // The browser's own click would come as well, or land on the map: the name is clicked once, below.
+    this.labels.addEventListener('click', (event) => event.isTrusted && event.stopPropagation(), true)
 
     // A golden ring lies on the ground around what the pointer is over.
     // Flat on the ground, turned to fit a hexagon.
@@ -516,7 +526,10 @@ export class World {
     canvas.addEventListener('pointerup', (event) => {
       const moved = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y)
       // Only the first finger down can click, and a second finger moves where the press began: a pinch never clicks.
+      const name = pressedName
+      pressedName = undefined
       if (moved >= 8 || !event.isPrimary) return this.forgetPointer()
+      if (name) return name.click()
       const target = targetAt(event)
       const place = target?.at && `${target.at.x},${target.at.z}`
       // A finger cannot hover: its first tap on something says what it is, the next one acts.

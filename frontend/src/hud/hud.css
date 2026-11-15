@@ -74,6 +74,8 @@
 .label.clickable {
   pointer-events: auto;
   cursor: pointer;
+  /* A finger on it moves the map, not the page. */
+  touch-action: none;
 }
 
 /* What the pointer is over: a small plaque beside it. */
