@@ -356,11 +356,16 @@ export class World {
   /** The camera follows `thing` until it arrives, gently, keeping the distance and side it looks from. */
   private follow(thing: THREE.Object3D) {
     this.followed = thing
+    // Its name rides above it all the way, so that the eye knows which one it follows.
+    const over = new THREE.Vector3()
+    const name = this.label(this.travelling.get(thing) ?? '', over)
     const stop = this.onFrame(() => {
       if (this.followed !== thing || !thing.parent) {
         if (this.followed === thing) this.followed = undefined
+        name.remove()
         return stop()
       }
+      thing.getWorldPosition(over).y += 0.9
       const step = thing.getWorldPosition(new THREE.Vector3()).sub(this.controls.target).multiplyScalar(0.12)
       this.controls.target.add(step)
       this.camera.position.add(step)
