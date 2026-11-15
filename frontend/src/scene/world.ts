@@ -463,9 +463,12 @@ export class World {
     let pressedName: HTMLElement | undefined
     this.labels.addEventListener('pointerdown', (event) => {
       const name = event.target instanceof Element ? event.target.closest<HTMLElement>('.clickable') : null
-      if (!name) return
+      // During a journey the map does not move: the press is nothing.
+      if (!name || !this.controls.enabled) return
       canvas.dispatchEvent(new PointerEvent('pointerdown', event))
-      pressedName = event.button === 0 ? name : undefined
+      // The map holds this pointer to the end, as it does any on itself: a finger on a name otherwise stays the name's.
+      canvas.setPointerCapture(event.pointerId)
+      if (event.isPrimary) pressedName = name
     })
     // The browser's own click would come as well, or land on the map: the name is clicked once, below.
     this.labels.addEventListener('click', (event) => event.isTrusted && event.stopPropagation(), true)
@@ -537,14 +540,20 @@ export class World {
       const point = ray.ray.intersectPlane(CLICK_HEIGHT, new THREE.Vector3())
       return point ? this.pick(point) : undefined
     }
-    canvas.addEventListener('pointerdown', (event) => (pressedAt = { x: event.clientX, y: event.clientY }))
+    canvas.addEventListener('pointerdown', (event) => {
+      pressedAt = { x: event.clientX, y: event.clientY }
+      // A press that began elsewhere is over.
+      if (event.isPrimary) pressedName = undefined
+    })
+    canvas.addEventListener('pointercancel', () => (pressedName = undefined))
     canvas.addEventListener('pointerup', (event) => {
       const moved = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y)
       // Only the first finger down can click, and a second finger moves where the press began: a pinch never clicks.
       const name = pressedName
       pressedName = undefined
       if (moved >= 8 || !event.isPrimary) return this.forgetPointer()
-      if (name) return name.click()
+      // Pressed on a name, only the main button clicks it; the others never reach what is behind it.
+      if (name) return event.button === 0 ? name.click() : undefined
       const target = targetAt(event)
       const place = target?.at && `${target.at.x},${target.at.z}`
       // A finger cannot hover: its first tap on something says what it is, the next one acts.
