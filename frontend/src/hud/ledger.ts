@@ -15,6 +15,12 @@ export interface LedgerActions {
   onPoint: (publish?: Publish) => void
 }
 
+/** A tab of the ledger: the presents it keeps, under a name. */
+export interface Tab {
+  label: string
+  holds: (publish: Publish) => boolean
+}
+
 /** The latest presents are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
 const ROWS_AT_A_TIME = 100
 
@@ -22,6 +28,8 @@ const ROWS_AT_A_TIME = 100
 const ledger = document.getElementById('ledger')!
 const heading = document.createElement('h2')
 const close = document.createElement('button')
+const tabs = document.createElement('div')
+tabs.className = 'tabs'
 const rows = document.createElement('ol')
 const form = document.createElement('form')
 const link = document.createElement('a')
@@ -37,13 +45,15 @@ link.rel = 'noopener'
 text.required = true
 send.textContent = 'Send comment'
 form.append(link, text, send, note)
-ledger.append(close, heading, help, rows, form)
+ledger.append(close, heading, help, tabs, rows, form)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
 /** How many presents the ledger lists now, and what it was last filled with. */
 let listed = ROWS_AT_A_TIME
-let filled: { title: string; presents: Publish[] } = { title: '', presents: [] }
+let filled: { title: string; presents: Publish[]; sorts: Tab[] } = { title: '', presents: [], sorts: [] }
+/** The tab picked, by its label; '' for all the presents. */
+let tab = ''
 
 /** Open the ledger of a building, empty until it is filled. */
 export function openLedger(forReader: LedgerActions) {
@@ -52,10 +62,31 @@ export function openLedger(forReader: LedgerActions) {
   ledger.hidden = false
 }
 
-/** Write the presents of the building, latest first. The picked present stays picked while it is listed. */
-export function fillLedger(title: string, presents: Publish[]) {
+/**
+ * Write the presents of the building, latest first. The picked present stays picked while it is listed.
+ * `sorts` are the tabs offered besides all of them: only those that keep some presents show, each with its count.
+ */
+export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   heading.textContent = title
-  filled = { title, presents }
+  filled = { title, presents: all, sorts }
+  const offered = [{ label: 'All', holds: () => true }, ...sorts.filter(({ holds }) => all.some(holds))]
+  // A tab that keeps nothing any more gives way to all of them.
+  if (!offered.some(({ label }) => label === tab)) tab = 'All'
+  tabs.hidden = offered.length === 1
+  tabs.replaceChildren(
+    ...offered.map(({ label, holds }) => {
+      const button = document.createElement('button')
+      button.textContent = `${label} ${all.filter(holds).length}`
+      button.setAttribute('aria-pressed', String(label === tab))
+      button.onclick = () => {
+        tab = label
+        listed = ROWS_AT_A_TIME
+        fillLedger(filled.title, filled.presents, filled.sorts)
+      }
+      return button
+    }),
+  )
+  const presents = all.filter(offered.find(({ label }) => label === tab)!.holds)
   // Nothing to click, nothing to explain.
   help.hidden = presents.length === 0
   rows.replaceChildren(...presents.slice(0, listed).map(rowOf))
@@ -66,7 +97,7 @@ export function fillLedger(title: string, presents: Publish[]) {
     rest.textContent = `… and ${unlisted} earlier present${unlisted === 1 ? '' : 's'}: show ${Math.min(unlisted, ROWS_AT_A_TIME)} more`
     rest.onclick = () => {
       listed += ROWS_AT_A_TIME
-      fillLedger(filled.title, filled.presents)
+      fillLedger(filled.title, filled.presents, filled.sorts)
     }
   }
   pick(presents.find((present) => present.id === picked?.id))
@@ -74,6 +105,7 @@ export function fillLedger(title: string, presents: Publish[]) {
 
 export function closeLedger() {
   actions?.onPoint()
+  tab = 'All'
   ledger.hidden = true
   listed = ROWS_AT_A_TIME
   rows.replaceChildren()

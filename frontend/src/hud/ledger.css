@@ -29,6 +29,24 @@
   font-size: 20px;
 }
 
+/* The tabs of the ledger: small wooden buttons, the one picked pressed in. */
+#ledger .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#ledger .tabs button {
+  padding: 2px 10px;
+  font-size: 13px;
+  box-shadow: 0 2px 0 #3d2a1a;
+}
+
+#ledger .tabs button[aria-pressed='true'] {
+  background: #ffd75e;
+  box-shadow: inset 0 2px 0 #b08a2e;
+}
+
 /* The list takes the room left and scrolls. */
 #ledger ol {
   flex: 1;

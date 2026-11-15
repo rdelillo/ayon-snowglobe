@@ -346,7 +346,15 @@ export class VillageLife {
       const listed = publishes.filter(this.ledger.holds).reverse()
       // A person's ledger wears their name only: nobody is counted against anybody.
       const { title, isCounted } = this.ledger
-      fillLedger(isCounted ? `${title} · ${presents(listed.length)} ${this.words}${this.where()}` : `${title}${this.where()}`, listed)
+      // What became of the presents sorts them, once it is told: not during a replay, which would spoil its end.
+      const sorts = !this.areFatesTold
+        ? []
+        : [
+            { label: 'In review', holds: (publish: Publish) => publish.inReview },
+            { label: 'Sent back', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
+            { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
+          ]
+      fillLedger(isCounted ? `${title} · ${presents(listed.length)} ${this.words}${this.where()}` : `${title}${this.where()}`, listed, sorts)
     }
   }
 
