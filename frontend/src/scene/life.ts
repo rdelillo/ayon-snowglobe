@@ -266,15 +266,16 @@ export function cartOff(setting: Setting) {
 }
 
 /** A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red. */
-export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour) {
+/** `name`, the version's, is what its box answers when pointed at on its way, as any box on a cart does. */
+export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour, name?: string) {
   const { village } = setting.site
   const warehouse = placeOf(village.warehouse)
   const department = village.departments.get(taskType ?? '')
   if (fate === 'delivered') {
     // The box leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
-    carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)))
+    carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)), name)
   } else if (fate === 'sentBack' && department) {
     play('sentBack')
-    carry(setting, warehouse, department, box(SENT_BACK_RED), false)
+    carry(setting, warehouse, department, box(SENT_BACK_RED), false, undefined, name)
   }
 }
