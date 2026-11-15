@@ -220,9 +220,10 @@ addEventListener('keydown', (event) => {
 addEventListener('keydown', (event) => {
   const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
   if (ledger.hidden || !shown.length || (!isArrow && event.key !== 'Enter')) return
-  // Only from the ledger itself or the game: not from a menu, nor from a button, which Enter presses.
+  // Only from the ledger itself or the game (the map, or a name on it the keyboard opened the ledger from): not from a menu, nor from a button, which Enter presses.
   const from = event.target as Node
-  if (from !== document.body && !ledger.contains(from) && !(from instanceof HTMLCanvasElement)) return
+  const isFromMap = from instanceof HTMLCanvasElement || (from instanceof Element && from.matches('.label.clickable'))
+  if (from !== document.body && !ledger.contains(from) && !isFromMap) return
   if (from instanceof HTMLTextAreaElement || from instanceof HTMLButtonElement || from instanceof HTMLAnchorElement) return
   // In the search, Enter is the search's: only the arrows go through the list from there.
   if (from instanceof HTMLInputElement && !isArrow) return

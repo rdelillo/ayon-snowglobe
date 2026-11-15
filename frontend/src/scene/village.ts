@@ -562,8 +562,10 @@ export class VillageLife {
         closer()
       })
       // Pointed at, or come to by the keyboard, it lights up its buildings, as they do themselves.
+      // The light goes once neither the pointer nor the keyboard is on it.
       sign.onpointerenter = sign.onfocus = () => this.world.outline(this.growth.shapesOf(taskType))
-      sign.onpointerleave = sign.onblur = () => this.world.outline([])
+      sign.onpointerleave = () => document.activeElement !== sign && this.world.outline([])
+      sign.onblur = () => !sign.matches(':hover') && this.world.outline([])
       // The lots it spread onto answer as its own does.
       place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
     })
