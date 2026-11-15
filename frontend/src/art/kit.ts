@@ -77,7 +77,7 @@ export function heightOf(name: string): number {
 }
 
 /** The side of the square pieces of map whose models are drawn together. */
-const PIECE = 96
+const PIECE = 24
 
 /**
  * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.

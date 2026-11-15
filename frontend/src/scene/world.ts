@@ -9,6 +9,13 @@ const JOURNEY_MS = 1800
 /** Nobody has touched the page for this long: the view starts turning, one round in about four minutes. */
 const ALONE_TURN_MS = 3 * 60_000
 const TURN_SPEED = 0.25
+/**
+ * A screen that draws too slowly is drawn less sharply: when the frames of the last few seconds came, half of them,
+ * further apart than this, the picture takes the next step down, until it is drawn at one pixel per pixel.
+ */
+const SLOW_FRAME_MS = 24
+const SHARPNESS_STEPS = [2, 1.5, 1.25, 1]
+const FRAMES_JUDGED = 120
 const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x18244a)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xb8c8ff)]
 /**
@@ -157,7 +164,16 @@ export class World {
     this.controls.autoRotateSpeed = TURN_SPEED
 
     let last = 0
+    let frames: number[] = []
     renderer.setAnimationLoop((time) => {
+      // Only frames of a page in view, without a pause, tell how fast the screen draws.
+      if (!document.hidden && time - last < 100) frames.push(time - last)
+      if (frames.length === FRAMES_JUDGED) {
+        const typical = frames.sort((a, b) => a - b)[FRAMES_JUDGED / 2]
+        const lower = SHARPNESS_STEPS.find((step) => step < renderer.getPixelRatio())
+        if (typical > SLOW_FRAME_MS && lower) renderer.setPixelRatio(lower)
+        frames = []
+      }
       // Not under someone reading a ledger.
       this.controls.autoRotate = time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])')
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.

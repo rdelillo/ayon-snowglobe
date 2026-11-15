@@ -15,6 +15,10 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
+/** Trees cast shadows only with the camera closer than this to the point it looks at. */
+const TREE_SHADOWS_WITHIN = 45
+/** The share of the trees of the leafier kind. */
+const LEAFY = 0.25
 
 /** What the wind moves: the time in seconds and the strength of the wind, from 0 to 1. Set by the sky. */
 export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
@@ -122,7 +126,15 @@ export function layLand(world: World, land: Land): THREE.Vector3[] {
   }
   world.add(ground.build())
   world.add(things.build())
-  world.add(trees.build())
+  const forest = world.add(trees.build())
+  // Seen from high above, the shadows of the trees cannot be told apart, and would cost as much again to draw:
+  // the trees cast them only close up, in a village.
+  let isShadowed = true
+  world.onFrame(() => {
+    if (isShadowed === world.distance < TREE_SHADOWS_WITHIN) return
+    isShadowed = !isShadowed
+    forest.children.forEach((piece) => (piece.castShadow = isShadowed))
+  })
   return lamps
 }
 
@@ -138,6 +150,7 @@ function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number) {
     const spot = new THREE.Vector3(at.x + Math.cos(bearing) * reach, 0, at.z + Math.sin(bearing) * reach)
     // No two trees are quite the same green, nor as bright.
     const tint = TREE_TINTS[Math.floor(noise(hex, salt + 5) * TREE_TINTS.length)].clone().multiplyScalar(0.88 + 0.2 * noise(hex, salt + 6))
-    trees.add(noise(hex, salt + 2) < 0.6 ? 'tree_single_A' : 'tree_single_B', spot, noise(hex, salt + 3) * 6, 0.8 + 0.7 * noise(hex, salt + 4), tint)
+    // The leafier kind costs four times the triangles of the other: one tree in four, enough to vary the forest.
+    trees.add(noise(hex, salt + 2) < LEAFY ? 'tree_single_B' : 'tree_single_A', spot, noise(hex, salt + 3) * 6, 0.8 + 0.7 * noise(hex, salt + 4), tint)
   }
 }
