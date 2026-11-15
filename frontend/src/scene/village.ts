@@ -407,6 +407,7 @@ export class VillageLife {
       onClose: () => (this.ledger = undefined),
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
       thumbnailOf: (publish) => this.thumbnailOf(publish.id),
+      statusColorOf: (status) => this.project.statusColors.get(status),
       // A version pointed at in the list lights up its workshop's buildings.
       onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
     })

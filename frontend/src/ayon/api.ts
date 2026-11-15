@@ -28,6 +28,8 @@ async function query<T>(session: Session, graphql: string, variables = {}): Prom
 export interface Project {
   name: string
   departments: Department[]
+  /** The colour the project gives each status, by its name. */
+  statusColors: Map<string, string>
 }
 
 /** The colour of a task type that was given none. */
@@ -39,14 +41,15 @@ const NO_COLOR = '#8a8a8a'
  * 1000 is far above any studio's count; AYON's default page is 100.
  */
 export async function fetchActiveProjects(session: Session): Promise<Project[]> {
-  type Node = { name: string; taskTypes: { name: string; color: string | null }[] }
+  type Node = { name: string; taskTypes: { name: string; color: string | null }[]; statuses: { name: string; color: string | null }[] }
   const data = await query<{ projects: { edges: { node: Node }[] } }>(
     session,
-    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name taskTypes { name color } } } } }',
+    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name taskTypes { name color } statuses { name color } } } } }',
   )
   return data.projects.edges.map(({ node }) => ({
     name: node.name,
     departments: node.taskTypes.map((taskType) => ({ taskType: taskType.name, color: taskType.color ?? NO_COLOR })),
+    statusColors: new Map(node.statuses.map((status) => [status.name, status.color ?? NO_COLOR])),
   }))
 }
 

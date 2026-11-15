@@ -9,6 +9,8 @@ interface LedgerActions {
   /** Comment on a version; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
+  /** The colour the project gives a status, if any: a dot of it before the status, as in AYON. */
+  statusColorOf: (status: string) => string | undefined
   /** The thumbnail AYON keeps of a version, if any: asked for once it is picked. */
   thumbnailOf: (publish: Publish) => Promise<ImageBitmap | null>
   /** The colour a version's box is wrapped in: its workshop's. */
@@ -148,6 +150,8 @@ function rowOf(version: Publish) {
   row.dataset.id = version.id
   // Its name wears a dot of its workshop's colour, as the version does.
   if (actions) row.style.setProperty('--tint', actions.colorOf(version))
+  const status = actions?.statusColorOf(version.status)
+  if (status) row.style.setProperty('--status', status)
   row.onclick = () => pick(version)
   row.onpointerenter = () => actions?.onPoint(version)
   for (const value of [hourAt(version.publishedAt), version.name, version.status, version.folderPath, version.author]) {
