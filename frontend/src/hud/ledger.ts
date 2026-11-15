@@ -39,7 +39,7 @@ const note = document.createElement('p')
 
 close.textContent = '× Close'
 const help = document.createElement('p')
-help.textContent = 'Click a present to open it in AYON or comment on it.'
+help.textContent = 'Click a version to open it in AYON or comment on it.'
 link.target = '_blank'
 link.rel = 'noopener'
 text.required = true
@@ -97,7 +97,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   if (unlisted > 0) {
     const rest = rows.appendChild(document.createElement('li'))
     rest.className = 'rest'
-    rest.textContent = `… and ${unlisted} earlier present${unlisted === 1 ? '' : 's'}: show ${Math.min(unlisted, ROWS_AT_A_TIME)} more`
+    rest.textContent = `… and ${unlisted} earlier version${unlisted === 1 ? '' : 's'}: show ${Math.min(unlisted, ROWS_AT_A_TIME)} more`
     rest.onclick = () => {
       listed += ROWS_AT_A_TIME
       fillLedger(filled.title, filled.presents, filled.sorts)
@@ -152,10 +152,10 @@ close.onclick = dismissLedger
 // The arrows up and down go from one present of the list to the next, as in a game's menu; not while a comment is written.
 addEventListener('keydown', (event) => {
   if (ledger.hidden || !shown.length || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
-  // Only from the ledger itself or the game: not from a menu, nor under the card that says what is what.
+  // Only from the ledger itself or the game: not from a menu.
   const from = event.target as Node
   if (from !== document.body && !ledger.contains(from) && !(from instanceof HTMLCanvasElement)) return
-  if (from instanceof HTMLTextAreaElement || document.querySelector('#legend:not([hidden])')) return
+  if (from instanceof HTMLTextAreaElement) return
   event.preventDefault()
   const at = shown.findIndex(({ id }) => id === picked?.id)
   const next = shown[Math.min(shown.length - 1, Math.max(0, at < 0 ? 0 : at + (event.key === 'ArrowDown' ? 1 : -1)))]

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { present } from '../art/figures'
+import { PAD_TOP, present } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
@@ -199,8 +199,10 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const pileTop = () => toWorld(village.stock, PILE_TOP)
 
   if (arrival === 'parachute' || !department) {
-    // A version without a department of its own also comes from the sky, onto the plaza.
-    parachute(world, toWorld(village.stock).lerp(toWorld(village.church), 0.5), present(wrappingOf(taskType)), bounce)
+    // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
+    // and a cart brings it in to the pile.
+    const load = present(wrappingOf(taskType))
+    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, name))
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
@@ -248,8 +250,9 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
     chute.position.x = folded * 0.6
     if (folded < 1) return
     stop()
-    world.remove(drop)
+    // What it brought goes on, before the rest is taken away.
     onArrival()
+    world.remove(drop)
   })
 }
 

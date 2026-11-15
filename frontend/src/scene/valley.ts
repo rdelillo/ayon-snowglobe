@@ -3,7 +3,7 @@ import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld, type Copy } from 
 import type { Project } from '../ayon/api'
 import { downriver, hexOf, layoutValley, seedOf, type ValleyLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
-import { CANOE } from '../art/figures'
+import { CANOE, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf } from '../model/quarters'
@@ -136,6 +136,8 @@ export function buildValley(world: World, projects: Project[]): Valley {
         buildings.add('barrel', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, 1.2)
         lamps.push(toWorld(square, 0.6))
       })
+      // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.
+      world.add(landingPad()).position.copy(toWorld(village.pad.spot))
       const mill = world.add(copyOf('building_windmill_yellow'))
       mill.position.copy(toWorld(village.mill.spot))
       const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
@@ -183,4 +185,20 @@ export function buildValley(world: World, projects: Project[]): Valley {
 export function siteAt(valley: Valley, point: THREE.Vector3): Site | undefined {
   const around = valley.sites.filter(({ centre, width }) => Math.abs(point.x - centre.x) < width / 2 && Math.abs(point.z - centre.z) < width / 3)
   return around.sort((a, b) => a.centre.distanceTo(point) - b.centre.distanceTo(point))[0]
+}
+
+// The landing pad's shapes and colours, made once.
+const PAD_STONE = new THREE.MeshStandardMaterial({ color: 0x9a9488, flatShading: true })
+const PAD_PAINT = new THREE.MeshStandardMaterial({ color: 0xffd75e, flatShading: true })
+const [PAD_BASE, PAD_RING, PAD_MARK] = [
+  new THREE.CylinderGeometry(0.85, 0.9, PAD_TOP, 6).translate(0, PAD_TOP / 2, 0),
+  new THREE.RingGeometry(0.45, 0.58, 24).rotateX(-Math.PI / 2).translate(0, PAD_TOP + 0.005, 0),
+  new THREE.CircleGeometry(0.14, 16).rotateX(-Math.PI / 2).translate(0, PAD_TOP + 0.005, 0),
+]
+
+/** Where parachutes come down: a round of stone, a ring and a dot painted on it. */
+function landingPad(): THREE.Group {
+  const base = new THREE.Mesh(PAD_BASE, PAD_STONE)
+  base.receiveShadow = true
+  return new THREE.Group().add(base, new THREE.Mesh(PAD_RING, PAD_PAINT), new THREE.Mesh(PAD_MARK, PAD_PAINT))
 }

@@ -7,7 +7,7 @@ import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import type { Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
 import { moveTimeline, offerFolders, offerReplay, offerTimeline, pulseScore, showPlaque, showScore } from '../hud/hud'
-import { presents, writePlate, writeSign } from '../hud/sign'
+import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { hideRecap, showRecap } from '../hud/recap'
 import { distance, downriver, keyOf, neighbours, type Land } from '../model/layout'
@@ -297,7 +297,7 @@ export class VillageLife {
   private pickSpan(span: Span) {
     if (span !== this.span) return this.leave(() => this.onSpan(span))
     if (this.village.publishes.length > 1) return this.replayDay()
-    announce(`Not enough presents ${this.words} to replay.`)
+    announce(`Not enough versions ${this.words} to replay.`)
   }
 
   /** The span shown, in words: 'today', 'in the last 7 days'. */
@@ -327,7 +327,7 @@ export class VillageLife {
       // The score of the day; before the rules are known, only what was published.
       const { made } = tallyOf(publishes, this.rules)
       showPlaque(`${this.named(project)}${this.spanTag}`, this.wayBack())
-      const published = { name: 'published', count: made, about: `Versions published ${this.words}: each one is a present`, onClick: () => this.openLedger('Published', () => true) }
+      const published = { name: 'published', count: made, about: `Versions published ${this.words}`, onClick: () => this.openLedger('Published', () => true) }
       // A single count on the plaque: what became of the presents is told by the review, the canoe, and when pointed at.
       showScore(!this.isTold ? [] : [published])
     }
@@ -354,7 +354,7 @@ export class VillageLife {
             { label: 'Sent back', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
-      fillLedger(isCounted ? `${title} · ${presents(listed.length)} ${this.words}${this.where()}` : `${title}${this.where()}`, listed, sorts)
+      fillLedger(isCounted ? `${title} · ${versions(listed.length)} ${this.words}${this.where()}` : `${title}${this.where()}`, listed, sorts)
     }
   }
 
@@ -414,19 +414,20 @@ export class VillageLife {
         return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
       })
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${presents(count)}`)
+    offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${versions(count)}`)
     offer(place.stock, 'Pile', () => true, (count) => {
       const { full, loose, toNext } = cartloads(count)
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
-      return `Pile · ${presents(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`
+      return `Pile · ${versions(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
-      return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} put away ${this.words} (${presents(full * CARTLOAD)})`
+      return `Warehouse · ${full} cartload${full === 1 ? '' : 's'} put away ${this.words} (${versions(full * CARTLOAD)})`
     })
-    offer(place.tent, 'Review', (publish) => publish.inReview, (count) => `Open-air review · ${presents(count)} in a review session`)
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${presents(count)} rendered ${this.words}`)
-    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of the presents published ${this.words} delivered`)
+    offer(place.tent, 'Review', (publish) => publish.inReview, (count) => `Open-air review · ${versions(count)} in a review session`)
+    offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${versions(count)} dropped ${this.words}`)
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest', (count) => `Farm · ${versions(count)} rendered ${this.words}`)
+    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count} of the versions published ${this.words} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     this.undo.push(
       () => this.projection.dispose(),
@@ -450,7 +451,7 @@ export class VillageLife {
         for (const { app } of sittings) byApp.set(app, (byApp.get(app) ?? 0) + 1)
         const working = [...byApp].map(([app, count]) => `${count} in ${app}`)
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
-        return [`${taskType} workshop`, `${presents(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        return [`${taskType} workshop`, `${versions(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
       // A click on a workshop also takes the eye a little closer to it, beside its ledger.
       const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
@@ -553,7 +554,7 @@ export class VillageLife {
     // The signs show at once, also on a day without a present yet.
     this.showLife()
     this.updateHud()
-    if (!isMetaphorTold) announce('Each present is a published version. Point at anything to learn more.')
+    if (!isMetaphorTold) announce('Point at anything to learn more.')
     isMetaphorTold = true
   }
 
@@ -593,7 +594,7 @@ export class VillageLife {
     // when the pile is behind the day; nor for a present of another folder than the one in view.
     const { full, loose } = cartloads(stocked.length)
     if (isSeen && publish && !this.replaying && inFolder(publish, this.folder) && full && !loose) {
-      announce(`Cartload ${full} is full: ${presents(stocked.length)} ${this.words}`, () => this.openLedger('Church', () => true))
+      announce(`Cartload ${full} is full: ${versions(stocked.length)} ${this.words}`, () => this.openLedger('Church', () => true))
     }
   }
 
@@ -624,7 +625,7 @@ export class VillageLife {
     // A workshop that grows while one watches live is news, greeted on its new parcel; not on arriving, nor during a replay.
     const grown = (taskType: string, lots: number, count: number) => {
       if (!this.isGrowthTold || this.timelapse) return
-      announce(`The ${taskType} workshop grows onto ${lots} lots: ${presents(count)}${this.where()} ${this.words}.`)
+      announce(`The ${taskType} workshop grows onto ${lots} lots: ${versions(count)}${this.where()} ${this.words}.`)
       this.world.float('▲', this.growth.middleOf(taskType).setY(2.4), this.setting.wrappingOf(taskType))
     }
     this.growth.show(byDepartment, SPANS[this.span].days, grown)
@@ -658,7 +659,7 @@ export class VillageLife {
         .catch(() => {})
     }
     this.projection.show({
-      heading: isLive ? `Review on now · ${presents(inReview)} in review` : `Last in review · ${presents(inReview)} ${this.words}`,
+      heading: isLive ? `Review on now · ${versions(inReview)} in review` : `Last in review · ${versions(inReview)} ${this.words}`,
       title: publish.name,
       subtitle: `${publish.author} · ${publish.taskType ?? 'no task'} · ${publish.status}`,
       color: this.setting.wrappingOf(publish.taskType),
@@ -685,7 +686,7 @@ export class VillageLife {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
-    if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No present yet today: the first publish wakes the village.' : `No present ${this.words}.`)
+    if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
     // Over a long span, AYON is asked for no more than its latest presents at once: said, not hidden.
     if (!this.isTold && this.village.publishes.length >= MOST_PUBLISHES) announce(`Only the latest ${MOST_PUBLISHES} presents ${this.words} are shown.`)
     this.isTold = true
@@ -821,7 +822,7 @@ export class VillageLife {
       const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
       showRecap(`${this.span === 'live' ? 'Today so far' : SPANS[this.span].words.replace(/^./, (first) => first.toUpperCase())}${this.where()}`, [
         // AYON tells at most so many: beyond, the count is that and more.
-        [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'present' : 'presents'],
+        [this.village.publishes.length >= MOST_PUBLISHES ? `${made}+` : made, made === 1 ? 'version' : 'versions'],
         [inReview, 'in review'],
         [sentBack.length, 'sent back'],
         [delivered, 'delivered'],
@@ -850,7 +851,7 @@ export class VillageLife {
     const isNew = (publish: Publish) => publish.publishedAt > (seen?.upTo ?? 0)
     for (const publish of day) if (!isNew(publish)) this.stocked.add(publish.id)
     const news = day.filter(isNew)
-    if (seen) announce(news.length ? `Since your last look at ${hourAt(seen.at)}: ${presents(news.length)}` : `Nothing new since your last look at ${hourAt(seen.at)}.`)
+    if (seen) announce(news.length ? `Since your last look at ${hourAt(seen.at)}: ${versions(news.length)}` : `Nothing new since your last look at ${hourAt(seen.at)}.`)
     this.showArrivals(news, 'day')
   }
 

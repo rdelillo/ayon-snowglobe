@@ -105,6 +105,13 @@ describe('a village', () => {
     for (const spot of spots) expect(spots.filter((other) => areNeighbours(spot, other))).toEqual([])
   })
 
+  it.each([1, 8, 30])('lays the landing pad of %i departments out of the village, by road, apart from the mill', (count) => {
+    const { land, village: { church, mill, pad, reach } } = village(count)
+    expect(keyOf(pad.spot)).not.toBe(keyOf(mill.spot))
+    expect(distance(pad.spot, church)).toBeGreaterThan(reach - 1)
+    expect(route(land, church, pad.gate).length).toBeGreaterThan(0)
+  })
+
   it.each([1, 8, 30])('links every one of %i departments to the church, the mill and the canoe by road', (count) => {
     const { land, village: { church, departments, mill, dock } } = village(count)
 

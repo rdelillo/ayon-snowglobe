@@ -11,10 +11,10 @@ interface Standing {
   sentBack: number
 }
 
-/** A count of presents, in words: '1 present', '12 presents'. */
+/** A count of versions, as AYON calls them: '1 version', '12 versions'. */
 import { LOT_STEPS } from '../model/growth'
 
-export const presents = (count: number) => `${count} present${count === 1 ? '' : 's'}`
+export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
 
 /**
  * Write a wooden plate over a place: what it says, and the count it stands for.

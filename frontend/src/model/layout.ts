@@ -144,6 +144,8 @@ export interface VillagePlan {
   yards: Map<string, Hex[]>
   /** The mill, by the wheat fields at the end of the road that leaves the village westwards. */
   mill: Place
+  /** The landing pad, across that road from the mill, out of the village: what comes from the sky comes down there. */
+  pad: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
   dock: Place
   bridge: Hex
@@ -397,10 +399,13 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     return spot && { spot, gate }
   }
   const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
+  // Across the road from the mill, or by the hexagon of road before; the mill's own place if there is no room at all.
+  const before = millRoad.path[millRoad.laid - 2] ?? end
+  const pad = settle(end, SIDES[0]) ?? settle(end, SIDES[1]) ?? settle(before, SIDES[0]) ?? settle(before, SIDES[1]) ?? mill
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, yards, fire: plaza[FIRE_SIDE], tent: review, stock: plaza[PILE_SIDE], warehouse: plaza[WAREHOUSE_SIDE], squares, canals, mill, reach }
+  const village = { church, departments, yards, fire: plaza[FIRE_SIDE], tent: review, stock: plaza[PILE_SIDE], warehouse: plaza[WAREHOUSE_SIDE], squares, canals, mill, pad, reach }
   return { land, village, lane }
 }
 
@@ -471,6 +476,7 @@ export function layoutValley(villages: string[][], seeds: number[] = villages.ma
       canals: village.canals.map((canal) => canal.map((hex) => add(hex, by))),
       yards: new Map([...village.yards].map(([taskType, lots]) => [taskType, lots.map((hex) => add(hex, by))])),
       mill: moved(village.mill, by),
+      pad: moved(village.pad, by),
       dock: moved(village.dock, by),
       bridge: add(village.bridge, by),
       reach: village.reach,

@@ -4,7 +4,7 @@ import { CREATED } from './ayon/follow'
 import { listen } from './ayon/live'
 import { waitForSession } from './ayon/session'
 import { offerPhoto, offerSnow, showPlaque } from './hud/hud'
-import { presents } from './hud/sign'
+import { versions } from './hud/sign'
 import { recall } from './memory'
 import { darkness, hourAt, hourOf } from './model/time'
 import type { Span } from './model/span'
@@ -73,7 +73,7 @@ async function start() {
     for (const site of valley.sites) {
       const { name } = site.project
       const [then, news] = [seen[name], created.get(site)?.count]
-      site.sign.textContent = [name, then && `${presents(then.made)} · seen ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
+      site.sign.textContent = [name, then && `${versions(then.made)} · seen ${hourAt(then.at)}`, news && `${news} new`].filter(Boolean).join(' · ')
       // Where signs would cover one another, the busier village shows.
       site.sign.dataset.rank = String(news ?? 0)
     }
@@ -111,7 +111,7 @@ async function start() {
       const site = siteAt(valley, point)
       if (!site) return undefined
       const [then, counted] = [seen[site.project.name], created.get(site)]
-      const left = then ? ` · ${presents(then.made)} when you left at ${hourAt(then.at)}` : ''
+      const left = then ? ` · ${versions(then.made)} when you left at ${hourAt(then.at)}` : ''
       const news = counted?.count ? ` · ${counted.count} versions created since ${counted.since}` : ''
       return { hint: `${site.project.name}${left}${news} · click to enter`, at: site.centre, reach: site.width / 4, onClick: () => enter(site) }
     }

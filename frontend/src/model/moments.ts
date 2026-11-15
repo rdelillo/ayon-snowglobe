@@ -18,10 +18,10 @@ export function momentsOf(publishes: Publish[]): Moment[] {
   const moments: Moment[] = []
   const opened = new Set<string>()
   publishes.forEach(({ id, publishedAt: at, taskType }, nth) => {
-    if (nth === 0) moments.push({ id, at, text: taskType ? `First present of the day, from ${taskType}` : 'First present of the day' })
-    else if (taskType && !opened.has(taskType)) moments.push({ id, at, text: `${taskType} sends its first present` })
+    if (nth === 0) moments.push({ id, at, text: taskType ? `First version of the day, from ${taskType}` : 'First version of the day' })
+    else if (taskType && !opened.has(taskType)) moments.push({ id, at, text: `${taskType} publishes its first version` })
     if (taskType) opened.add(taskType)
-    if (ROUND_NUMBERS.includes(nth + 1)) moments.push({ id, at, text: `${nth + 1}th present of the day` })
+    if (ROUND_NUMBERS.includes(nth + 1)) moments.push({ id, at, text: `${nth + 1}th version of the day` })
   })
   return moments
 }
