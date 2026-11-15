@@ -137,7 +137,14 @@ export function buildValley(world: World, projects: Project[]): Valley {
         lamps.push(toWorld(square, 0.6))
       })
       // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.
-      world.add(landingPad()).position.copy(toWorld(village.pad.spot))
+      const pad = world.add(landingPad())
+      pad.position.copy(toWorld(village.pad.spot))
+      // Its windsock turns a little and fills with the wind, as the mill's fan does.
+      const sock = pad.getObjectByName('sock')!
+      world.onFrame((seconds) => {
+        const wind = windAt(seconds)
+        sock.rotation.set(0, 0.4 * Math.sin(seconds * 0.3), -0.9 + 0.8 * wind)
+      })
       const mill = world.add(copyOf('building_windmill_yellow'))
       mill.position.copy(toWorld(village.mill.spot))
       const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
@@ -196,9 +203,31 @@ const [PAD_BASE, PAD_RING, PAD_MARK] = [
   new THREE.CircleGeometry(0.14, 16).rotateX(-Math.PI / 2).translate(0, PAD_TOP + 0.005, 0),
 ]
 
-/** Where parachutes come down: a round of stone, a ring and a dot painted on it. */
+const [SOCK_WOOD, SOCK_ORANGE, SOCK_WHITE] = [0x6b4a2f, 0xff7a2e, 0xfff6e8].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide }))
+const SOCK_SCALE = 1.6
+const SOCK_POLE = new THREE.CylinderGeometry(0.025, 0.03, 0.8, 6).translate(0, 0.4, 0)
+/** Three stripes of a cone lying along x, wide at the pole, narrowing away from it. */
+const SOCK_STRIPES = [0, 1, 2].map((nth) =>
+  // Turned a quarter, its top lies towards the pole: the wider end.
+  new THREE.CylinderGeometry(0.07 - 0.015 * nth, 0.07 - 0.015 * (nth + 1), 0.12, 8, 1, true)
+    .rotateZ(Math.PI / 2)
+    .translate(0.06 + 0.12 * nth, 0, 0),
+)
+
+/** Where parachutes come down: a round of stone, a ring and a dot painted on it, and a windsock on its pole by the edge. */
 function landingPad(): THREE.Group {
   const base = new THREE.Mesh(PAD_BASE, PAD_STONE)
   base.receiveShadow = true
-  return new THREE.Group().add(base, new THREE.Mesh(PAD_RING, PAD_PAINT), new THREE.Mesh(PAD_MARK, PAD_PAINT))
+  const pole = new THREE.Mesh(SOCK_POLE, SOCK_WOOD)
+  pole.position.set(0.7, PAD_TOP, 0)
+  // The sock hangs from the top of the pole, its stripes in turn, along its own length.
+  const sock = new THREE.Group()
+  sock.name = 'sock'
+  sock.position.set(0.7, PAD_TOP + 0.75, 0)
+  SOCK_STRIPES.forEach((stripe, nth) => sock.add(new THREE.Mesh(stripe, nth % 2 ? SOCK_WHITE : SOCK_ORANGE)))
+  for (const part of [pole, ...sock.children]) part.castShadow = true
+  // Larger than life, to be seen from the village, as the canoe is.
+  for (const part of [pole, sock]) part.scale.setScalar(SOCK_SCALE)
+  sock.position.y = PAD_TOP + 0.75 * SOCK_SCALE
+  return new THREE.Group().add(base, new THREE.Mesh(PAD_RING, PAD_PAINT), new THREE.Mesh(PAD_MARK, PAD_PAINT), pole, sock)
 }
