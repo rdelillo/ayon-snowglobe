@@ -101,23 +101,56 @@ marks.className = 'marks'
 const rail = document.createElement('div')
 rail.className = 'rail'
 rail.append(marks, track)
-timeline.append(start, rail, end)
+// After the bar: how fast the replay runs, and a way to skip to its end.
+const [speed, skip] = [document.createElement('button'), document.createElement('button')]
+skip.textContent = '⏭'
+skip.title = 'Skip to the end of the replay'
+skip.setAttribute('aria-label', skip.title)
+timeline.append(start, rail, end, speed, skip)
 document.getElementById('tools')!.before(timeline)
 /** The width of the knob, as drawn by hud.css. */
 const THUMB_PX = 18
 /** Whether the player holds the knob: the replay waits, and the bar is not moved under their finger. */
 let isHeld = false
 
-/**
- * Offer the bar of a replay, from the moment `from` to the moment `to`: `onSeek` is told each move along it, as a fraction,
- * and whether the knob is still held. `presents` are marked along it, each where it leaves and in its colour;
- * `hourAt` says the hour at a fraction of the bar, when pointed at. Without `onSeek`, the bar is withdrawn.
- */
-export function offerTimeline(onSeek?: (fraction: number, isHeld: boolean) => void, from = '', to = '', presents: { at: number; color: string }[] = [], hourAt = (_fraction: number) => '') {
-  timeline.hidden = !onSeek
+/** How fast a replay can run: a press on the speed button goes to the next. */
+const SPEEDS = [1, 2, 4]
+
+/** The bar of a replay, as offered by the village. */
+export interface Timeline {
+  /** Told each move along the bar, as a fraction of it, and whether the knob is still held. */
+  onSeek: (fraction: number, isHeld: boolean) => void
+  /** Told each change of speed. */
+  onSpeed: (speed: number) => void
+  /** The moments at either end of the bar. */
+  from: string
+  to: string
+  /** Each present, where it leaves along the bar and in its colour. */
+  presents: { at: number; color: string }[]
+  /** The hour at a fraction of the bar, said when pointed at. */
+  hourAt: (fraction: number) => string
+}
+
+/** Offer the bar of a replay, at its first speed; without one, the bar is withdrawn. */
+export function offerTimeline(bar?: Timeline) {
+  timeline.hidden = !bar
+  isHeld = false
+  if (!bar) return
+  const { onSeek, onSpeed, from, to, presents, hourAt } = bar
   start.textContent = from
   end.textContent = to
-  isHeld = false
+  let pace = 0
+  const showSpeed = () => {
+    speed.textContent = `×${SPEEDS[pace]}`
+    speed.title = `Replay speed: ×${SPEEDS[pace]}`
+  }
+  showSpeed()
+  speed.onclick = () => {
+    pace = (pace + 1) % SPEEDS.length
+    showSpeed()
+    onSpeed(SPEEDS[pace])
+  }
+  skip.onclick = () => onSeek(1, false)
   marks.replaceChildren(
     ...presents.map(({ at, color }) => {
       const mark = document.createElement('i')
@@ -131,7 +164,7 @@ export function offerTimeline(onSeek?: (fraction: number, isHeld: boolean) => vo
     const { left, width } = track.getBoundingClientRect()
     track.title = `${hourAt(Math.min(1, Math.max(0, (event.clientX - left - THUMB_PX / 2) / (width - THUMB_PX))))} · drag to replay from another moment`
   }
-  const seek = () => onSeek?.(Number(track.value) / 1000, isHeld)
+  const seek = () => onSeek(Number(track.value) / 1000, isHeld)
   // The knob keeps the pointer until it is let go, wherever that is.
   track.onpointerdown = (event) => {
     isHeld = true

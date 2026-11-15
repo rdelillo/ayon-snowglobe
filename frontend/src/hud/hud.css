@@ -182,7 +182,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(440px, calc(100vw - 440px));
+  width: min(540px, calc(100vw - 440px));
   min-width: 220px;
   min-height: 44px;
   box-sizing: border-box;
@@ -201,6 +201,20 @@
 
 #timeline[hidden] {
   display: none;
+}
+
+#timeline button {
+  min-width: 36px;
+  height: 30px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 14px;
+  color: #3d2a1a;
+  background: #e8c97a;
+  border: 2px solid #3d2a1a;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #3d2a1a;
+  cursor: pointer;
 }
 
 /* The rail the knob runs on, with the marks of the presents under it. */

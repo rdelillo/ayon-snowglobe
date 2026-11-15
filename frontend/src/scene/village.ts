@@ -83,7 +83,7 @@ interface Replayed {
 /**
  * A day replayed: its course, from `began` back to its first present; how long the replay lasts; up to when its moments were told;
  * its presents in the order they leave, `next` the first still to. The replay is `paused` there while the player holds its bar,
- * else it is as far along as the time since `from`.
+ * else it is as far along as the time since `from`, times its `speed`.
  */
 interface Timelapse {
   course: Course
@@ -94,6 +94,8 @@ interface Timelapse {
   next: number
   from: number
   paused?: number
+  /** How many times faster than its own pace the replay runs: the player can speed it up. */
+  speed: number
   /** How far along the replay was at the last picture: a long leap since means the tab was hidden. */
   at: number
 }
@@ -704,8 +706,8 @@ export class VillageLife {
   /** While a day is replayed, the light and the plaque follow its clock; then the real hour takes over again. */
   private followClock() {
     if (!this.timelapse) return
-    const { course, began, lasts, queue, from, paused, at } = this.timelapse
-    const elapsed = paused ?? Date.now() - from
+    const { course, began, lasts, queue, from, paused, at, speed } = this.timelapse
+    const elapsed = paused ?? (Date.now() - from) * speed
     this.timelapse.at = elapsed
     // The presents whose time has come leave their workshops; one long overdue, as after a hidden tab, goes straight to the pile.
     while (this.timelapse.next < queue.length && queue[this.timelapse.next].delay <= elapsed) {
@@ -853,20 +855,21 @@ export class VillageLife {
     if (!isTimelapse) return
     const course = courseOf(old.map((publish) => publish.publishedAt), now)
     // The moments of the day are told as the clock passes them: those of what is replayed, not of what was seen before.
-    this.timelapse = { course, began: now, lasts, told: course.times[0], queue: queue.sort((one, other) => one.delay - other.delay), next: 0, from: now, at: 0 }
+    this.timelapse = { course, began: now, lasts, told: course.times[0], queue: queue.sort((one, other) => one.delay - other.delay), next: 0, from: now, at: 0, speed: 1 }
     // The day is being replayed until its last present has come in.
     this.replaying = queue.length
     this.upTo = minuteEndOf(course.times[0])
     this.world.isLightHeld = true
     this.isVerdictDue = true
     this.areFatesTold = false
-    offerTimeline(
-      (fraction, isHeld) => this.seek(fraction, isHeld),
-      clockIn(this.span, course.times[0]),
-      clockIn(this.span, now),
-      queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType) })),
-      (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
-    )
+    offerTimeline({
+      onSeek: (fraction, isHeld) => this.seek(fraction, isHeld),
+      onSpeed: (speed) => this.pace(speed),
+      from: clockIn(this.span, course.times[0]),
+      to: clockIn(this.span, now),
+      presents: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType) })),
+      hourAt: (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
+    })
   }
 
   /**
@@ -891,6 +894,14 @@ export class VillageLife {
     }
   }
 
+  /** The player changed how fast the replay runs: it goes on from where it is. */
+  private pace(speed: number) {
+    const timelapse = this.timelapse
+    if (!timelapse) return
+    timelapse.from = Date.now() - timelapse.at / speed
+    timelapse.speed = speed
+  }
+
   /**
    * The player moved the replay along its bar: the pile holds what came in by then, and the presents after it leave in turn.
    * The moments the move passes over are not told: a jump is no time passing. Held at the very end, the replay ends on release.
@@ -899,7 +910,7 @@ export class VillageLife {
     const timelapse = this.timelapse
     if (!timelapse) return
     const elapsed = fraction * timelapse.lasts
-    timelapse.from = Date.now() - elapsed
+    timelapse.from = Date.now() - elapsed / timelapse.speed
     timelapse.paused = isHeld ? elapsed : undefined
     this.round++
     const next = timelapse.queue.findIndex(({ delay }) => delay > elapsed)
