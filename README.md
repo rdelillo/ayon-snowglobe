@@ -50,10 +50,14 @@ The village keeps the screen calm: the signs only name the workshops, a red bubb
 sent back, a green light shows someone at work (a workfile saved in the last half hour). The
 **Info** tool shows each workshop's count, coloured from grey to red. Busy workshops take a larger
 parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
-is in the day: drag it to go back or forth, hold it to pause. In October and November the forests turn red and gold. At the end of a replay, a
+is in the day, with a mark for each present in its colour: drag it to go back or forth, hold it to
+pause, run it two or four times faster, or skip to the end. A workshop that grows onto a new lot
+while you watch is announced. In October and November the forests turn red and gold; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day and names the busiest land (never a person). **Photo** saves a picture of
 the view. Keys: 1, 2 and 3 go to the lands, R replays, the space bar shows the whole village,
 Escape closes the ledger or goes back to the valley.
+Point at a present in a ledger to light up its workshop. With the sound on, each land has its own
+ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
 A few secrets are hidden in the village, for who looks closely. The church holds
 them all. Pick a present to open it in AYON or to comment on it, as yourself: AYON refuses what
 you may not do.

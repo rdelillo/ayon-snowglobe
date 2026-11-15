@@ -301,6 +301,8 @@ export class World {
 
   /** The width of the view framed last, before any glance closer; and how to stop the journey under way. */
   private homeWidth = 1
+  /** Outline buildings in gold, as when pointed at, from outside the map: a line of a ledger pointed at. None takes it away. */
+  outline: (shapes: Shape[]) => void = () => {}
   private journey?: () => void
 
   /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
@@ -443,6 +445,7 @@ export class World {
         glow.add(outline)
       }
     }
+    this.outline = (shapes) => light(shapes)
     const hint = document.createElement('span')
     hint.className = 'label hint'
     hint.hidden = true

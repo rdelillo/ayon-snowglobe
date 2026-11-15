@@ -9,6 +9,8 @@ export interface LedgerActions {
   /** Comment on a present; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
+  /** A present pointed at in the list, or none any more. */
+  onPoint: (publish?: Publish) => void
 }
 
 /** The latest presents are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
@@ -69,6 +71,7 @@ export function fillLedger(title: string, presents: Publish[]) {
 }
 
 export function closeLedger() {
+  actions?.onPoint()
   ledger.hidden = true
   listed = ROWS_AT_A_TIME
   rows.replaceChildren()
@@ -80,6 +83,7 @@ function rowOf(present: Publish) {
   const row = document.createElement('li')
   row.dataset.id = present.id
   row.onclick = () => pick(present)
+  row.onpointerenter = () => actions?.onPoint(present)
   for (const value of [hourAt(present.publishedAt), present.name, present.status, present.folderPath, present.author]) {
     row.appendChild(document.createElement('span')).textContent = value
   }
@@ -105,6 +109,7 @@ export function dismissLedger() {
   closeLedger()
 }
 close.onclick = dismissLedger
+rows.onpointerleave = () => actions?.onPoint()
 
 form.onsubmit = async (event) => {
   event.preventDefault()
