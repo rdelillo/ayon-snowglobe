@@ -457,8 +457,14 @@
   font-size: inherit;
 }
 
-.info .label.sign .count {
+.info .label.sign .count,
+.info .label.land .count {
   display: inline;
+}
+
+.label.land .count {
+  display: none;
+  font-size: inherit;
 }
 
 .info .label.sign[data-heat='0'] {

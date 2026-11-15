@@ -188,6 +188,8 @@ export class VillageLife {
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, hideRecap, clearFeed, () => showScore(), () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
+  /** The count each land's name shows in the info view. */
+  private readonly landCounts = new Map<Quarter, HTMLElement>()
   /** The workfiles of the project saved last: who works where. */
   private workfiles: Workfile[] = []
   /** Where each sign floats: over its building, which grows. */
@@ -486,6 +488,7 @@ export class VillageLife {
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     // A land's sign lists what the land made, and takes the eye a little closer to it.
     const lands = themeLands(world, this.roofs, this.setting.land, place.church)
+    for (const [land, { sign }] of lands) this.landCounts.set(land, sign.appendChild(Object.assign(document.createElement('small'), { className: 'count' })))
     // With the sound on, each land is heard as the camera comes to it: the forges, the studio, the market. Twice a second.
     let heardAt = 0
     world.onFrame((seconds) => {
@@ -642,6 +645,8 @@ export class VillageLife {
     }
     this.growth.show(byDepartment, SPANS[this.span].days, grown)
     this.isGrowthTold = this.isTold
+    // In the info view, each land's name says how many its workshops made, as their signs do.
+    for (const [land, count] of this.landCounts) count.textContent = ` · ${[...byDepartment].filter(([taskType]) => quarterOf(taskType) === land).reduce((sum, [, made]) => sum + made, 0)}`
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
       const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
