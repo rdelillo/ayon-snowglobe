@@ -68,6 +68,8 @@ const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackSt
 /** The end of the minute a moment lies in: what a clock showing that minute has seen. */
 const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
+/** A workshop pointed at names this many of the artists before it, then says how many more: a long list would hide the rest. */
+const MOST_NAMED = 3
 /** An arrow key moves a replay by this share of it. */
 const ARROW_STEP = 0.05
 /** A version of a replay that is due this far behind the clock, as after a jump or a hidden tab, goes straight to the pile. */
@@ -498,7 +500,7 @@ export class VillageLife {
         for (const { app } of sittings) byApp.set(app, (byApp.get(app) ?? 0) + 1)
         const working = [...byApp].map(([app, count]) => `${count} in ${app}`)
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
-        return [`${taskType} workshop`, `${versions(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.join(', ')}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        return [`${taskType} workshop`, `${versions(made)} ${this.words}`, ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
       // A click on a workshop also takes the eye a little closer to it, beside its ledger.
       const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
