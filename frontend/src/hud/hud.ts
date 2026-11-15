@@ -320,6 +320,7 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
   replay.hidden = !onPick
   replay.disabled = isReplaying
   replay.textContent = isReplaying ? 'Replaying…' : `${shown === 'live' ? 'Replay' : SPANS[shown].label} ▾`
+  replay.title = isReplaying ? 'Replaying the day: use the bar to move along it' : 'Replay the day, or the last day or week (R)'
   if (!onPick || isReplaying) spans.hidden = true
   replay.onclick = () => (spans.hidden = !spans.hidden)
   spans.replaceChildren(

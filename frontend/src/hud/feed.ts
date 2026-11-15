@@ -8,12 +8,19 @@ feed.setAttribute('role', 'log')
 feed.setAttribute('aria-live', 'polite')
 const MOST_LINES = 2
 
-/** Tell a piece of news, with the time it happened: now, unless told otherwise. A click on it does `onClick`, if given. */
-export function announce(news: string, onClick?: () => void, at = Date.now()) {
+/**
+ * Tell a piece of news, with the time it happened: now, unless told otherwise. A click on it does `onClick`, if given;
+ * `onPoint` hears when it is pointed at and left, as a line of a ledger is.
+ */
+export function announce(news: string, onClick?: () => void, at = Date.now(), onPoint?: (isOn: boolean) => void) {
   const line = document.createElement('p')
   line.textContent = `${hourAt(at)}  ${news}`
   if (onClick) line.className = 'clickable'
   line.onclick = onClick ?? null
+  if (onPoint) {
+    line.onpointerenter = () => onPoint(true)
+    line.onpointerleave = () => onPoint(false)
+  }
   // The stylesheet fades a line out; it is then taken away.
   line.onanimationend = () => line.remove()
   feed.prepend(line)

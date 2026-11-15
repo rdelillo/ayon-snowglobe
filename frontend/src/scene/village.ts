@@ -368,6 +368,11 @@ export class VillageLife {
     return this.folder ? ` in ${this.folder}` : ''
   }
 
+  /** What pointing at the news of a version does: light up its workshop's buildings, as from a ledger. */
+  private lights({ taskType }: Publish): (isOn: boolean) => void {
+    return (isOn) => this.world.outline(isOn && taskType ? this.growth.shapesOf(taskType) : [])
+  }
+
   /** What a click on the news of a version does: open a ledger on it alone, if it is one of the day's versions. */
   private showing({ id, name }: Publish): (() => void) | undefined {
     const isThere = () => this.inView.publishes.some((publish) => publish.id === id)
@@ -700,10 +705,10 @@ export class VillageLife {
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
     if (live.length) this.lastStirAt = Date.now()
     for (const publish of live) {
-      announce(`${publish.author} published ${publish.name}`, this.showing(publish))
+      announce(`${publish.author} published ${publish.name}`, this.showing(publish), undefined, this.lights(publish))
       // A few version numbers are worth a word.
       const note = versionNote(publish.name)
-      if (note) announce(`${publish.name}: ${note}`, this.showing(publish))
+      if (note) announce(`${publish.name}: ${note}`, this.showing(publish), undefined, this.lights(publish))
     }
     // A live version that makes a moment of the day is told as one, too: unless a replay is on its way to telling it.
     const made = this.timelapse ? [] : this.moments().filter(({ id }) => live.some((publish) => publish.id === id))
@@ -719,7 +724,7 @@ export class VillageLife {
       }
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
-      announce(newsOf(kind, publish, this.rules), this.showing(publish))
+      announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
       if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, publish.name)
       // A comment on a version in review rises as a speech bubble over the review's screen.
       if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))
