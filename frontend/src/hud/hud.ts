@@ -7,6 +7,8 @@ import { announce } from './feed'
 // The tools in the bottom right corner: replay the day, the sound, the snow.
 const back = document.createElement('button')
 const title = document.createElement('h1')
+// Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
+title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}`
 const score = document.createElement('div')
 score.className = 'score'
 // The folder to narrow the view to: a wooden menu, as the replay's, opening under its button.
