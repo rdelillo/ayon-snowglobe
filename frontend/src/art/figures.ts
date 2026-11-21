@@ -165,9 +165,16 @@ const boxes = new Map<string, THREE.Mesh>()
 /** A box wrapped in the given colour, with a golden ribbon unless told otherwise: what a workshop sends out. */
 export function box(color: Paint, ribbon: Paint = GOLD): THREE.Mesh {
   const key = `${new THREE.Color(color).getHexString()} ${new THREE.Color(ribbon).getHexString()}`
-  if (!boxes.has(key)) boxes.set(key, wrapped(color, ribbon))
+  if (!boxes.has(key)) boxes.set(key, wrapped(lighter(color), ribbon))
   return boxes.get(key)!.clone()
 }
+
+/**
+ * A wrapping as light as a small box needs to be seen: the dark colours of a project (a deep purple, a navy) would
+ * read as black on a box in the shade. Its hue stays, so that it is still its department's.
+ */
+export const lighter = (color: Paint) => new THREE.Color(color).lerp(WHITE, WRAPPING_LIGHT)
+const [WHITE, WRAPPING_LIGHT] = [new THREE.Color(0xffffff), 0.35]
 
 /** A box in white and grey: drawn many at a time, each tinted with its own colour. */
 export const BLANK_BOX = wrapped(0xffffff, 0xc9c9c9)

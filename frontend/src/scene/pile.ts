@@ -1,12 +1,9 @@
 import * as THREE from 'three'
-import { BLANK_BOX } from '../art/figures'
+import { BLANK_BOX, lighter } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Hex } from '../model/layout'
 import { cartloads, PILE_SIDE } from '../model/village'
 import type { World } from './world'
-
-/** The boxes of the pile are paler than those carried, so that the pile does not shout. */
-const PALE = new THREE.Color(0xffffff)
 
 /** The day's boxes, piled beside the church, each in the colour of the department that made it. */
 export class Stock {
@@ -36,6 +33,9 @@ export class Stock {
     }
     this.pile = world.add(new THREE.InstancedMesh(BLANK_BOX.geometry, BLANK_BOX.material, places.length))
     this.pile.castShadow = true
+    // Its colours exist from the start: made only when the first box comes, after the pile was first drawn without them,
+    // they would never reach the screen, and every box would be black.
+    this.pile.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(places.length * 3).fill(1), 3)
     places.forEach((place, nth) => this.pile.setMatrixAt(nth, place))
     // Measured while every box is there: an empty pile has no size, and would never be drawn again.
     this.pile.computeBoundingSphere()
@@ -51,7 +51,7 @@ export class Stock {
     // A pile that just filled is carted off: it starts again, empty.
     if (full > this.full) this.onCartload()
     this.full = full
-    colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, new THREE.Color(color).lerp(PALE, 0.22)))
+    colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, lighter(color)))
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
     this.pile.count = loose
   }
