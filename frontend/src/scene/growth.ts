@@ -148,6 +148,8 @@ export class Growth {
       const count = made.get(taskType) ?? 0
       const isBuilt = !isFromNothing || count > 0
       const lots = isBuilt ? Math.min(lotsFor(count) - 1, workshop.yard.length) : 0
+      // Shown for the first time, a workshop is as it is: it does not grow in front of the one arriving.
+      const isFirst = !this.shown.has(taskType)
       const shown = this.shown.get(taskType) ?? { size: 1, lots: 0, isBuilt: true }
       this.shown.set(taskType, shown)
       if (lots !== shown.lots || isBuilt !== shown.isBuilt) {
@@ -157,7 +159,7 @@ export class Growth {
           this.world.remove(shown.parcel)
           ;(shown.parcel.userData.edge as THREE.Mesh).geometry.dispose()
         }
-        shown.parcel = lots ? this.lay(workshop, lots, shown.lots) : undefined
+        shown.parcel = lots ? this.lay(workshop, lots, isFirst ? lots : shown.lots) : undefined
         // A workshop not built yet has nothing on its lot either.
         workshop.own(isBuilt && !lots)
         if (lots > shown.lots) onGrown(taskType, lots + 1, count)
@@ -166,7 +168,7 @@ export class Growth {
       }
       const size = !isBuilt ? 0.01 : lots ? MAIN[lots] : sizeFor(count)
       if (size !== shown.size) {
-        if (isAtOnce) workshop.resize(size)
+        if (isAtOnce || isFirst) workshop.resize(size)
         else this.grow(workshop.resize, shown.size, size)
       }
       shown.size = size
