@@ -6,7 +6,7 @@ import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import { followFolders, type Session } from '../ayon/session'
 import { announce, clearFeed, warn } from '../hud/feed'
-import { moveTimeline, offerReplay, offerTimeline, showReplayClock } from '../hud/hud'
+import { moveTimeline, offerLayers, offerReplay, offerTimeline, showLegend, showReplayClock, type Layer } from '../hud/hud'
 import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger, type Overview } from '../hud/ledger'
 import { hideRecap, showRecap } from '../hud/recap'
@@ -15,10 +15,11 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { busiestDay, busiestHour, twoDigits, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
+import { CARTLOAD, cartloads, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
+import { heatFor } from '../model/growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import type { Quarter } from '../model/quarters'
@@ -106,6 +107,10 @@ interface Timelapse {
 const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', others: 'murmur' }
 const HEARD_WITHIN = 9
 
+/** The colours a layer of the map lights the ground in: the activity from quiet to busy, what was sent back, what is in review. */
+const HEAT_COLORS = [0x5fb84a, 0xf0a83a, 0xe8452f]
+const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xe8452f, 0xffd75e]
+
 /** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
 const NAMES_MS = 10_000
 
@@ -168,6 +173,8 @@ export class VillageLife {
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
+  /** The layer of the map shown: the ground of the workshops is lit by what it counts. */
+  private layer: Layer = ''
   /** The folders the view is narrowed to, as picked in AYON's tree beside the tab; none for the whole project. */
   private folders: string[] = []
   /** Versions of earlier in the day that have not come in yet: waiting for their turn, or on their way. */
@@ -249,6 +256,14 @@ export class VillageLife {
       void this.countUpTo('lte', village.since)
       this.wake()
       this.followFolders()
+      offerLayers((layer) => {
+        this.layer = layer
+        this.showSigns()
+      })
+      this.undo.push(() => {
+        offerLayers(() => {})
+        showLegend('')
+      })
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
       // Who works where, in which application: the workfiles saved lately, read again every minute.
       // Only for today, and never for a tab nobody looks at: a session is news of the moment.
@@ -845,7 +860,6 @@ export class VillageLife {
       // What is in review is told at the end of a replay: until then, the screen shows what it showed.
       if (isOver) this.showScreen(inReview, isLive)
     }
-    const byDepartment = countByDepartment({ ...village, publishes })
     // The sessions are of now: none is shown while the clock of a replay runs.
     const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
     // The more a workshop ever made, the larger it is drawn, on more lots: the whole project's versions, by the hour replayed.
@@ -859,14 +873,35 @@ export class VillageLife {
     if (this.madeBefore) this.growth.show(new Map([...this.signs.keys()].map((taskType) => [taskType, this.madeToDate(taskType)!])), grown)
     this.isGrowthTold = this.isTold && !!this.madeBefore
     const cut = this.isCut ? '+' : ''
+    const { layer } = this
+    // What each workshop counts for the layer shown, and the colour its ground is lit in, if any.
+    let total = 0
     for (const [taskType, sign] of this.signs) {
-      // What was sent back is told once the day's fates are known: during a replay, not yet.
-      const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
+      const ofIt = publishes.filter((publish) => publish.taskType === taskType)
+      const made = ofIt.length
+      // What was sent back, or is in review, is told once the day's fates are known: during a replay, not yet.
+      const sentBack = isOver ? ofIt.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack').length : 0
+      const inReview = isOver ? ofIt.filter((publish) => publish.inReview).length : 0
+      const value = layer === 'sentBack' ? sentBack : layer === 'review' ? inReview : made
+      total += value
+      const heat = heatFor(made, SPANS[this.span].days)
+      const color = !value ? undefined : layer === 'activity' ? HEAT_COLORS[heat - 1] : layer === 'sentBack' ? SENT_BACK_COLOR : layer === 'review' ? REVIEW_COLOR : undefined
+      this.growth.light(taskType, color)
       // Someone at work there now: its door glows warm, as a lit window.
       const { spot, gate } = this.setting.site.village.departments.get(taskType)!
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !!sessions.get(taskType)?.length)
-      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made: byDepartment.get(taskType) ?? 0, isBusy: !!sessions.get(taskType)?.length, sentBack, days: SPANS[this.span].days, isCut: !!cut })
+      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut })
     }
+    const counted = `${total}${cut}`
+    showLegend(
+      layer === 'activity'
+        ? `Activity · versions ${this.words}${this.where()}`
+        : layer === 'sentBack'
+          ? `Sent back ${this.words}${this.where()} · ${counted}`
+          : layer === 'review'
+            ? `In review${this.where()} · ${counted}`
+            : '',
+    )
   }
 
   /**

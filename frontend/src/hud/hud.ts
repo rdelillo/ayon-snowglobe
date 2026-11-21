@@ -5,18 +5,19 @@ import { store, stored } from '../memory'
 import { fileName } from '../model/time'
 import { isModified, isTyping } from './keys'
 
-// The tools, round buttons in the top right corner: replay the day, the news, the snow, the sound, a photo.
+// The tools, round buttons in the top right corner: replay the day, the layers of the map, the news, the snow, the sound, a photo.
 // The project and the folders are AYON's own, around the tab: nothing here repeats them.
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the replay button is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I info · N news · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I activity layer · N news · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
   replay: '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>',
   photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   news: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
+  layers: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/>',
 }
 /** A round tool showing a picture. */
 function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
@@ -50,34 +51,93 @@ replay.hidden = true
 const spans = document.createElement('div')
 spans.className = 'spans'
 spans.hidden = true
-tools.append(spans, replay, news, snow, sound, photo)
+// The layers of the map, as in a city builder: each lights the ground of the workshops by one thing. Its menu opens under it.
+const layers = iconButton('layers')
+const layerMenu = document.createElement('div')
+layerMenu.className = 'spans'
+layerMenu.hidden = true
+layers.onclick = () => (layerMenu.hidden = !layerMenu.hidden)
+// What the layer shown is, in a word, under the tools.
+const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
+document.body.append(legend)
+tools.append(spans, layerMenu, replay, layers, news, snow, sound, photo)
 // What opens at the top of the screen (the ledger, the card of the day) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
-/** The info view, on I: each sign says its count. Remembered by this browser, as the snow is. */
-const INFO_KEY = 'village-info'
-document.body.classList.toggle('info', stored(INFO_KEY) === 'true')
-const toggleInfo = () => store(INFO_KEY, String(document.body.classList.toggle('info')))
+/** A layer of the map: none, the activity of each workshop, what was sent back, what is in review. */
+export type Layer = '' | 'activity' | 'sentBack' | 'review'
+const LAYERS: { layer: Layer; label: string; swatch: string }[] = [
+  { layer: 'activity', label: 'Activity', swatch: 'linear-gradient(90deg, #5fb84a, #f0a83a, #e8452f)' },
+  { layer: 'sentBack', label: 'Sent back', swatch: '#e8452f' },
+  { layer: 'review', label: 'In review', swatch: '#ffd75e' },
+  { layer: '', label: 'None', swatch: 'transparent' },
+]
+/** The layer shown is remembered by this browser, as the snow is. */
+const LAYER_KEY = 'village-layer'
+let layer: Layer = LAYERS.find(({ layer }) => layer === stored(LAYER_KEY))?.layer ?? ''
+let onLayer: (layer: Layer) => void = () => {}
+function showLayer(next: Layer) {
+  layer = next
+  store(LAYER_KEY, layer || undefined)
+  // The signs follow the layer by the page's own attribute: see hud.css.
+  if (layer) document.body.dataset.layer = layer
+  else delete document.body.dataset.layer
+  const { label } = LAYERS.find((each) => each.layer === layer)!
+  layers.setAttribute('aria-pressed', String(!!layer))
+  layers.title = `Layers of the map: ${layer ? label : 'none'} (I for the activity)`
+  layers.setAttribute('aria-label', layers.title)
+  layerMenu.replaceChildren(
+    ...LAYERS.map((each) => {
+      const choice = document.createElement('button')
+      const swatch = document.createElement('i')
+      swatch.style.background = each.swatch
+      choice.append(swatch, each.label)
+      choice.setAttribute('aria-pressed', String(each.layer === layer))
+      choice.onclick = () => {
+        layerMenu.hidden = true
+        showLayer(each.layer)
+      }
+      return choice
+    }),
+  )
+  onLayer(layer)
+}
+showLayer(layer)
+/** I shows the activity, or no layer. */
+const toggleActivity = () => showLayer(layer === 'activity' ? '' : 'activity')
+
+/** Follow the layer of the map picked: told it at once, then at each change. */
+export function offerLayers(onChange: (layer: Layer) => void) {
+  onLayer = onChange
+  onChange(layer)
+}
+
+/** Say what the layer shown is, under the tools; nothing without a layer. */
+export function showLegend(text: string) {
+  legend.textContent = text
+  legend.hidden = !text
+}
 
 // An open menu closes when the player presses anywhere else, as in any game.
 addEventListener('pointerdown', (event) => {
   const target = event.target as Node
   if (!spans.contains(target) && !replay.contains(target)) spans.hidden = true
+  if (!layerMenu.contains(target) && !layers.contains(target)) layerMenu.hidden = true
   // Any button of the game knocks softly, when the sound is on.
   if (event.button === 0 && target instanceof Element && target.closest('button:not(:disabled)')) play('click')
 })
 // Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
 addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || spans.hidden) return
+  if (event.key !== 'Escape' || (spans.hidden && layerMenu.hidden)) return
   event.stopImmediatePropagation()
-  spans.hidden = true
+  spans.hidden = layerMenu.hidden = true
 })
 
-// I shows the info view; N, P, M and S press the tools, as in a game: the news, the photo, the sound, the snow. Not while something is typed.
+// I shows the activity layer; N, P, M and S press the tools, as in a game: the news, the photo, the sound, the snow. Not while something is typed.
 addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
   const key = event.key.toLowerCase()
-  if (key === 'i') return toggleInfo()
+  if (key === 'i') return toggleActivity()
   const tool = { n: news, p: photo, m: sound, s: snow }[key]
   if (tool && !tool.hidden) tool.click()
 })

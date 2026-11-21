@@ -357,31 +357,59 @@
   content: ' ✓';
 }
 
-/* The info view, as in a city builder: each sign says its count, on a colour from cool to warm with how busy it was. */
+/*
+ * A layer of the map: the ground of the workshops is lit; their signs say the number the layer counts, and those that
+ * count nothing fade away, the keyboard can still come to them. The bubble of what was sent back gives way to the number.
+ */
 .label.sign .count {
   display: none;
   font-size: inherit;
 }
 
-.info .label.sign .count {
+[data-layer] .label.sign .count {
   display: inline;
 }
 
-.info .label.sign[data-heat='0'] {
-  background: #5a5a66;
-  opacity: 1;
+[data-layer] .label.sign .bubble {
+  display: none;
 }
 
-.info .label.sign[data-heat='1'] {
-  background: #4f8a3a;
+[data-layer] .label.sign.clickable[data-value='0']:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }
 
-.info .label.sign[data-heat='2'] {
-  background: #c98a2a;
+/* The menu of the layers: each with a swatch of its colour. */
+#tools .spans button i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
 }
 
-.info .label.sign[data-heat='3'] {
-  background: #c8402f;
+/* What the layer shown is, under the tools on the right. */
+#legend {
+  position: absolute;
+  top: var(--under-tools, 64px);
+  right: 12px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+#legend[hidden] {
+  display: none;
 }
 
 /* Someone works in the workshop now: a small green light by its name. */
@@ -579,9 +607,9 @@ textarea:focus-visible {
 /*
  * Away from the workshops, the map speaks by itself: their signs keep only what needs the player, as small round icons,
  * a red one for versions sent back, a green light for someone at work. Their names show for a while once the village
- * is open, from close, in the info view, and on the sign the keyboard is on.
+ * is open, from close, with a layer of the map, and on the sign the keyboard is on.
  */
-body:not(.named):not(.close):not(.info) .label.sign.clickable:not(:focus-visible) {
+body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible) {
   font-size: 0;
   padding: 0;
   background: none;
@@ -589,17 +617,17 @@ body:not(.named):not(.close):not(.info) .label.sign.clickable:not(:focus-visible
   opacity: 1;
 }
 
-body:not(.named):not(.close):not(.info) .label.sign.clickable:not(:focus-visible) > i {
+body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible) > i {
   display: none;
 }
 
 /* With nothing that needs the player, the sign fades away; the keyboard can still come to it. */
-body:not(.named):not(.close):not(.info) .label.sign.clickable:not(:focus-visible):not(:has(.bubble)):not(.busy) {
+body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible):not(:has(.bubble)):not(.busy) {
   opacity: 0;
   pointer-events: none;
 }
 
-body:not(.named):not(.close):not(.info) .label.sign.clickable:not(:focus-visible) .bubble {
+body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible) .bubble {
   display: inline-grid;
   place-items: center;
   min-width: 24px;
@@ -613,8 +641,13 @@ body:not(.named):not(.close):not(.info) .label.sign.clickable:not(:focus-visible
   box-shadow: 0 3px 8px #00000066;
 }
 
-body:not(.named):not(.close):not(.info) .label.sign.clickable.busy:not(:focus-visible)::after {
+body:not(.named):not(.close):not([data-layer]) .label.sign.clickable.busy:not(:focus-visible)::after {
   width: 12px;
   height: 12px;
   border: 2px solid #fff;
+}
+
+/* An open ledger takes the place of the legend. */
+body:has(#ledger:not([hidden])) #legend {
+  display: none;
 }

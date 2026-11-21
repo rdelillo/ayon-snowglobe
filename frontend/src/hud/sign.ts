@@ -5,17 +5,15 @@ interface Standing {
   color: string
   /** How many versions it made: a workshop that made none is discreet. */
   made: number
+  /** The number the layer of the map shown counts for it, said after its name: its versions, those sent back, those in review. */
+  value: number
   /** Whether someone works there now: a small light glows by its name. */
   isBusy: boolean
   /** How many of its versions were sent back: a red bubble says it, as in a game a building's need does. */
   sentBack: number
-  /** How many days the span shown counts: the heat is by what a day holds. */
-  days: number
   /** Whether AYON told only part of the span: the count is then at least so many. */
   isCut: boolean
 }
-
-import { heatFor } from '../model/growth'
 
 /** A count of versions, as AYON calls them: '1 version', '12 versions'. */
 export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
@@ -32,17 +30,17 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
 }
 
 /** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there; a bubble for what was sent back. */
-export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBack, days, isCut }: Standing) {
+export function writeSign(sign: HTMLElement, { name, color, made, value, isBusy, sentBack, isCut }: Standing) {
   const dot = document.createElement('i')
   dot.style.background = color
   writePlate(sign, name, made)
   sign.prepend(dot)
-  // In the info view, the sign also says how many versions, on a colour as warm as the workshop was busy.
+  // With a layer of the map, the sign also says the number it counts.
   const count = document.createElement('small')
   count.className = 'count'
-  count.textContent = ` · ${made}${isCut ? '+' : ''}`
+  count.textContent = ` · ${value}${isCut ? '+' : ''}`
   sign.append(count)
-  sign.dataset.heat = String(heatFor(made, days))
+  sign.dataset.value = String(value)
   if (sentBack) {
     const bubble = document.createElement('b')
     bubble.className = 'bubble'

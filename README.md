@@ -38,7 +38,7 @@ again, or the last 24 hours, or the last 7 days, each replayed whole. Each brows
 coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
-Five round buttons in the top right corner replay, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
+Six round buttons in the top right corner replay, pick a layer of the map, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
 
 Click a building to open its ledger, as a city builder's building card: a picture of the place at its head, then an
 overview (its versions to date, over the span shown, in review and sent back, as tiles; a small chart of its versions by hour,
@@ -49,15 +49,16 @@ Pointed at, it says its name and how many versions it published to date, in the 
 
 The village keeps the screen calm. The names of the workshops show for ten seconds once the tab is open, then only
 from close; from afar, a workshop shows only what needs you, as a small round icon: a red bubble counts what was
-sent back, a green light shows someone at work (a workfile saved in the last half hour). The
-**I** key shows each workshop's count, coloured from grey to red. Workshops that made the most to date
+sent back, a green light shows someone at work (a workfile saved in the last half hour). As in a city builder, a **layer of the map**
+lights the ground of the workshops by one thing: their activity over the span shown (from green to red), what was sent back
+(red) or what is in review (gold); each sign then says its number, and a legend under the tools says what is shown. Workshops that made the most to date
 take a larger parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
 is in the day, with a mark for each box in its colour: drag it to go back or forth, hold it to
 pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day (never naming a person); it also comes by itself at
 the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. The photo button saves a picture of
-the view, stamped with the village and the time. Keys: R replays, the space bar shows the whole village, I shows the counts, N, P, M and S press the news, the photo,
+the view, stamped with the village and the time. Keys: R replays, the space bar shows the whole village, I shows or hides the activity layer, N, P, M and S press the news, the photo,
 the sound and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
 day replayed, until anything is touched), Escape closes the ledger; Tab goes from one workshop's sign to the next, and Enter opens its ledger.
 A ledger opens from a workshop or its sign (a drag that starts on a sign still moves the view).
@@ -146,7 +147,7 @@ frontend/src/
   art/      the 3D models of a free pack, and the figures it lacks (people, boxes, a warehouse, the review, a belt, a canoe)
   hud/      the round tools, the replay bar, the signs, the news, the ledger, the card of the day
   sound.ts  the sounds, synthesised by the browser
-  memory.ts what this browser keeps: the last version seen today, the snow, the info view, the hidden news, the replay speed
+  memory.ts what this browser keeps: the last version seen today, the snow, the layer of the map, the hidden news, the replay speed
 tools/simulate.py               a fake studio to develop against
 tools/pack_kit.py               packs the 3D models into one file
 ```

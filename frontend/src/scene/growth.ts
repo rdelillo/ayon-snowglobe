@@ -15,6 +15,18 @@ const [CORNER, EDGE] = [2 / Math.sqrt(3), 0.13]
 /** A whole hexagon of ground, its corners where the pack's tiles have theirs. */
 const HEXAGON = new THREE.CircleGeometry(CORNER, 6, Math.PI / 6).rotateX(-Math.PI / 2)
 
+/**
+ * A lit parcel, for a layer of the map: its ground glows over the paving, edged in white, a little wider than the parcel
+ * so that the colour shows around its buildings.
+ */
+const [TINT_HEIGHT, TINT_OPACITY, TINT_WIDER] = [0.1, 0.8, 1.25]
+const TINT_EDGE = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
+const tints = new Map<number, THREE.Material>()
+const tintOf = (color: number) => {
+  if (!tints.has(color)) tints.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: TINT_OPACITY, depthWrite: false, toneMapped: false }))
+  return tints.get(color)!
+}
+
 /** A building rises behind scaffolding for this long, a crane turning over it, before it shows. */
 const SITE_S = 1.8
 const [WOOD, CRANE] = [0x9a6a3a, 0xffc23a].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true }))
@@ -118,6 +130,8 @@ function outline(middles: THREE.Vector3[]): THREE.BufferGeometry {
  */
 export class Growth {
   private readonly shown = new Map<string, { size: number; lots: number; parcel?: THREE.Object3D }>()
+  /** The parcels lit for a layer of the map, in which colour, over how many lots. */
+  private readonly lit = new Map<string, { color: number; lots: number; ground: THREE.Object3D }>()
 
   constructor(
     private readonly world: World,
@@ -158,9 +172,39 @@ export class Growth {
 
   /** The middle of a workshop's parcel as it is now: its own lot and those it took. */
   middleOf(taskType: string): THREE.Vector3 {
-    const workshop = this.workshops.get(taskType)!
-    const hexes = [workshop.spot, ...workshop.yard.slice(0, this.spread(taskType))]
+    const hexes = this.hexesOf(taskType)
     return hexes.reduce((sum, hex) => sum.add(toWorld(hex)), new THREE.Vector3()).divideScalar(hexes.length)
+  }
+
+  /** The lots a workshop stands on now: its own, and those it took. */
+  private hexesOf(taskType: string): Hex[] {
+    const workshop = this.workshops.get(taskType)!
+    return [workshop.spot, ...workshop.yard.slice(0, this.spread(taskType))]
+  }
+
+  /** Light the ground of a workshop's parcel in a colour, for a layer of the map; without one, its ground is its own again. */
+  light(taskType: string, color?: number) {
+    const lots = this.spread(taskType)
+    const was = this.lit.get(taskType)
+    if (was?.color === color && was?.lots === lots) return
+    if (was) this.unlight(was.ground)
+    this.lit.delete(taskType)
+    if (color === undefined) return
+    const middles = this.hexesOf(taskType).map((hex) => toWorld(hex))
+    const ground = new THREE.Group()
+    for (const middle of middles) ground.add(new THREE.Mesh(HEXAGON, tintOf(color)).translateX(middle.x).translateZ(middle.z))
+    ground.add(new THREE.Mesh(outline(middles), TINT_EDGE))
+    // Wider than the parcel, around its middle: the colour shows on the grass around it as well.
+    const middle = middles.reduce((sum, at) => sum.add(at), new THREE.Vector3()).divideScalar(middles.length)
+    ground.position.copy(middle).multiplyScalar(1 - TINT_WIDER)
+    ground.scale.set(TINT_WIDER, 1, TINT_WIDER)
+    ground.position.y = TINT_HEIGHT
+    this.lit.set(taskType, { color, lots, ground: this.world.add(ground) })
+  }
+
+  private unlight(ground: THREE.Object3D) {
+    this.world.remove(ground)
+    ;(ground.children.at(-1) as THREE.Mesh).geometry.dispose()
   }
 
   /** The buildings a workshop stands in now: its own, and those on the lots it took. */
@@ -175,6 +219,8 @@ export class Growth {
   /** Every building back to the size the map draws it at, and the lots it spread onto back to woods. */
   undo() {
     for (const { parcel } of this.shown.values()) (parcel?.userData.edge as THREE.Mesh | undefined)?.geometry.dispose()
+    for (const { ground } of this.lit.values()) this.unlight(ground)
+    this.lit.clear()
     for (const workshop of this.workshops.values()) {
       workshop.resize(1)
       workshop.own(true)

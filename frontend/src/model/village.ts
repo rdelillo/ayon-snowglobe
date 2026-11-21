@@ -91,15 +91,6 @@ export function whereabouts(village: Village, now: number, idleAfterMs: number):
   return places
 }
 
-/** How many publishes each department made today. */
-export function countByDepartment(village: Village): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const { taskType } of village.publishes) {
-    if (taskType) counts.set(taskType, (counts.get(taskType) ?? 0) + 1)
-  }
-  return counts
-}
-
 /** AYON is asked for at most this many publishes of a day, the latest: beyond, the first ones of the day are not known. */
 export const MOST_PUBLISHES = 1000
 

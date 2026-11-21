@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   CARTLOAD,
   cartloads,
-  countByDepartment,
   inFolder,
   narrowTo,
   publishCounts,
@@ -138,17 +137,6 @@ describe('whereabouts', () => {
     const demo = village()
     recordPublish(demo, publish({ taskType: null }))
     expect(whereabouts(demo, 0, 8 * HOUR).size).toBe(0)
-  })
-})
-
-describe('countByDepartment', () => {
-  it('counts the publishes of each department, and of each artist', () => {
-    const today = village()
-    recordPublish(today, publish({ id: 'a', taskType: 'Animation', author: 'anna' }))
-    recordPublish(today, publish({ id: 'b', taskType: 'Animation', author: 'boris' }))
-    recordPublish(today, publish({ id: 'c', taskType: null, author: 'anna' }))
-
-    expect(countByDepartment(today)).toEqual(new Map([['Animation', 2]]))
   })
 })
 
