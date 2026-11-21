@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { DIRECTIONS, distance, downriver, eastOf, hexOf, isWild, keyOf, layoutValley, route, seedOf, type Hex, type Land, type VillagePlan } from './layout'
+import { DIRECTIONS, distance, downriver, eastOf, hexOf, isWild, keyOf, layoutVillage, route, seedOf, type Hex, type Land, type VillagePlan } from './layout'
 
 function taskTypes(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `type${index}`)
 }
 
-/** A valley with a single village of `count` departments. */
-function village(count: number): { land: Land; village: VillagePlan } {
-  const land = layoutValley([taskTypes(count)])
-  return { land, village: land.villages[0] }
+/** The map of a project of `count` departments. */
+function village(count: number, seed = 0): { land: Land; village: VillagePlan } {
+  const land = layoutVillage(taskTypes(count), seed)
+  return { land, village: land.village }
 }
 
 const groundAt = (land: Land, hex: Hex) => land.tiles.get(keyOf(hex))
@@ -42,12 +42,11 @@ describe('a village', () => {
   })
 
   it('opens squares in some villages', () => {
-    const land = layoutValley(Array.from({ length: 6 }, () => taskTypes(12)))
-    expect(land.villages.some(({ squares }) => squares.length > 0)).toBe(true)
+    expect([0, 1, 2, 3, 4, 5].some((seed) => village(12, seed).village.squares.length > 0)).toBe(true)
   })
 
   it('lays the same village for the same seed, and another for another', () => {
-    const lay = (seed: number) => [...layoutValley([taskTypes(12)], [seed]).tiles].join(' ')
+    const lay = (seed: number) => [...layoutVillage(taskTypes(12), seed).tiles].join(' ')
     expect(lay(7)).toBe(lay(7))
     expect(lay(7)).not.toBe(lay(8))
   })
@@ -55,14 +54,14 @@ describe('a village', () => {
   it('lays a hundred villages of the usual task types without fail, each department on its ground', () => {
     const names = ['Generic', 'Art', 'Edit', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Layout', 'Setdress', 'Animation', 'FX', 'Lighting', 'Compositing', 'Roto', 'Matchmove']
     for (let seed = 0; seed < 100; seed++) {
-      const { departments } = layoutValley([names], [seedOf(`project${seed}`)]).villages[0]
+      const { departments } = layoutVillage(names, seedOf(`project${seed}`)).village
       expect(departments.size).toBe(names.length)
     }
   })
 
   it('groups the departments by quarter: assets to the north of the church, shots to the south', () => {
     const names = ['Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Layout', 'Animation', 'FX', 'Lighting', 'Compositing']
-    const { departments, church } = layoutValley([names], [3]).villages[0]
+    const { departments, church } = layoutVillage(names, 3).village
     // Each quarter as a whole: the assets stand north of the church, the shots south of it.
     const rowOf = (group: string[]) => group.reduce((sum, name) => sum + departments.get(name)!.spot.r - church.r, 0) / group.length
     expect(rowOf(names.slice(0, 5))).toBeLessThan(-1)
@@ -101,7 +100,7 @@ describe('a village', () => {
   it.each([8, 16, 40])('never stands two of %i workshops side by side, even across quarters', (count) => {
     const names = ['Modeling', 'Rigging', 'Animation', 'Lighting', 'Compositing', 'Generic']
     const types = taskTypes(count).map((name, nth) => `${names[nth % names.length]} ${name}`)
-    const spots = [...layoutValley([types]).villages[0].departments.values()].map(({ spot }) => spot)
+    const spots = [...layoutVillage(types, 0).village.departments.values()].map(({ spot }) => spot)
     for (const spot of spots) expect(spots.filter((other) => areNeighbours(spot, other))).toEqual([])
   })
 
@@ -144,51 +143,25 @@ describe('isWild', () => {
   })
 })
 
-describe('the valley', () => {
-  it('is a forest when there is no project', () => {
-    const land = layoutValley([])
-    expect(land.villages).toEqual([])
-    expect(land.tiles.size).toBeGreaterThan(0)
-    expect(new Set(land.tiles.values())).toEqual(new Set(['grass']))
-  })
-
-  it.each([2, 5, 40, 100])('holds %i whole villages, apart from each other', (count) => {
-    const sizes = Array.from({ length: count }, (_, index) => taskTypes(1 + (index % 16)))
-    const land = layoutValley(sizes)
-
-    expect(land.villages).toHaveLength(count)
-    const taken = new Set<string>()
-    land.villages.forEach((each, index) => {
-      expect(each.departments.size).toBe(sizes[index].length)
-      for (const { spot } of [...each.departments.values(), each.mill]) {
-        expect(groundAt(land, spot)).toBe('built')
-        expect(taken.has(keyOf(spot))).toBe(false)
-        taken.add(keyOf(spot))
-      }
-      expect(groundAt(land, each.church)).toBe('plaza')
-      expect(groundAt(land, each.bridge)).toBe('bridge')
-      expect(land.rivers.get(keyOf(each.bridge))?.sort()).toEqual([EAST, WEST])
-    })
+describe('the map', () => {
+  it.each([1, 8, 16])('holds a whole village of %i departments, in a forest', (count) => {
+    const { land, village: plan } = village(count)
+    expect(plan.departments.size).toBe(count)
+    for (const { spot } of [...plan.departments.values(), plan.mill]) expect(groundAt(land, spot)).toBe('built')
+    expect(groundAt(land, plan.church)).toBe('plaza')
+    expect([...land.tiles.values()].filter((ground) => ground === 'grass').length).toBeGreaterThan(land.tiles.size / 3)
   })
 
   it('runs a winding river from one edge of the map to the other', () => {
-    const land = layoutValley([taskTypes(8), taskTypes(8)])
+    const { land } = village(8)
     const river = [...land.tiles].filter(([, ground]) => ground === 'river' || ground === 'bridge').map(([key]) => hexOf(key))
     const all = [...land.tiles.keys()].map(hexOf).map(eastOf)
 
     expect(Math.min(...river.map(eastOf))).toBeLessThanOrEqual(Math.min(...all) + 1)
     expect(Math.max(...river.map(eastOf))).toBeGreaterThanOrEqual(Math.max(...all) - 1)
-    expect(new Set(river.map((hex) => hex.r)).size).toBe(2)
     // The river never runs over a road or a building.
     for (const hex of river) expect(['river', 'bridge']).toContain(groundAt(land, hex))
     for (const [key, ground] of land.tiles) if (ground === 'built' || ground === 'road') expect(land.rivers.has(key)).toBe(false)
-  })
-
-  it('keeps a hundred villages in a roughly square valley', () => {
-    const hexes = [...layoutValley(Array.from({ length: 100 }, () => taskTypes(8))).tiles.keys()].map(hexOf)
-    const [easts, souths] = [hexes.map(eastOf), hexes.map((hex) => hex.r * 0.87)]
-    const [wide, deep] = [Math.max(...easts) - Math.min(...easts), Math.max(...souths) - Math.min(...souths)]
-    expect(Math.max(wide, deep) / Math.min(wide, deep)).toBeLessThan(1.6)
   })
 })
 

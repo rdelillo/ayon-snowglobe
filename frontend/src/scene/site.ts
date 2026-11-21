@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { downriver, hexOf, layoutValley, seedOf, type ValleyLayout, type VillagePlan } from '../model/layout'
+import { downriver, hexOf, layoutVillage, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
 import { CANOE, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
@@ -21,15 +21,15 @@ export const REVIEW_SCALE = 1.9
 /** The church is drawn this much larger than the pack's, and wears this star. */
 const CHURCH_SCALE = 1.4
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
-/** The valley is never seen from closer than this, however few its villages. */
-const SMALLEST_VIEW = 44
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
 
-/** What the life of a village plays with: built once with the valley, and always there. */
+/** What the life of the village plays with: built once, and always there. */
 export interface Site {
+  /** The whole map: the village, its forest and its river. */
+  land: VillageLayout
   village: VillagePlan
   /** Where to look to see the whole village, and how much of the map that takes. */
   centre: THREE.Vector3
@@ -40,32 +40,16 @@ export interface Site {
   canoe: THREE.Object3D
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
-  /** How far the village reaches from its church, mill and bridge included: beyond lies the rest of the valley. */
+  /** How far the village reaches from its church, mill and bridge included: beyond, a sea of mist. */
   radius: number
-  /** The project, and its name floating over the village. */
-  project: Project
-  sign: HTMLElement
 }
 
-export interface Valley {
-  layout: ValleyLayout
-  sites: Site[]
-  centre: THREE.Vector3
-  width: number
-}
-
-/**
- * Build the studio once and for all: one map where every project is a whole village,
- * the same from afar as from close.
- */
-export function buildValley(world: World, projects: Project[]): Valley {
-  // Each project's name makes its village its own, and the same every time.
-  const layout = layoutValley(
-    projects.map((project) => project.departments.map((department) => department.taskType)),
-    projects.map((project) => seedOf(project.name)),
-  )
+/** Build the project's village once and for all: the map of the tab. */
+export function buildSite(world: World, project: Project): Site {
+  // The project's name makes its village its own, and the same every time.
+  const layout = layoutVillage(project.departments.map((department) => department.taskType), seedOf(project.name))
   const all = boundsOf([...layout.tiles.keys()].map(hexOf))
-  const valley: Valley = { layout, sites: [], centre: all.getCenter(new THREE.Vector3()).setY(0), width: Math.max(SMALLEST_VIEW, all.max.x - all.min.x) }
+  let site!: Site
 
   world.keep(() => {
     const lanterns = layLand(world, layout)
@@ -79,8 +63,9 @@ export function buildValley(world: World, projects: Project[]): Valley {
     const colours: { at: THREE.Vector3; color: string }[] = []
     const flames: THREE.Object3D[] = []
     const lamps: THREE.Vector3[] = []
-    layout.villages.forEach((village, index) => {
-      const { name, departments } = projects[index]
+    {
+      const { village } = layout
+      const { departments } = project
       const workshops = new Map<string, Workshop>()
       departments.forEach(({ taskType, color }, nth) => {
         const { spot, gate } = village.departments.get(taskType)!
@@ -172,26 +157,19 @@ export function buildValley(world: World, projects: Project[]): Valley {
       const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      const site = { village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: (village.reach + 3.5) * 2, workshops, church, canoe: boat, project: projects[index], sign: world.label(name, toWorld(village.church, 4)) }
-      valley.sites.push(site)
-    })
+      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: (village.reach + 3.5) * 2, workshops, church, canoe: boat }
+    }
     world.add(buildings.build())
     world.add(flags(colours))
     // The plaza glows at night: a lamp at the church, at the pile and at the campfire.
-    const plazas = layout.villages.flatMap((village) => [village.church, village.stock, village.fire].map((hex) => toWorld(hex, 0.6)))
+    const plazas = [layout.village.church, layout.village.stock, layout.village.fire].map((hex) => toWorld(hex, 0.6))
     addLamps(world, [...lamps, ...lanterns, ...plazas])
-    addGarlands(world, layout.villages.map((village) => toWorld(village.church)))
+    addGarlands(world, [toWorld(layout.village.church)])
     world.onFrame((seconds) => {
       for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
     })
   })
-  return valley
-}
-
-/** The village whose ground a point of the valley is on, if any: the nearest of those it could be. */
-export function siteAt(valley: Valley, point: THREE.Vector3): Site | undefined {
-  const around = valley.sites.filter(({ centre, width }) => Math.abs(point.x - centre.x) < width / 2 && Math.abs(point.z - centre.z) < width / 3)
-  return around.sort((a, b) => a.centre.distanceTo(point) - b.centre.distanceTo(point))[0]
+  return site
 }
 
 // The landing pad's shapes and colours, made once.

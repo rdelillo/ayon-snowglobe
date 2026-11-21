@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchCountsBefore, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -10,7 +10,7 @@ import { moveTimeline, offerFolders, offerReplay, offerTimeline, pulseScore, sho
 import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { hideRecap, showRecap } from '../hud/recap'
-import { distance, downriver, keyOf, neighbours, type Land } from '../model/layout'
+import { distance, downriver, keyOf, neighbours } from '../model/layout'
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
@@ -21,7 +21,7 @@ import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
-import { countByLand, LANDS, quarterOf, type Quarter } from '../model/quarters'
+import type { Quarter } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
@@ -29,7 +29,7 @@ import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { play, setAmbience, type Ambience } from '../sound'
 import { seasonOf } from '../model/season'
-import type { Site } from './valley'
+import type { Site } from './site'
 import type { Target, World } from './world'
 import { GOLD } from '../art/figures'
 import { isTyping } from '../hud/keys'
@@ -47,8 +47,6 @@ const LIVE_BACKLOG_MS = 30_000
 /** When the replay ends, what became of the day's versions is shown one thing after the other, this far apart. */
 const VERDICT_MS = 600
 /** The canoe that takes the whole day's deliveries away rises its count in this colour. */
-/** Two presses of Escape closer than this are one gesture. */
-const SAME_GESTURE_MS = 700
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
@@ -126,8 +124,8 @@ const PLAIN = '#e9e2d0'
 const FOLDER_DEPTH = 2
 
 /**
- * The life of one village, while the player is in it: its versions, its smoke, its people.
- * The village itself is part of the valley, and is already there.
+ * The life of the project's village: its versions, its smoke, its people.
+ * The village itself is built once, and is already there.
  */
 export class VillageLife {
   private readonly village: Village
@@ -200,8 +198,8 @@ export class VillageLife {
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, hideRecap, clearFeed, () => showScore(), () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
-  /** The count each land's name shows in the info view. */
-  private readonly landCounts = new Map<Quarter, HTMLElement>()
+  /** How many versions each workshop had published before the span shown: it is as large as all it ever made. */
+  private madeBefore = new Map<string, number>()
   /** The workfiles of the project saved last: who works where. */
   private workfiles: Workfile[] = []
   /** Where each sign floats: over its building, which grows. */
@@ -209,32 +207,23 @@ export class VillageLife {
   private growth!: Growth
   private hasLeft = false
 
-  /** `onLeave` takes the player back to the valley. */
   constructor(
     private readonly world: World,
     private readonly session: Session,
     private readonly project: Project,
-    land: Land,
     site: Site,
-    private readonly onLeave: () => void,
     /** The stretch of time shown: today as it goes, or the last day or week seen again; `onSpan` shows another. */
     private readonly span: Span = 'live',
     private readonly onSpan: (span: Span) => void = () => {},
   ) {
     this.village = { project: project.name, since: SPANS[span].startAt(Date.now()), publishes: [] }
     const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
-    this.setting = { world, land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
+    this.setting = { world, land: site.land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
-    // Escape closes the open ledger, or takes the player back to the valley: once per press, and never over a comment being written.
-    let ledgerClosedAt = 0
+    // Escape closes the open ledger: once per press, and never over a comment being written.
     const onKey = (event: KeyboardEvent) => {
       const isWriting = isTyping(event) && (event.target as HTMLInputElement).value !== ''
-      if (event.key !== 'Escape' || event.repeat || isWriting) return
-      // A second press right after the one that closed a ledger is the same gesture: it does not leave the village.
-      if (this.ledger) {
-        dismissLedger()
-        ledgerClosedAt = Date.now()
-      } else if (Date.now() - ledgerClosedAt > SAME_GESTURE_MS) this.wayBack().onClick()
+      if (event.key === 'Escape' && !event.repeat && !isWriting && this.ledger) dismissLedger()
     }
     window.addEventListener('keydown', onKey)
     this.undo.push(() => window.removeEventListener('keydown', onKey))
@@ -249,7 +238,9 @@ export class VillageLife {
   private async open() {
     const { session, village } = this
     try {
-      this.rules = await fetchRules(session, village.project)
+      // The rules, and how many versions each workshop made before the span: its size is all it ever made.
+      const taskTypes = this.project.departments.map(({ taskType }) => taskType)
+      ;[this.rules, this.madeBefore] = await Promise.all([fetchRules(session, village.project), fetchCountsBefore(session, village.project, taskTypes, village.since)])
       if (this.hasLeft) return
       this.wake()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
@@ -289,35 +280,20 @@ export class VillageLife {
       for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, stir)
       this.undo.push(() => ['pointerdown', 'keydown', 'wheel'].forEach((doing) => window.removeEventListener(doing, stir)))
     } catch (error) {
-      if (!this.hasLeft) showPlaque(`${village.project} could not load: ${(error as Error).message}`, this.wayBack())
+      if (!this.hasLeft) showPlaque(`${village.project} could not load: ${(error as Error).message}`)
     }
   }
 
-  /** The valley will say how the village stood when the player last saw it: once AYON has told the day. */
+  /** Remember how the village stood when the player last saw it, to replay only what is new on coming back: once AYON has told the day. */
   private rememberSeen() {
     const { project, since, publishes } = this.village
     // Not a day that is over, as in a tab left open past midnight; nor one whose replay the player did not see through.
     const isToday = since === new Date().setHours(0, 0, 0, 0)
     if (!this.isTold || this.hasLeft || !isToday || this.replaying) return
-    remember(project, { at: Date.now(), made: publishes.length, upTo: publishes.at(-1)?.publishedAt ?? 0 })
+    remember(project, { at: Date.now(), upTo: publishes.at(-1)?.publishedAt ?? 0 })
   }
 
-  private wayBack() {
-    return { label: 'Valley', onClick: () => this.leave(this.onLeave) }
-  }
-
-  /** Start the showcase, as the D key does: for a tour of the valley's villages. Asked before the village is awake, it starts once it is. */
-  showcase = () => {
-    this.isShowcaseDue = true
-  }
-  private isShowcaseDue = false
-
-  /** Go back to the valley, as the plaque's button does. */
-  goBack() {
-    if (!this.hasLeft) this.wayBack().onClick()
-  }
-
-  /** Leave the village as it is, then do what comes next: back to the valley, or the village over another span. */
+  /** Leave the village as it is, then show it over another span. */
   private leave(then: () => void) {
     this.rememberSeen()
     this.hasLeft = true
@@ -342,6 +318,25 @@ export class VillageLife {
     return this.span === 'live' ? '' : ` · ${SPANS[this.span].label.toLowerCase()}`
   }
 
+  /** Ask AYON again how many versions each workshop published before a moment: the workshops take their size from it, without a word. */
+  private async countBefore(before: number) {
+    const taskTypes = this.project.departments.map(({ taskType }) => taskType)
+    const made = await fetchCountsBefore(this.session, this.village.project, taskTypes, before).catch(() => undefined)
+    if (!made || this.hasLeft) return
+    this.madeBefore = made
+    this.isGrowthTold = false
+    this.showSigns()
+  }
+
+  /**
+   * How many versions a workshop has published to date, in the whole project: those before the span, and those of the span
+   * published by the hour replayed.
+   */
+  private madeToDate(taskType: string): number {
+    const made = this.village.publishes.filter((publish) => publish.taskType === taskType && publish.publishedAt < this.upTo).length
+    return (this.madeBefore.get(taskType) ?? 0) + made
+  }
+
   /** The day of the village, narrowed to the folder in view. */
   private get inView(): Village {
     return narrowTo(this.village, this.folder)
@@ -358,7 +353,7 @@ export class VillageLife {
     } else {
       // The score of the day; before the rules are known, only what was published.
       const { made } = tallyOf(publishes, this.rules)
-      showPlaque(`${this.named(project)}${this.spanTag}`, this.wayBack())
+      showPlaque(`${this.named(project)}${this.spanTag}`)
       const published = { name: 'published', count: `${made}${this.isCut ? '+' : ''}`, about: `Versions published ${this.words}`, onClick: () => this.openLedger('Published', () => true) }
       // A single count on the plaque: what became of the versions is told by the review, the canoe, and when pointed at.
       showScore(!this.isTold ? [] : [published])
@@ -498,12 +493,9 @@ export class VillageLife {
     offer(place.stock, 'Pile', () => true, (count) => {
       const { full, loose, toNext } = cartloads(count)
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
-      // Which lands they came from, the busiest first: the pile's colours, told.
-      // Past what AYON tells, the counts are at least so many, and the cartloads are not known.
-      const { isCut } = this
-      const lands = countByLand(today().publishes.map(({ taskType }) => taskType)).map(([land, made]) => `${LANDS[land].name} ${made}${isCut ? '+' : ''}`)
-      if (isCut) return [`Pile · ${this.counted(count)} ${this.words}`, ...lands].join(' · ')
-      return [`Pile · ${this.counted(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`, ...lands].join(' · ')
+      // Past what AYON tells, the cartloads are not known.
+      if (this.isCut) return `Pile · ${this.counted(count)} ${this.words}`
+      return `Pile · ${this.counted(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
@@ -543,16 +535,19 @@ export class VillageLife {
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
         // Its latest version, by the hour replayed during a replay: what it is on now.
         const latest = today().publishes.filter(holds).at(-1)
-        return [`${taskType} workshop`, `${this.counted(made)} ${this.words}`, ...(latest ? [`latest: ${latest.name} at ${hourAt(latest.publishedAt)}`] : []), ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        return [`${taskType} workshop`, `${versions(this.madeToDate(taskType))} to date`, `${this.counted(made)} ${this.words}`, ...(latest ? [`latest: ${latest.name} at ${hourAt(latest.publishedAt)}`] : []), ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
       // A click on a workshop also takes the eye a little closer to it, beside its ledger.
       const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
-      // Pointed at, all the buildings of the workshop light up, wherever on its parcel the pointer is,
-      // and moving lines come to it from the workshops whose work it used today: its place in the chain.
+      // Pointed at, all the buildings of the workshop light up, wherever on its parcel the pointer is, and moving lines
+      // show its place in the chain: from the workshops whose work it used, to those that used its work, over the span shown.
       const shapes = () => {
-        const suppliers = new Set(today().publishes.filter(holds).flatMap((publish) => publish.inputs))
-        const links = [...suppliers].filter((input) => input !== taskType && this.roofs.has(input)).map((input) => ({ from: this.roofs.get(input)!, to: this.roofs.get(taskType)! }))
-        return { shapes: this.growth.shapesOf(taskType), links }
+        const { publishes } = today()
+        const suppliers = new Set(publishes.filter(holds).flatMap((publish) => publish.inputs))
+        const users = new Set(publishes.filter((publish) => publish.inputs.includes(taskType)).map((publish) => publish.taskType ?? ''))
+        const others = (taskTypes: Set<string>) => [...taskTypes].filter((other) => other !== taskType && this.roofs.has(other))
+        const link = (from: string, to: string) => ({ from: this.roofs.get(from)!, to: this.roofs.get(to)! })
+        return { shapes: this.growth.shapesOf(taskType), links: [...others(suppliers).map((input) => link(input, taskType)), ...others(users).map((user) => link(taskType, user))] }
       }
       offer(spot, taskType, holds, say, undefined, closer, shapes)
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
@@ -577,31 +572,19 @@ export class VillageLife {
     }
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
-    // A land's sign lists what the land made, and takes the eye a little closer to it.
     const lands = themeLands(world, this.roofs, this.setting.land, place.church)
-    for (const [land, { sign }] of lands) this.landCounts.set(land, sign.appendChild(Object.assign(document.createElement('small'), { className: 'count' })))
     // With the sound on, each land is heard as the camera comes to it: the forges, the studio, the market. Twice a second.
     let heardAt = 0
     world.onFrame((seconds) => {
       if (seconds - heardAt < 0.5) return
       heardAt = seconds
       const levels: Partial<Record<Ambience, number>> = {}
-      for (const [land, { middle }] of lands) levels[AMBIENCES[land]] = Math.max(0, 1 - world.lookedAt.distanceTo(middle) / HEARD_WITHIN)
+      for (const [land, middle] of lands) levels[AMBIENCES[land]] = Math.max(0, 1 - world.lookedAt.distanceTo(middle) / HEARD_WITHIN)
       setAmbience(levels)
     })
     this.undo.push(() => setAmbience({}))
-    for (const [land, { sign, middle, gate }] of lands) {
-      // The gate over the street answers as the name on it does.
-      if (gate && !targets.has(keyOf(gate))) targets.set(keyOf(gate), () => ({ hint: `${LANDS[land].name} · click to list`, at: toWorld(gate), onClick: () => sign.click() }))
-      world.clickable(sign, () => {
-        this.openLedger(LANDS[land].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === land)
-        world.lookCloser(middle, undefined, ledgerShare())
-      })
-    }
-    // The keyboard, as in any game on a computer (Escape is handled above): 1, 2 and 3 go to the lands,
-    // R replays, the space bar shows the whole village again, the arrows move a replay back or forth, D starts the showcase.
-    // Not while something is being typed or chosen.
-    const LAND_KEYS: Record<string, Quarter> = { '1': 'assets', '2': 'shots', '3': 'others' }
+    // The keyboard, as in any game on a computer (Escape is handled above): R replays, the space bar shows the whole village again,
+    // the arrows move a replay back or forth, D starts the showcase. Not while something is being typed or chosen.
     const onKey = (event: KeyboardEvent) => {
       if (isTyping(event)) return
       // On a button, the space bar and the arrows are the button's: pressing it, moving through a menu.
@@ -610,8 +593,7 @@ export class VillageLife {
       const key = event.key.toLowerCase()
       // Any key but D hands the village back from the showcase.
       if (key !== 'd' && showing) stopShowcase()
-      if (LAND_KEYS[key]) lands.get(LAND_KEYS[key])?.sign.click()
-      else if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
+      if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
       else if ((key === 'arrowleft' || key === 'arrowright') && this.timelapse) {
         const { at, lasts } = this.timelapse
         this.seek(Math.min(1, Math.max(0, at / lasts + (key === 'arrowleft' ? -ARROW_STEP : ARROW_STEP))), false)
@@ -636,9 +618,9 @@ export class VillageLife {
       removeEventListener('pointerdown', stopShowcase)
       if (!this.hasLeft) announce('Showcase stopped.')
     }
-    const showcase = (this.showcase = () => {
+    const showcase = () => {
       if (showing) return stopShowcase()
-      const middles = [...lands.values()].map(({ middle }) => middle)
+      const middles = [...lands.values()]
       let step = 0
       const next = () => {
         banner.textContent = `${this.project.name} · ${hourAt(Date.now())}`
@@ -661,16 +643,15 @@ export class VillageLife {
       document.body.append(banner)
       addEventListener('pointerdown', stopShowcase)
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
-    })
+    }
     this.undo.push(stopShowcase)
-    if (this.isShowcaseDue) showcase()
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
     // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
-    // What the valley lent is given back as it was: the canoe at its mooring, the church at its own height, the light of the real hour.
+    // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight())
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
@@ -769,18 +750,16 @@ export class VillageLife {
     const byDepartment = countByDepartment({ ...village, publishes })
     // The sessions are of now: none is shown while the clock of a replay runs.
     const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
-    // The busier a workshop, the larger it is drawn, on more lots: by what a day holds, over a longer span too.
+    // The more a workshop ever made, the larger it is drawn, on more lots: the whole project's versions, by the hour replayed.
     // A workshop that grows while one watches live is news, greeted on its new parcel; not on arriving, nor during a replay.
     const grown = (taskType: string, lots: number, count: number) => {
       if (!this.isGrowthTold || this.timelapse) return
-      announce(`The ${taskType} workshop grows onto ${lots} lots: ${this.counted(count)}${this.where()} ${this.words}.`)
+      announce(`The ${taskType} workshop grows onto ${lots} lots: ${versions(count)} to date.`)
       this.world.float('▲', this.growth.middleOf(taskType).setY(2.4), this.setting.wrappingOf(taskType))
     }
-    this.growth.show(byDepartment, SPANS[this.span].days, grown)
+    this.growth.show(new Map([...this.signs.keys()].map((taskType) => [taskType, this.madeToDate(taskType)])), grown)
     this.isGrowthTold = this.isTold
-    // In the info view, each land's name says how many its workshops made, as their signs do.
     const cut = this.isCut ? '+' : ''
-    for (const [land, count] of this.landCounts) count.textContent = ` · ${[...byDepartment].filter(([taskType]) => quarterOf(taskType) === land).reduce((sum, [, made]) => sum + made, 0)}${cut}`
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
       const sentBack = isOver ? publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
@@ -829,6 +808,8 @@ export class VillageLife {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     // Known before the day is shown: its replay already says whether AYON cut it short.
     if (!this.isTold) this.isCut = this.village.publishes.length >= MOST_PUBLISHES
+    // Cut short, the span's oldest versions are not told: the workshops count all those before the oldest told instead.
+    if (!this.isTold && this.isCut) void this.countBefore(this.village.publishes[0].publishedAt)
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
@@ -886,7 +867,7 @@ export class VillageLife {
     if (hour === this.shownClock) return
     this.shownClock = hour
     const { project, publishes } = this.inView
-    showPlaque(`${this.named(project)}${this.spanTag} · ${hour}`, this.wayBack())
+    showPlaque(`${this.named(project)}${this.spanTag} · ${hour}`)
     showScore([{ name: 'published', count: publishes.filter((publish) => publish.publishedAt < this.upTo).length, about: `Versions published by ${hour}` }])
     this.showSigns()
   }
@@ -973,18 +954,15 @@ export class VillageLife {
     })
   }
 
-  /** The card of the day: what happened, and the land that made the most; never a person. */
+  /** The card of the day: what happened; never a person. */
   private showDayCard() {
     if (new Date().getHours() >= this.rules.endOfDay) this.isEveningTold = true
     const { publishes } = this.inView
     const { made, inReview, delivered } = tallyOf(publishes, this.rules)
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
-    // A land is the busiest only if it made more than every other; and only on a whole count: past what AYON tells,
-    // the versions left out could make another land, or another day, the busiest.
+    // Only on a whole count: past what AYON tells, the versions left out could make another day, or hour, the busiest.
     const isWhole = !this.isCut
     const plus = this.isCut ? '+' : ''
-    const [busiest, next] = countByLand(publishes.map(({ taskType }) => taskType))
-    const isBusiest = isWhole && busiest && (!next || busiest[1] > next[1])
     const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
     // Over several days, the busiest of them.
     const peakDay = isWhole && SPANS[this.span].days > 1 ? busiestDay(publishes.map((publish) => publish.publishedAt)) : undefined
@@ -995,7 +973,6 @@ export class VillageLife {
       [`${inReview}${plus}`, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
       [`${sentBack.length}${plus}`, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
       [`${delivered}${plus}`, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
-      ...(isBusiest ? [[busiest[1], `from ${LANDS[busiest[0]].name}, the busiest land`, () => this.openLedger(LANDS[busiest[0]].name, (publish) => !!publish.taskType && quarterOf(publish.taskType) === busiest[0])] as [number, string, () => void]] : []),
       // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
       ...(peakDay ? [[peakDay.count, `on ${new Date(peakDay.day).toLocaleDateString('en', { weekday: 'long' })}, the busiest day`] as [number, string]] : []),
       ...(peak && isWhole && this.span === 'live' ? [[peak.count, `between ${twoDigits(peak.hour)}:00 and ${twoDigits(peak.hour + 1)}:00, the busiest hour`] as [number, string]] : []),

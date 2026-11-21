@@ -31,8 +31,8 @@ const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
 const UNDER_PX = 46
 /** What a label names: places and lands give way to one another, a reward passes over them. */
-type Kind = 'place' | 'reward' | 'land'
-/** The lake around the valley is this wide: far beyond any map. */
+type Kind = 'place' | 'reward'
+/** The lake around the map is this wide: far beyond it. */
 const LAKE = 20_000
 /** A reward floats for this long. */
 const FLOAT_S = 1.6
@@ -74,7 +74,7 @@ type Pick = (point: THREE.Vector3) => Target | undefined
 
 /**
  * The 3D world: light, camera, and what is shown.
- * The valley is added once and `keep`s; the life of the village the player is in
+ * The map is added once and `keep`s; the life of the village
  * is added with `add`, `onFrame`, `after` and `label`, and taken away by `clear`.
  */
 export class World {
@@ -127,7 +127,7 @@ export class World {
     renderer.toneMapping = THREE.NeutralToneMapping
     parent.append(renderer.domElement, this.labels)
     scene.background = DAY_SKY.clone()
-    // The valley is an island: a lake lies around it, and the distance fades into the sky.
+    // The map is an island: a lake lies around it, and the distance fades into the sky.
     scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
     const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: WATER, roughness: 1 }))
     lake.position.y = -0.6
@@ -609,10 +609,9 @@ export class World {
     const { clientWidth, clientHeight } = this.renderer.domElement
     // A label taken off the page is forgotten.
     this.tags = this.tags.filter((tag) => tag.element.isConnected)
-    // One name that would cover another already shown is left out. The names of the village the player is in
-    // come first, and among them those that stand for the larger count; then those of the valley.
+    // One name that would cover another already shown is left out: those that stand for the larger count come first.
     const ranked = this.tags.map((tag) => ({ tag, rank: Number(tag.element.dataset.rank ?? 0) }))
-    const byRank = ranked.sort((a, b) => Number(a.tag.isKept) - Number(b.tag.isKept) || b.rank - a.rank)
+    const byRank = ranked.sort((a, b) => b.rank - a.rank)
     const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
     const haze = (this.scene.fog as THREE.Fog).far
     for (const { tag, rank } of byRank) {

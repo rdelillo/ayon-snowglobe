@@ -32,7 +32,7 @@ const NOTES: Record<Sound, Note[]> = {
   ],
   // A button of the game pressed: a short knock on wood.
   click: [{ wave: 'triangle', from: 700, to: 420, seconds: 0.04 }],
-  // A hammer on an anvil in Makers' Hollow: two bright clinks.
+  // A hammer on an anvil in the forges of the assets: two bright clinks.
   forge: [
     { wave: 'square', from: 1320, to: 1250, seconds: 0.06 },
     { wave: 'square', from: 1320, to: 1250, seconds: 0.08, after: 0.18 },

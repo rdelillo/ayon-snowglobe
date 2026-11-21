@@ -35,22 +35,34 @@ export interface Project {
 /** The colour of a task type that was given none. */
 const NO_COLOR = '#8a8a8a'
 
-/**
- * Active projects only, each with the task types it is set up with: the whole valley in one request,
- * which reads no task. (Asking AYON for the task types in use would scan the tasks of every project.)
- * 1000 is far above any studio's count; AYON's default page is 100.
- */
-export async function fetchActiveProjects(session: Session): Promise<Project[]> {
+/** The project of the tab, with the task types it is set up with: its workshops. It reads no task. */
+export async function fetchProject(session: Session, name: string): Promise<Project> {
   type Node = { name: string; taskTypes: { name: string; color: string | null }[]; statuses: { name: string; color: string | null }[] }
-  const data = await query<{ projects: { edges: { node: Node }[] } }>(
+  const data = await query<{ project: Node | null }>(session, 'query ($name: String!) { project(name: $name) { name taskTypes { name color } statuses { name color } } }', { name })
+  if (!data.project) throw new Error(`no project ${name}`)
+  const { taskTypes, statuses } = data.project
+  return {
+    name: data.project.name,
+    departments: taskTypes.map((taskType) => ({ taskType: taskType.name, color: taskType.color ?? NO_COLOR })),
+    statusColors: new Map((statuses ?? []).map((status) => [status.name, status.color ?? NO_COLOR])),
+  }
+}
+
+/**
+ * How many versions each task type had published before a moment, in one request: AYON counts them
+ * without sending any (`first: 0`), one count per task type.
+ */
+export async function fetchCountsBefore(session: Session, project: string, taskTypes: string[], before: number): Promise<Map<string, number>> {
+  if (!taskTypes.length) return new Map()
+  const filter = JSON.stringify({ conditions: [{ key: 'createdAt', operator: 'lt', value: new Date(before).toISOString() }] })
+  const counts = taskTypes.map((_, nth) => `t${nth}: versions(first: 0, filter: $filter, taskFilter: $task${nth}, calculateSpecificStatistics: [{ field: "id", aggregations: [COUNT] }]) { fieldStats { count } }`)
+  const variables = Object.fromEntries(taskTypes.map((taskType, nth) => [`task${nth}`, JSON.stringify({ conditions: [{ key: 'taskType', operator: 'eq', value: taskType }] })]))
+  const data = await query<{ project: Record<string, { fieldStats: { count: number | null }[] }> }>(
     session,
-    '{ projects(first: 1000, visibility: VISIBLE) { edges { node { name taskTypes { name color } statuses { name color } } } } }',
+    `query ($project: String!, $filter: String, ${taskTypes.map((_, nth) => `$task${nth}: String`).join(', ')}) { project(name: $project) { ${counts.join(' ')} } }`,
+    { project, filter, ...variables },
   )
-  return data.projects.edges.map(({ node }) => ({
-    name: node.name,
-    departments: node.taskTypes.map((taskType) => ({ taskType: taskType.name, color: taskType.color ?? NO_COLOR })),
-    statusColors: new Map((node.statuses ?? []).map((status) => [status.name, status.color ?? NO_COLOR])),
-  }))
+  return new Map(taskTypes.map((taskType, nth) => [taskType, data.project[`t${nth}`].fieldStats[0]?.count ?? 0]))
 }
 
 /** The addon's settings for the project. */

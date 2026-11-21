@@ -43,7 +43,6 @@ const step = (hex: Hex, direction: number, times = 1): Hex => ({
   q: hex.q + DIRECTIONS[direction].q * times,
   r: hex.r + DIRECTIONS[direction].r * times,
 })
-const add = (hex: Hex, by: Hex): Hex => ({ q: hex.q + by.q, r: hex.r + by.r })
 
 /** A hexagon's distance east of the map's origin, in hexagon widths: rows are shifted by halves. */
 export const eastOf = ({ q, r }: Hex) => q + r / 2
@@ -226,7 +225,7 @@ interface Laid {
   lane: Way
 }
 
-/** Lay a village on a land, around the origin. The river is not its own: see `layoutValley`. */
+/** Lay a village on a land, around the origin. The river is not its own: see `layoutVillage`. */
 function layVillage(taskTypes: string[], seed: number): Laid {
   const land = emptyLand()
   const random = randomFrom(seed)
@@ -415,7 +414,6 @@ const laneOut = ({ village, lane }: Laid) => lane.path.findIndex((hex) => distan
 
 /**
  * Take the lane to the river, `length` hexagons from the plaza, and cross it two steps further: the bridge is the first of them.
- * Every village of the valley takes its lane as far, so that their bridges stand on one line.
  */
 function bridgeOver(laid: Laid, length: number): VillagePlan {
   const { land, lane } = laid
@@ -426,85 +424,44 @@ function bridgeOver(laid: Laid, length: number): VillagePlan {
   return { ...laid.village, dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) }, bridge }
 }
 
-// ----------------------------------------------------------------- valley
+// ----------------------------------------------------------------- map
 
-/**
- * The studio's valley: one map that holds every village, each exactly as it is seen from close.
- * Villages stand in rows; a river winds along each row, under the bridge of every village.
- */
-export interface ValleyLayout extends Land {
-  /** The village of each project, in the order given. */
-  villages: VillagePlan[]
+/** The map of a project: its village, exactly as it is seen from close, in a forest, a river winding under its bridge. */
+export interface VillageLayout extends Land {
+  village: VillagePlan
 }
 
-/** Hexagons of forest between two villages, and around the outermost ones. */
+/** Hexagons of forest around the village. */
 const FOREST = 6
 /** The river goes two hexagons east, the first being straight enough for a bridge, then winds south and back. */
 const RIVERWARDS = [EAST, EAST, SOUTH_EAST, EAST, NORTH_EAST]
-/** How far east the river is after each round of its pattern: bridges must stand that far apart. */
+/** How far east the river is after each round of its pattern. */
 const RIVER_PERIOD = 4
 
-const moved = (place: Place, by: Hex): Place => ({ spot: add(place.spot, by), gate: add(place.gate, by) })
+/** `taskTypes` gives the project's departments; `seed`, what makes its village its own. */
+export function layoutVillage(taskTypes: string[], seed: number): VillageLayout {
+  const laid = layVillage(taskTypes, seed)
+  const village = bridgeOver(laid, laneOut(laid))
+  const map: VillageLayout = { ...laid.land, village }
 
-/** `villages` gives the task types of each project: one village each; `seeds`, what makes each village its own. */
-export function layoutValley(villages: string[][], seeds: number[] = villages.map((_, index) => index)): ValleyLayout {
-  // Each village is first laid alone, around the origin, to learn how much room the largest needs.
-  const laid = villages.map((taskTypes, index) => layVillage(taskTypes, seeds[index]))
-  const lane = Math.max(0, ...laid.map(laneOut))
-  const alone = laid.map((each) => ({ land: each.land, village: bridgeOver(each, lane) }))
-  const hexes = alone.flatMap(({ land }) => [...land.tiles.keys()].map(hexOf))
-  const span = (values: number[]) => (values.length ? Math.max(...values) - Math.min(...values) : 0)
-  const width = Math.ceil((span(hexes.map(eastOf)) + FOREST) / RIVER_PERIOD) * RIVER_PERIOD
-  // An even number of rows keeps the villages of all rows in line.
-  const depth = Math.ceil((span(hexes.map((hex) => hex.r)) + FOREST) / 2) * 2
-  // The number of villages per row keeps the valley roughly square: a row is 0.87 hexagon widths deep.
-  const perRow = Math.max(1, Math.ceil(Math.sqrt((villages.length * depth * 0.87) / Math.max(1, width))))
-
-  const valley: ValleyLayout = { ...emptyLand(), villages: [] }
-  alone.forEach(({ land, village }, index) => {
-    const r = Math.floor(index / perRow) * depth
-    const by = { q: (index % perRow) * width - r / 2, r }
-    for (const [key, ground] of land.tiles) valley.tiles.set(keyOf(add(hexOf(key), by)), ground)
-    for (const [key, leads] of land.roads) valley.roads.set(keyOf(add(hexOf(key), by)), leads)
-    valley.villages.push({
-      church: add(village.church, by),
-      departments: new Map([...village.departments].map(([taskType, place]) => [taskType, moved(place, by)])),
-      fire: add(village.fire, by),
-      tent: add(village.tent, by),
-      stock: add(village.stock, by),
-      warehouse: add(village.warehouse, by),
-      squares: village.squares.map((hex) => add(hex, by)),
-      canals: village.canals.map((canal) => canal.map((hex) => add(hex, by))),
-      yards: new Map([...village.yards].map(([taskType, lots]) => [taskType, lots.map((hex) => add(hex, by))])),
-      mill: moved(village.mill, by),
-      pad: moved(village.pad, by),
-      dock: moved(village.dock, by),
-      bridge: add(village.bridge, by),
-      reach: village.reach,
-    })
-  })
-
-  // The forest fills the rest: a rectangle around all villages, or around the origin of an empty valley.
-  const built = [...valley.tiles.keys()].map(hexOf)
+  // The forest fills the rest: a rectangle around the village.
+  const built = [...map.tiles.keys()].map(hexOf)
   const [easts, rows] = [built.map(eastOf), built.map((hex) => hex.r)]
   const [west, east] = [Math.min(0, ...easts) - FOREST, Math.max(0, ...easts) + FOREST]
   const [north, south] = [Math.min(0, ...rows) - FOREST, Math.max(0, ...rows) + FOREST]
   for (let r = north; r <= south; r++) {
     for (let q = Math.ceil(west - r / 2); eastOf({ q, r }) <= east; q++) {
-      if (!valley.tiles.has(keyOf({ q, r }))) valley.tiles.set(keyOf({ q, r }), 'grass')
+      if (!map.tiles.has(keyOf({ q, r }))) map.tiles.set(keyOf({ q, r }), 'grass')
     }
   }
 
-  // One river per row of villages, from the west edge to the east edge, straight under each bridge.
+  // The river, from the west edge to the east edge, straight under the bridge.
   const rounds = Math.ceil((east - west) / RIVER_PERIOD) + 2
-  for (let index = 0; index < valley.villages.length; index += perRow) {
-    const { bridge } = valley.villages[index]
-    // The river starts west of the map, a whole number of rounds before the hexagon west of the first bridge.
-    const source = step(bridge, WEST, 1 + RIVER_PERIOD * Math.ceil((eastOf(bridge) - west) / RIVER_PERIOD))
-    for (const hex of trace(valley, 'river', source, repeat(RIVERWARDS, rounds * RIVERWARDS.length))) {
-      // Beyond the edges, the river leaves the map.
-      if (eastOf(hex) < west || eastOf(hex) > east) valley.tiles.delete(keyOf(hex))
-    }
+  // It starts west of the map, a whole number of rounds before the hexagon west of the bridge.
+  const source = step(village.bridge, WEST, 1 + RIVER_PERIOD * Math.ceil((eastOf(village.bridge) - west) / RIVER_PERIOD))
+  for (const hex of trace(map, 'river', source, repeat(RIVERWARDS, rounds * RIVERWARDS.length))) {
+    // Beyond the edges, the river leaves the map.
+    if (eastOf(hex) < west || eastOf(hex) > east) map.tiles.delete(keyOf(hex))
   }
-  return valley
+  return map
 }

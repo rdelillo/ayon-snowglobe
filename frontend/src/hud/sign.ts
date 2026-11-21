@@ -9,13 +9,13 @@ interface Standing {
   isBusy: boolean
   /** How many of its versions were sent back: a red bubble says it, as in a game a building's need does. */
   sentBack: number
-  /** How many days the span shown counts: the heat, as the size of the workshop, is by what a day holds. */
+  /** How many days the span shown counts: the heat is by what a day holds. */
   days: number
   /** Whether AYON told only part of the span: the count is then at least so many. */
   isCut: boolean
 }
 
-import { lotsFor } from '../model/growth'
+import { heatFor } from '../model/growth'
 
 /** A count of versions, as AYON calls them: '1 version', '12 versions'. */
 export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
@@ -42,7 +42,7 @@ export function writeSign(sign: HTMLElement, { name, color, made, isBusy, sentBa
   count.className = 'count'
   count.textContent = ` · ${made}${isCut ? '+' : ''}`
   sign.append(count)
-  sign.dataset.heat = String(made ? lotsFor(made, days) : 0)
+  sign.dataset.heat = String(heatFor(made, days))
   if (sentBack) {
     const bubble = document.createElement('b')
     bubble.className = 'bubble'

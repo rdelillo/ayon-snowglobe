@@ -7,7 +7,7 @@ import { listen } from './live'
 vi.mock('./api')
 vi.mock('./live')
 
-const session = { accessToken: 'token', addonName: 'village', addonVersion: '1.0.0' }
+const session = { accessToken: 'token', addonName: 'village', addonVersion: '1.0.0', projectName: 'demo' }
 const anna: Publish = {
   id: 'v1',
   name: 'animMain v001',

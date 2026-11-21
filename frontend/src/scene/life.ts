@@ -8,7 +8,7 @@ import { play } from '../sound'
 import type { Harbour } from './harbour'
 import { beltOf, convey, flyDrone, zipline } from './transports'
 import { floatDown } from './canals'
-import type { Site } from './valley'
+import type { Site } from './site'
 import type { World } from './world'
 
 // What happens to a box: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.

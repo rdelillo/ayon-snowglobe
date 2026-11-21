@@ -152,7 +152,7 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
 const [MIST_HEIGHT, MIST_EDGE, MIST_REACH] = [3.6, 7, 4000]
 
 /**
- * A sea of mist around a clearing: from a village, the rest of the valley is out of sight.
+ * A sea of mist around a clearing: from the village, the edge of the map is out of sight.
  * A flat ring over the roofs, of the colour of the sky, clear at its inner edge and thick a little further out.
  */
 export function addMist(world: World, centre: THREE.Vector3, radius: number) {

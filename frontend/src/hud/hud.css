@@ -1,4 +1,4 @@
-/* Shown until the valley is there, or to say why it is not. */
+/* Shown until the village is there, or to say why it is not. */
 #loading {
   position: absolute;
   inset: 0;
@@ -6,7 +6,7 @@
   place-items: center;
 }
 
-/* On a wooden plaque, as the rest of the game, with a wheel turning while the valley is laid. */
+/* On a wooden plaque, as the rest of the game, with a wheel turning while the village is laid. */
 #loading span {
   display: flex;
   align-items: center;
@@ -56,18 +56,6 @@
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
-}
-
-.label.land {
-  /* The name of a land of the village, as over the gate of a theme park: large, golden, on a banner. */
-  padding: 4px 14px;
-  font-size: 17px;
-  letter-spacing: 1px;
-  color: #ffe08a;
-  background: linear-gradient(#7a3b2ed8, #5a2a22d8);
-  border: 2px solid #ffd75e;
-  border-radius: 4px 4px 14px 14px;
-  text-shadow: 0 2px 0 #33263a;
 }
 
 /* A name that answers a click. */
@@ -458,14 +446,12 @@
 }
 
 /* The info view, as in a city builder: each sign says its count, on a colour from cool to warm with how busy it was. */
-.label.sign .count,
-.label.land .count {
+.label.sign .count {
   display: none;
   font-size: inherit;
 }
 
-.info .label.sign .count,
-.info .label.land .count {
+.info .label.sign .count {
   display: inline;
 }
 
@@ -594,12 +580,6 @@ body:has(#timeline:not([hidden])) #feed {
   display: none;
 }
 
-/* The village just left, back over the valley: its name in gold a little while. */
-.label.left {
-  color: #ffd75e;
-  transition: color 1s;
-}
-
 /* The button, field or knob the keyboard is on: a golden outline, only when it came by the keyboard. */
 button:focus-visible,
 .label.clickable:focus-visible,
@@ -650,24 +630,3 @@ textarea:focus-visible {
   bottom: 100px;
 }
 
-/* What is known of a village, after its name. */
-.label .known::before {
-  content: ' · ';
-}
-
-/* Over the valley on a phone, a village's name and each thing known of it take a line, centred. */
-@media (max-width: 500px) {
-  .label .known {
-    display: block;
-    text-align: center;
-    font-size: 13px;
-  }
-
-  .label .known::before {
-    content: none;
-  }
-
-  .label:has(.known) {
-    text-align: center;
-  }
-}

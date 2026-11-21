@@ -125,11 +125,11 @@ export class Growth {
     private readonly onSize: (taskType: string, top: THREE.Vector3) => void,
   ) {}
 
-  /** Show each workshop at the size of what it made; `made` gives the count of each. `onGrown` is told of each that takes more lots. */
-  show(made: Map<string, number>, days = 1, onGrown: (taskType: string, lots: number, count: number) => void = () => {}) {
+  /** Show each workshop at the size of what it made to date; `made` gives the count of each. `onGrown` is told of each that takes more lots. */
+  show(made: Map<string, number>, onGrown: (taskType: string, lots: number, count: number) => void = () => {}) {
     for (const [taskType, workshop] of this.workshops) {
       const count = made.get(taskType) ?? 0
-      const lots = Math.min(lotsFor(count, days) - 1, workshop.yard.length)
+      const lots = Math.min(lotsFor(count) - 1, workshop.yard.length)
       const shown = this.shown.get(taskType) ?? { size: 1, lots: 0 }
       this.shown.set(taskType, shown)
       if (lots !== shown.lots) {
@@ -172,7 +172,7 @@ export class Growth {
     return [{ name: workshop.building, at: workshop.at, turn: workshop.turn, size }, ...annexes]
   }
 
-  /** Every building back to the size the valley draws it at, and the lots it spread onto back to woods. */
+  /** Every building back to the size the map draws it at, and the lots it spread onto back to woods. */
   undo() {
     for (const { parcel } of this.shown.values()) (parcel?.userData.edge as THREE.Mesh | undefined)?.geometry.dispose()
     for (const workshop of this.workshops.values()) {

@@ -12,7 +12,7 @@ const back = document.createElement('button')
 const title = document.createElement('h1')
 // Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
 // And the keys of the game, for who does not point at the tools one by one.
-title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: 1, 2, 3 the lands · R replay · ← → along a replay · space the whole village · I info · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · ← → Enter pick a village in the valley · Esc back`
+title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I info · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
 const score = document.createElement('div')
 score.className = 'score'
 // The folder to narrow the view to: a wooden menu, as the replay's, opening under its button.
@@ -334,7 +334,7 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
 
 /**
  * The day's score: a small counter for each thing counted, named in a word, with more about it when pointed at.
- * A click on one does its `onClick`, or says in the news what it counts. None over the valley.
+ * A click on one does its `onClick`, or says in the news what it counts.
  */
 export function showScore(counters: { name: string; count: number | string; about: string; onClick?: () => void }[] = []) {
   score.hidden = counters.length === 0

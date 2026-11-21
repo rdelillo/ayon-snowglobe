@@ -1,15 +1,14 @@
-# Village — your AYON studio as a living valley
+# Village — your AYON project as a living village
 
-An AYON addon that adds a **Village** tab to the dashboard.
+An AYON addon that adds a **Village** tab to each project.
 
-The studio is a valley, in 3D: one map of forest where each project is a village by a winding
-river. Its church stands in the middle of a plaza with the warehouse, the open-air review, the
+The project is a village, in 3D, in a forest by a winding river. Its church stands in the middle of a plaza with the warehouse, the open-air review, the
 pile of the day and the campfire. Streets wind out from the plaza, branch, end in dead ends and
 open on small squares. Each department (a task type the project is set up with) has a workshop
 on its own lot, edged and flagged in its AYON colour; the workshops stand in quarters: those
 working on assets to the north, on shots to the south, the others to the east, each quarter in
-the project's order. Every published version is drawn as a wrapped box: you watch it leave its workshop and
-reach the pile, live. Click a village to dive into it: it is the same from afar as from close.
+the project's order, each quarter with its own buildings, ground and gate. Every published version is drawn
+as a wrapped box: you watch it leave its workshop and reach the pile, live.
 
 | In AYON | In the village |
 | --- | --- |
@@ -20,50 +19,47 @@ reach the pile, live. Click a village to dive into it: it is the same from afar 
 | The pile reaches 55 boxes | It rides a conveyor belt into the warehouse as a parcel, a cartload, and starts again |
 | A version is delivered | A box leaves the warehouse for the bridge, and the canoe takes it down the river |
 | A version is sent back | A red box goes from the warehouse back to its department |
-| A department published 5, then 15 versions today | Its workshop grows, onto a second, then a third lot; one that published nothing is smaller |
+| A department has published 25, then 200 versions to date | Its workshop grows, onto a second, then a third lot; one that never published is smaller |
 | A workfile was saved in the last half hour | A green light on the workshop's sign, and its door glows; pointed at, it says how many work there, in which application (Maya, Nuke, Houdini...) |
 | A version is in a review session | The open-air screen shows it: its thumbnail, or its name on its department's colour |
 | Someone comments or changes a status in a review session | The projector shines and the review's plate says "live" for ten minutes |
 | An artist published in the last four hours | They stand in front of that workshop, or at the review while their latest version is in review |
 | A department published in the last hour | Its chimney smokes |
 
-Entering a village replays the day so far in at most 45 seconds, as a timelapse: the plaque shows the
+Opening the tab replays the day so far in at most 45 seconds, as a timelapse: the plaque shows the
 hour being replayed and counts what was published by then, as do the signs of the workshops, and
 the light is that hour's. A stretch without a publish is cut to five minutes. The news tells the moments
 of the day as the clock passes them: its first version, the first of each department, the 100th. When the
 last box is in, a red box goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live. The "Replay" menu shows the day
-again, or the last 24 hours, or the last 7 days, each replayed whole. Each browser remembers, for the day, how many versions each village held in all
-when you left it: the valley shows it, and coming back the same day replays only what was
-published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
+again, or the last 24 hours, or the last 7 days, each replayed whole. Each browser remembers, for the day, the last version you saw:
+coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 A click on a counter of the score lists what it counts.
 A choice in the plaque narrows the view to one folder. Sound is off until you turn it on, and so
-is the snow, which turns the valley into a winter village.
+is the snow, which turns the village to winter.
 
 Click a building to read its ledger: the versions it published today, latest first. The camera comes
 a little closer to it. Point at a workshop to light up its buildings and see, as golden arcs over
-the roofs, the workshops whose work it used today. Click a box rolling on its cart to follow it: its name rides above it.
+the roofs, its place in the chain: from the workshops whose work it used, to those that used its work, over the span shown.
+It also says how many versions it published to date, in the whole project. Click a box rolling on its cart to follow it: its name rides above it.
 
 The village keeps the screen calm: the signs only name the workshops, a red bubble counts what was
 sent back, a green light shows someone at work (a workfile saved in the last half hour). The
-**Info** tool shows each workshop's count, coloured from grey to red. Busy workshops take a larger
-parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
+**Info** tool shows each workshop's count, coloured from grey to red. Workshops that made the most to date
+take a larger parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
 is in the day, with a mark for each box in its colour: drag it to go back or forth, hold it to
 pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
-card sums up the day and names the busiest land (never a person); it also comes by itself at
+card sums up the day (never naming a person); it also comes by itself at
 the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. **Photo** saves a picture of
-the view, stamped with the village and the time. Keys: 1, 2 and 3 go to the lands (as a click on a
-land's gate does), R replays, the space bar shows the whole village, I, P, M and S press Info, Photo,
+the view, stamped with the village and the time. Keys: R replays, the space bar shows the whole village, I, P, M and S press Info, Photo,
 the sound and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
-day replayed, until anything is touched; over the valley, a tour of every village in turn), Escape closes the ledger or goes back to the valley; Tab goes from one land's name or workshop's sign to the next, and Enter opens its ledger.
-A ledger opens from a workshop, its sign or a land's name (a drag that starts on a name still moves the view).
-A long ledger can be searched by version, folder, workshop, artist or status. A reload goes back into the village
-the tab was in, and the replay speed last chosen is kept.
+day replayed, until anything is touched), Escape closes the ledger; Tab goes from one workshop's sign to the next, and Enter opens its ledger.
+A ledger opens from a workshop or its sign (a drag that starts on a sign still moves the view).
+A long ledger can be searched by version, folder, workshop, artist or status. The replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
-thumbnail, and Enter, or its link, opens it in AYON; **Copy link** copies that link, to paste in a chat. Over the valley, the arrows go from village to village
-and Enter goes in. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
+thumbnail, and Enter, or its link, opens it in AYON; **Copy link** copies that link, to paste in a chat. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
 the plaque says which version of the addon is installed, and lists the keys. A workshop pointed at
 names its latest version and at most three of the artists there; the folder menu shows the first
 level, and the folders within the one picked. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
@@ -78,21 +74,20 @@ you may not do.
 Nothing runs on the server: no service, no background task, no database. The page reads AYON
 with the connected user's own session, so everyone sees only the projects they may access.
 
-- Opening the page: 1 request for all the projects, their task types and the colours of their
+- Opening the tab: 1 request for the project, its task types and the colours of its
   statuses, and the 3D models
   in one file of 3.6 MB.
   Over HTTPS (or on localhost) the page keeps that file in the browser and asks for it again
   only when the addon is updated; over plain HTTP the browser fetches it again on most visits.
-- Entering a village: 3 requests, 4 when publishes are linked through their workfiles.
+- Then: 4 requests, 5 when publishes are linked through their workfiles. One of them counts the versions
+  each workshop published before the day, without reading any (about 0.1 s for 1200 versions); a day or
+  week too long to be told whole asks for that count once more.
 - Live: two or three small requests per batch of publishes, at most every two seconds per open tab.
 - In a village: 1 small request a minute for the 200 workfiles saved last (who works where), and
   1 small image for each version shown on the review screen, once.
 - Replaying the last day or week: the same request as for the day, with an earlier start.
 - When AYON does not answer: one request every five seconds per open tab, until it does.
-- Over the valley: nothing. Each version created in the studio shows over its village from the live
-  events AYON already sends, without any request.
-- A showcase: nothing more than being in the village. A tour of the valley: what entering a village
-  costs, once per village and per round (a round of three villages takes about ten minutes).
+- A showcase: nothing more than the tab open.
 - Reading a ledger: nothing; the thumbnail of the version picked, once. Sending a comment: 1 request.
 
 A village shows at most the 1000 latest publishes of the day.
@@ -122,7 +117,7 @@ python create_package.py
 ```
 
 Upload `package/village-<version>.zip` in AYON (Settings > Bundles > Install addons), add
-`village` to your bundle, and open Dashboard > Village.
+`village` to your bundle, and open a project's Village tab.
 
 ## How the code is laid out
 
@@ -130,14 +125,14 @@ Data flows one way: AYON, then the model, then the display.
 
 ```
 package.py, create_package.py   addon packaging
-server/                         declares the dashboard tab and the settings
+server/                         declares the project tab and the settings
 frontend/src/
   ayon/     reads AYON: session, queries, live events, keeping a village up to date
   model/    the rules, with no drawing and no network: fully unit-tested
   scene/    the display, with three.js:
               world     the camera, the light, the names over the map
               ground    the hexagons, the trees        sky        wind, clouds, lamps, snow
-              valley    all the villages, built once   village    one village come to life: the game
+              site      the project's village, built once   village    the village come to life: the game
               life      what happens to a version      pile       the day's boxes and their cartloads
               people    the artists                    harbour    the canoe
               trimmings campfire, smoke, flags            growth     workshops that grow onto more lots
@@ -147,7 +142,7 @@ frontend/src/
   art/      the 3D models of a free pack, and the figures it lacks (people, boxes, a warehouse, the review, a belt, a canoe)
   hud/      the plaque with the day's score, the signs, the news, the ledger, the tools
   sound.ts  the sounds, synthesised by the browser
-  memory.ts what this browser keeps: villages seen today, the snow, the info view, the replay speed
+  memory.ts what this browser keeps: the last version seen today, the snow, the info view, the replay speed
 tools/simulate.py               a fake studio to develop against
 tools/pack_kit.py               packs the 3D models into one file
 ```

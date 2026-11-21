@@ -7,5 +7,5 @@ from .settings import VillageSettings
 
 class VillageAddon(BaseServerAddon):
     settings_model = VillageSettings
-    # A studio-level page, visible to every user, at /dashboard/addon/village.
-    frontend_scopes: ClassVar[dict] = {"dashboard": {}}
+    # A tab of each project, at /projects/<project>/addon/village: the village of that project.
+    frontend_scopes: ClassVar[dict] = {"project": {}}

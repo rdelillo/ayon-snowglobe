@@ -225,7 +225,7 @@ function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'w
   return blue > 140 && green > red && blue > 1.5 * red ? 'water' : 'other'
 }
 
-/** The colour of the lake around the valley: the rivers take it too, in every season. */
+/** The colour of the lake around the map: the rivers take it too, in every season. */
 export const WATER = 0x56bee2
 /** The blue of the surface of the pack's rivers: what is bluer still comes out as bright as a colour can be. */
 const PACK_WATER = 217

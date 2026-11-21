@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CANVAS, CANVAS_SIZE } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Hex } from '../model/layout'
-import { REVIEW_SCALE } from './valley'
+import { REVIEW_SCALE } from './site'
 import type { World } from './world'
 
 /** What is projected: a version, the colour of its department, and its thumbnail if AYON has one. */
