@@ -7,7 +7,7 @@ import type { Shape, World } from './world'
 /** On a large parcel, the workshop's own building grows a little: on two lots, on three. */
 const MAIN = [1, 1.15, 1.25]
 /** The other buildings of a large parcel are smaller, and not all alike: the first, the second. */
-const ANNEXES = [0.8, 0.62]
+export const ANNEXES = [0.8, 0.62]
 /** How long a building takes to grow or shrink to its new size, with a small overshoot. */
 const GROW_S = 0.8
 /** A hexagon is 2 wide between two sides: this far from its middle to a corner. The edge of a parcel is this thick. */

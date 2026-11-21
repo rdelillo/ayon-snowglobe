@@ -18,7 +18,7 @@ import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, 
 import { CARTLOAD, cartloads, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
-import { Growth } from './growth'
+import { ANNEXES, Growth } from './growth'
 import { heatFor } from '../model/growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
@@ -704,8 +704,8 @@ export class VillageLife {
       sign.onpointerenter = sign.onfocus = () => this.world.outline(this.growth.shapesOf(taskType))
       sign.onpointerleave = () => document.activeElement !== sign && this.world.outline([])
       sign.onblur = () => !sign.matches(':hover') && this.world.outline([])
-      // The lots it spread onto answer as its own does.
-      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes, true))
+      // The lots it spread onto answer as its own does, as high as the annex on them: what is behind a low annex can be clicked over it.
+      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, () => ({ ...shapes(), height: shapes().height * ANNEXES[lot] }), true))
     })
     // What the pointer is over is worked out again only when it moves onto another hexagon, or the day changes.
     world.pick = (point) => {
@@ -853,6 +853,8 @@ export class VillageLife {
 
   /** See the day again from its start: the pile empties, and the versions of the day come in once more. */
   private replayDay() {
+    // The clock of a replay has run out, its last boxes still on their way: it says so rather than nothing.
+    if (this.replaying && !this.timelapse) return warn('The last boxes of the replay are still on their way.')
     if (this.replaying || this.history) return
     // The day was seen through once: leaving in the middle of seeing it again must not forget that.
     this.rememberSeen()
