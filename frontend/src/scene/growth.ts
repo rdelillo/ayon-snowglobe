@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 import { copyOf, toWorld } from '../art/kit'
 import { lotsFor, sizeFor } from '../model/growth'
@@ -60,6 +61,50 @@ function buildingSite(): [THREE.Group, THREE.Object3D] {
   site.add(mast, jib)
   site.traverse((part) => (part.castShadow = true))
   return [site, jib]
+}
+
+/**
+ * Work being mended, for a workshop with versions sent back for a retake: a red and white barrier with an orange light
+ * blinking on it, beside the building; from `SCAFFOLDED` retakes on, a scaffold against its side too. No count, no name:
+ * only where the work is held up.
+ */
+const BEACON = new THREE.MeshBasicMaterial({ color: 0xff9a1f, toneMapped: false })
+const [BAR, POST, LAMP] = [new THREE.BoxGeometry(0.14, 0.06, 0.05), new THREE.BoxGeometry(0.05, 0.32, 0.05).translate(0, 0.16, 0), new THREE.SphereGeometry(0.045, 8, 6)]
+const SCAFFOLDED = 3
+/** The repairs are drawn this much larger than life, to be seen from above the roofs, as the people are. */
+const REPAIRS_SIZE = 1.7
+/** The barrier, and the scaffold if any, as one shape coloured part by part: drawn at once, made once for each. */
+const REPAIRS = new Map<boolean, THREE.BufferGeometry>()
+const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true })
+function repairsShape(isScaffolded: boolean): THREE.BufferGeometry {
+  if (REPAIRS.has(isScaffolded)) return REPAIRS.get(isScaffolded)!
+  const parts: [THREE.BufferGeometry, number][] = []
+  const part = (shape: THREE.BufferGeometry, color: number, x: number, y: number, z: number, scale = new THREE.Vector3(1, 1, 1)) =>
+    parts.push([shape.clone().scale(scale.x, scale.y, scale.z).translate(x, y, z), color])
+  // Two posts, a bar of red and white stripes between them.
+  for (const x of [-0.35, 0.35]) part(POST, 0x9a6a3a, x, 0, 0)
+  for (let stripe = 0; stripe < 5; stripe++) part(BAR, stripe % 2 ? 0xf4efe6 : 0xd8402f, -0.28 + stripe * 0.14, 0.26, 0)
+  if (isScaffolded) {
+    // Behind the barrier, two poles and three planks against the wall.
+    for (const x of [-0.3, 0.3]) part(POLE, 0x9a6a3a, x, 0, -0.32, new THREE.Vector3(1, 0.9, 1))
+    for (const height of [0.3, 0.6, 0.88]) part(PLANK, 0x9a6a3a, 0, height, -0.32, new THREE.Vector3(0.7, 1, 1))
+  }
+  const shapes = parts.map(([shape, color]) => {
+    const flat = shape.index ? shape.toNonIndexed() : shape
+    const { r, g, b } = new THREE.Color(color)
+    const colors = new Float32Array(flat.getAttribute('position').count * 3).map((_, index) => [r, g, b][index % 3])
+    flat.deleteAttribute('uv')
+    return flat.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  })
+  REPAIRS.set(isScaffolded, mergeGeometries(shapes))
+  return REPAIRS.get(isScaffolded)!
+}
+function repairs(isScaffolded: boolean): { site: THREE.Group; lamp: THREE.Mesh } {
+  const body = new THREE.Mesh(repairsShape(isScaffolded), PAINTED)
+  body.castShadow = true
+  // The light, on the end of the bar: apart, to blink.
+  const lamp = new THREE.Mesh(LAMP, BEACON).translateX(0.35).translateY(0.36)
+  return { site: new THREE.Group().add(body, lamp), lamp }
 }
 
 /** A plain material of a colour, made once per colour: the ground of a land, the edge of a parcel. */
@@ -130,6 +175,8 @@ function outline(middles: THREE.Vector3[]): THREE.BufferGeometry {
  */
 export class Growth {
   private readonly shown = new Map<string, { size: number; lots: number; isBuilt: boolean; parcel?: THREE.Object3D }>()
+  /** The repairs shown at each workshop with retakes, and whether with a scaffold. */
+  private readonly mending = new Map<string, { site: THREE.Group; isScaffolded: boolean; stop: () => void }>()
   /** The parcels lit for a layer of the map, in which colour, over how many lots. */
   private readonly lit = new Map<string, { color: number; lots: number; ground: THREE.Object3D }>()
 
@@ -191,6 +238,31 @@ export class Growth {
   private hexesOf(taskType: string): Hex[] {
     const workshop = this.workshops.get(taskType)!
     return [workshop.spot, ...workshop.yard.slice(0, this.spread(taskType))]
+  }
+
+  /** Show that a workshop has `retakes` versions sent back: a repair site beside it, larger past a few; none at 0. */
+  mend(taskType: string, retakes: number) {
+    const workshop = this.workshops.get(taskType)
+    const was = this.mending.get(taskType)
+    const isScaffolded = retakes >= SCAFFOLDED
+    if (was && retakes > 0 && was.isScaffolded === isScaffolded) return
+    if (was) {
+      was.stop()
+      this.world.remove(was.site)
+      this.mending.delete(taskType)
+    }
+    if (!workshop || retakes <= 0) return
+    const { site, lamp } = repairs(isScaffolded)
+    // Beside the building, on the side away from the street, facing out.
+    const door = toWorld(workshop.spot).add(new THREE.Vector3(Math.sin(workshop.turn), 0, Math.cos(workshop.turn)))
+    const across = new THREE.Vector3(Math.cos(workshop.turn), 0, -Math.sin(workshop.turn))
+    site.position.copy(workshop.at).addScaledVector(across, 0.9).add(door.sub(toWorld(workshop.spot)).multiplyScalar(0.15))
+    site.rotation.y = workshop.turn + Math.PI / 2
+    site.scale.setScalar(REPAIRS_SIZE)
+    this.world.add(site)
+    // The light blinks, as on any roadworks.
+    const stop = this.world.onFrame((seconds) => (lamp.visible = Math.sin(seconds * 6) > -0.2))
+    this.mending.set(taskType, { site, isScaffolded, stop })
   }
 
   /** Light the ground of a workshop's parcel in a colour, for a layer of the map; without one, its ground is its own again. */

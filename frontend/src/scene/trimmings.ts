@@ -29,38 +29,54 @@ export function flame(at: THREE.Vector3): THREE.Object3D {
 
 /** Smoke rises from a busy building and leans with the wind: the busier, the thicker. */
 export class Chimneys {
-  private readonly smoke = new Map<string, { thickness: number }>()
+  /** Where each chimney is, how thick its smoke, and its place among the copies. */
+  private readonly smoke = new Map<string, { top: THREE.Vector3; thickness: number }>()
+  /** The nth puffs of all chimneys, drawn together: they are the same age and share their material. */
+  private readonly puffs: THREE.InstancedMesh[]
 
-  constructor(private readonly world: World) {}
+  /** At most `most` chimneys smoke. */
+  constructor(world: World, most: number) {
+    this.puffs = PUFFS.map((material) => {
+      const copies = world.add(new THREE.InstancedMesh(SHAPES.puff, material, Math.max(1, most)))
+      copies.count = 0
+      copies.frustumCulled = false
+      return copies
+    })
+    const [place, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()]
+    const matrix = new THREE.Matrix4()
+    world.onFrame((seconds) => {
+      const wind = windAt(seconds)
+      this.puffs.forEach((copies, index) => {
+        // Each puff rises for eight seconds, one after the other; a thin smoke shows only the first ones.
+        const age = (seconds / 8 + index / this.puffs.length) % 1
+        turn.setFromAxisAngle(UP, age * 2 + index)
+        let nth = 0
+        for (const { top, thickness } of this.smoke.values()) {
+          const isShown = index < Math.ceil(thickness * this.puffs.length)
+          size.setScalar(isShown ? 0.5 + age * 1.9 : 0)
+          place.set(top.x + age * (0.3 + wind), top.y + age * 1.3, top.z)
+          copies.setMatrixAt(nth++, matrix.compose(place, turn, size))
+        }
+        copies.count = nth
+        copies.instanceMatrix.needsUpdate = true
+        // It thins fast once it has left the chimney.
+        ;(copies.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - age) ** 2
+      })
+    })
+  }
 
   /** The chimney named `key` is at `top`; `thickness` goes from 0 (no smoke) to 1 (four puffs at a time). */
   set(key: string, top: THREE.Vector3, thickness: number) {
-    // A building that never smoked gets no chimney.
-    if (!thickness && !this.smoke.has(key)) return
-    const smoke = this.smoke.get(key) ?? this.build(key, top)
+    // A building that never smoked gets no chimney; there is room for so many only.
+    if (!this.smoke.has(key) && (!thickness || this.smoke.size >= this.puffs[0].instanceMatrix.count)) return
+    const smoke = this.smoke.get(key) ?? { top: top.clone(), thickness: 0 }
+    smoke.top.copy(top)
     smoke.thickness = thickness
-  }
-
-  private build(key: string, top: THREE.Vector3) {
-    const smoke = { thickness: 0 }
-    const puffs = PUFFS.map((material) => this.world.add(new THREE.Mesh(SHAPES.puff, material)))
-    this.world.onFrame((seconds) => {
-      const wind = windAt(seconds)
-      puffs.forEach((puff, index) => {
-        // Each puff rises for eight seconds, one after the other; a thin smoke shows only the first ones.
-        const age = (seconds / 8 + index / puffs.length) % 1
-        puff.visible = index < Math.ceil(smoke.thickness * puffs.length)
-        puff.position.set(top.x + age * (0.3 + wind), top.y + age * 1.3, top.z)
-        puff.scale.setScalar(0.5 + age * 1.9)
-        puff.rotation.y = age * 2 + index
-        // It thins fast once it has left the chimney.
-        puff.material.opacity = 0.8 * (1 - age) ** 2
-      })
-    })
     this.smoke.set(key, smoke)
-    return smoke
   }
 }
+
+const UP = new THREE.Vector3(0, 1, 0)
 
 /** The cloth of the flags: a wave runs along it, wider towards its free end and in a gust. Each flag flies in its own time. */
 function waving(): THREE.Material {

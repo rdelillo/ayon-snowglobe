@@ -15,7 +15,7 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { CARTLOAD, cartloads, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
+import { cartloads, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { ANNEXES, Growth } from './growth'
@@ -634,30 +634,26 @@ export class VillageLife {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Every place opens, also with nothing of the span: its card still says what it is, what it made to date, who is there.
-        return { hint: `${say(count)} · click to open`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() }
+        return { hint: say(count), at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() }
       })
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
+    offer(place.church, 'Church', () => true, (count) => `Church · ${this.counted(count)} ${this.words}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
     offer(place.stock, 'Pile', () => true, (count) => {
-      const { full, loose, toNext } = cartloads(count)
-      const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
       // Past what AYON tells, the cartloads are not known.
-      if (this.isCut) return `Pile · ${this.counted(count)} ${this.words}`
-      return `Pile · ${this.counted(count)} ${this.words}${filled}, ${toNext} more to cartload ${full + 1}`
+      if (this.isCut) return `Pile · ${this.counted(count)}`
+      return `Pile · ${cartloads(count).toNext} more to the next cartload`
     })
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
-      return `Warehouse · ${full}${this.isCut ? '+' : ''} cartload${full === 1 ? '' : 's'} put away ${this.words} (${this.counted(full * CARTLOAD)})`
+      return `Warehouse · ${full}${this.isCut ? '+' : ''} cartload${full === 1 ? '' : 's'}`
     }, undefined, undefined, () => ({ height: 1.4 }))
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
-      // What its screen shows, once what became of the versions is told: not during a replay, which would spoil its end.
-      const shown = this.areFatesTold ? this.onTheScreen() : undefined
-      return `Open-air review · ${this.counted(count)} in a review session${shown ? ` · on screen: ${shown.name}, ${shown.status}` : ''}`
+      return `Review · ${this.counted(count)} in review`
     }, undefined, undefined, () => ({ height: 2.6 }))
-    offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${this.counted(count)} dropped ${this.words}`)
+    offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${this.counted(count)} ingested`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered ${this.words}`, undefined, undefined, () => ({ height: 2.6 }))
-    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count}${this.isCut ? '+' : ''} of the versions published ${this.words} delivered`)
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ height: 2.6 }))
+    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count}${this.isCut ? '+' : ''} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     this.undo.push(
       () => this.projection.dispose(),
@@ -791,7 +787,7 @@ export class VillageLife {
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
     this.undo.push(() => this.harbour.moor(), () => this.releaseLight(), () => (this.history = undefined))
     world.onFrame(() => this.followClock())
-    this.chimneys = new Chimneys(world)
+    this.chimneys = new Chimneys(world, this.roofs.size)
     this.windows = new Windows(world)
     // In December, a lit Christmas tree stands on the free side of the plaza, on the way to the review.
     if (seasonOf(new Date()) === 'christmas') {
@@ -945,6 +941,8 @@ export class VillageLife {
       // While the history plays, the village is as it was then: nothing of today shows on it.
       const color = !value || this.history ? undefined : layer === 'activity' ? HEAT_COLORS[heat - 1] : layer === 'sentBack' ? SENT_BACK_COLOR : layer === 'review' ? REVIEW_COLOR : undefined
       this.growth.light(taskType, color)
+      // Where work was sent back, a repair site stands by the workshop: told with the day's fates, never in the history.
+      this.growth.mend(taskType, this.history ? 0 : sentBack)
       // Someone at work there now: its door glows warm, as a lit window.
       const { spot, gate } = this.setting.site.village.departments.get(taskType)!
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !this.history && !!sessions.get(taskType)?.length)
