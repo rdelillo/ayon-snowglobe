@@ -65,6 +65,47 @@ export async function fetchInstance(session: Session): Promise<Instance> {
   return { version: info.releaseInfo?.version ?? info.version ?? '?', uptime: info.uptime ?? 0 }
 }
 
+/** What a version is, beyond what the village already knows of it: its product, its files, how it was rendered. */
+export interface VersionDetails {
+  product: string
+  productType: string
+  /** The names of its files, as AYON keeps them: exr, mov, abc… */
+  representations: string[]
+  frames?: string
+  resolution?: string
+  fps?: number
+  comment?: string
+}
+
+/** What AYON knows of one version: asked when it is picked in a ledger. */
+export async function fetchVersionDetails(session: Session, project: string, id: string): Promise<VersionDetails | null> {
+  type Node = {
+    product: { name: string; productType: string } | null
+    representations: { edges: { node: { name: string } }[] }
+    attrib: { frameStart: number | null; frameEnd: number | null; fps: number | null; resolutionWidth: number | null; resolutionHeight: number | null; comment: string | null }
+  }
+  const data = await query<{ project: { version: Node | null } }>(
+    session,
+    `query ($project: String!, $id: String!) { project(name: $project) { version(id: $id) {
+      product { name productType } representations { edges { node { name } } }
+      attrib { frameStart frameEnd fps resolutionWidth resolutionHeight comment }
+    } } }`,
+    { project, id },
+  )
+  const version = data.project.version
+  if (!version) return null
+  const { frameStart, frameEnd, fps, resolutionWidth, resolutionHeight, comment } = version.attrib
+  return {
+    product: version.product?.name ?? '',
+    productType: version.product?.productType ?? '',
+    representations: version.representations.edges.map(({ node }) => node.name),
+    frames: frameStart !== null && frameEnd !== null ? `${frameStart}–${frameEnd}` : undefined,
+    resolution: resolutionWidth && resolutionHeight ? `${resolutionWidth}×${resolutionHeight}` : undefined,
+    fps: fps ?? undefined,
+    comment: comment || undefined,
+  }
+}
+
 /** Hero versions (version 0 and below) are copies of a version already counted: never read nor counted. */
 const NOT_HERO = { key: 'version', operator: 'gt', value: 0 }
 

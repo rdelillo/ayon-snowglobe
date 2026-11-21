@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
+import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchVersionDetails, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -659,6 +659,7 @@ export class VillageLife {
       onClose: () => (this.ledger = undefined),
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
       thumbnailOf: (publish) => this.thumbnailOf(publish),
+      detailsOf: (publish) => fetchVersionDetails(session, village.project, publish.id),
       statusColorOf: (status) => this.project.statusColors.get(status),
       // A version pointed at in the list lights up its workshop's buildings.
       onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),

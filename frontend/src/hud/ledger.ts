@@ -1,6 +1,7 @@
 import './ledger.css'
 import { hourAt } from '../model/time'
 import type { Publish } from '../model/village'
+import type { VersionDetails } from '../ayon/api'
 
 /** What the reader of a ledger can do with a version, as the connected user. */
 interface LedgerActions {
@@ -13,6 +14,8 @@ interface LedgerActions {
   onClose: () => void
   /** The colour the project gives a status, if any: a dot of it before the status, as in AYON. */
   statusColorOf: (status: string) => string | undefined
+  /** What AYON knows of a version beyond its row: asked for once it is picked. */
+  detailsOf: (publish: Publish) => Promise<VersionDetails | null>
   /** The thumbnail AYON keeps of a version, if any: asked for once it is picked. */
   thumbnailOf: (publish: Publish) => Promise<ImageBitmap | null>
   /** The colour a version's box is wrapped in: its workshop's. */
@@ -97,6 +100,10 @@ help.textContent = 'Click a version to comment on it; ↗ opens it in AYON.'
 text.required = true
 send.textContent = 'Send comment'
 form.append(text, send, note)
+// What the version picked is: its product and kind, where and by whom, its files; above the comment to write on it.
+const about = document.createElement('dl')
+about.className = 'about'
+about.hidden = true
 // A long ledger can be searched: by the name of a version, its folder or its artist.
 const search = document.createElement('input')
 search.type = 'search'
@@ -108,7 +115,7 @@ search.oninput = () => {
 }
 /** A ledger longer than this offers the search. */
 const SEARCHED_FROM = 8
-listing.append(heading, help, search, tabs, rows, form)
+listing.append(heading, help, search, tabs, rows, about, form)
 ledger.append(picture, close, views, overview, listing)
 
 let actions: LedgerActions | undefined
@@ -205,8 +212,9 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = [], abo
       refill()
     }
   }
-  // A search that hides the picked version does not unpick it: a comment being written on it is kept.
-  pick(all.find((version) => version.id === picked?.id))
+  // A search that hides the picked version does not unpick it: a comment being written on it is kept. A ledger of one
+  // version, as opened from its box or its news, has it picked at once: what it is shows straight away.
+  pick(all.find((version) => version.id === picked?.id) ?? (all.length === 1 ? all[0] : undefined))
 }
 
 /** Draw the overview of a place: its name, its counts as tiles, a chart of its versions if known, a few lines. */
@@ -286,6 +294,7 @@ function pick(version?: Publish) {
   picked = version
   for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', !!version && row.dataset.id === version.id)
   form.hidden = !version
+  if (!version) about.hidden = true
   if (!isAnother) return
   // The head of the ledger shows the place again, until the thumbnail of the version picked comes, if AYON has one.
   if (place) showPicture(place)
@@ -295,6 +304,38 @@ function pick(version?: Publish) {
   const { thumbnailOf } = actions
   thumbnailDue = window.setTimeout(() => thumbnailOf(version).then((image) => image && picked?.id === version.id && showPicture(image)), THUMBNAIL_AFTER_MS)
   text.placeholder = `A comment on ${version.name}`
+  describe(version)
+}
+
+/** Say what a version is: what the village knows at once, then what AYON adds once asked. */
+function describe(version: Publish, details?: VersionDetails | null) {
+  const when = new Date(version.publishedAt).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const facts: [string, string | undefined][] = [
+    ['What', details ? `${details.productType} · ${details.product}` : version.name],
+    ['Where', `${version.folderPath || '/'} · ${version.taskType ?? 'no task'}`],
+    ['By', `${version.author} · ${when}${version.machine ? ` · ${version.machine}` : ''}`],
+    ['Status', version.status],
+    ['Made from', version.inputs.length ? version.inputs.join(', ') : undefined],
+    ['Frames', details?.frames && `${details.frames}${details.fps ? ` @ ${details.fps} fps` : ''}`],
+    ['Size', details?.resolution],
+    ['Files', details ? details.representations.join(', ') || 'none' : '…'],
+    ['Note', details?.comment],
+  ]
+  about.replaceChildren(
+    ...facts.flatMap(([term, value]) => {
+      if (!value) return []
+      const [dt, dd] = [document.createElement('dt'), document.createElement('dd')]
+      ;[dt.textContent, dd.textContent] = [term, value]
+      return [dt, dd]
+    }),
+  )
+  about.hidden = false
+  if (details !== undefined || !actions) return
+  // Asked once the choice rests, as the thumbnail is.
+  window.setTimeout(() => {
+    if (picked?.id !== version.id) return
+    actions?.detailsOf(version).then((found) => picked?.id === version.id && describe(version, found), () => picked?.id === version.id && describe(version, null))
+  }, THUMBNAIL_AFTER_MS)
 }
 
 /** Close the ledger as its reader would, telling whoever opened it. */
