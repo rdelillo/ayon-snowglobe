@@ -135,7 +135,7 @@ function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
   if (kind === 'commented') return `A comment on ${publish.name}`
   const fate = fateOf(publish.status, rules)
   if (fate === 'delivered') return `${publish.name} was delivered`
-  if (fate === 'sentBack') return `${publish.name} was sent back`
+  if (fate === 'sentBack') return `${publish.name} is sent back for a retake (${publish.status})`
   return `${publish.name} is now ${publish.status}`
 }
 
@@ -460,7 +460,7 @@ export class VillageLife {
         ? []
         : [
             { label: 'In review', holds: (publish: Publish) => publish.inReview },
-            { label: 'Sent back', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
+            { label: 'Retakes', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
       fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? this.overviewOf(title, listed, isWorkshop) : undefined)
@@ -484,7 +484,7 @@ export class VillageLife {
       ...(this.areFatesTold
         ? [
             { value: count((publish) => publish.inReview), label: 'in review' },
-            { value: count((publish) => fateOf(publish.status, this.rules) === 'sentBack'), label: 'sent back', tone: 'red' as const },
+            { value: count((publish) => fateOf(publish.status, this.rules) === 'sentBack'), label: 'retakes', tone: 'red' as const },
           ]
         : []),
     ]
@@ -963,7 +963,7 @@ export class VillageLife {
         : layer === 'activity'
         ? `Activity · versions ${this.words}${this.where()}`
         : layer === 'sentBack'
-          ? `Sent back ${this.words}${this.where()}${fate(tally.sentBack)}`
+          ? `Retakes: versions set to ${this.rules.sentBackStatuses.join(', ') || 'a retake status'} ${this.words}${this.where()}${fate(tally.sentBack)}`
           : layer === 'review'
             ? `In review, of the versions published ${this.words}${this.where()}${fate(tally.inReview)}`
             : '',
@@ -1176,7 +1176,7 @@ export class VillageLife {
       // Each line opens the ledger of what it counts.
       [`${made}${plus}`, made === 1 && !plus ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
       [`${inReview}${plus}`, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
-      [`${sentBack.length}${plus}`, 'sent back', () => this.openLedger('Sent back', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
+      [`${sentBack.length}${plus}`, 'retakes', () => this.openLedger('Retakes', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
       [`${delivered}${plus}`, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
       // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
       ...(peakDay ? [[peakDay.count, `on ${new Date(peakDay.day).toLocaleDateString('en', { weekday: 'long' })}, the busiest day`] as [number, string]] : []),

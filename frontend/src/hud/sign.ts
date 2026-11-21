@@ -49,6 +49,7 @@ export function writeSign(sign: HTMLElement, { name, color, made, value, isBusy,
     const bubble = document.createElement('b')
     bubble.className = 'bubble'
     bubble.textContent = `↩ ${sentBack}`
+    bubble.title = `${sentBack} ${sentBack === 1 ? 'version' : 'versions'} sent back for a retake`
     sign.append(bubble)
   }
   sign.classList.toggle('busy', isBusy)

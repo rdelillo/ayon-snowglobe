@@ -54,7 +54,7 @@ Pointed at, it says its name and how many versions it published to date, in the 
 The village keeps the screen calm. The names of the workshops show for ten seconds once the tab is open, then only
 from close; from afar, a workshop shows only what needs you, as a small round icon: a red bubble counts what was
 sent back, a green light shows someone at work (a workfile saved in the last half hour). As in a city builder, a **layer of the map**
-lights the ground of the workshops by one thing: their activity over the span shown (from green to red), what was sent back
+lights the ground of the workshops by one thing: their activity over the span shown (from green to red), the retakes (versions sent back, by the statuses set in the addon settings)
 (red) or what is in review (gold); each sign then says its number, and a legend under the tools says what is shown. Workshops that made the most to date
 take a larger parcel, built behind scaffolding. During a replay, the bar of time shows where it
 is in the day along a rail, with a mark for each box in its colour: drag it to go back or forth, hold it, pause it

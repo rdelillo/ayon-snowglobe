@@ -59,7 +59,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--under-too
 export type Layer = '' | 'activity' | 'sentBack' | 'review'
 const LAYERS: { layer: Layer; label: string; swatch: string }[] = [
   { layer: 'activity', label: 'Activity', swatch: 'linear-gradient(90deg, #5fb84a, #e8c23a, #f0802a)' },
-  { layer: 'sentBack', label: 'Sent back', swatch: '#e8452f' },
+  { layer: 'sentBack', label: 'Retakes', swatch: '#e8452f' },
   { layer: 'review', label: 'In review', swatch: '#ffd75e' },
   { layer: '', label: 'None', swatch: 'transparent' },
 ]
