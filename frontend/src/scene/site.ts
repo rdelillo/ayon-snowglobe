@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld, type Copy } from '../art/kit'
+import { buildingFor, copyOf, Crowd, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { downriver, hexOf, keyOf, layoutVillage, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
+import { downriver, hexOf, keyOf, layoutVillage, noise, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
@@ -22,9 +22,12 @@ const CANOE_SCALE = 2
 const SEEN_THROUGH = 4
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
-/** The chapel is drawn this much larger than a workshop, and wears this star on its spire. */
-const CHURCH_SCALE = 1.4
+/** The chapel is drawn this much larger than its piece, perched on its rock, and wears this star on its spire. */
+const CHURCH_SCALE = 2
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
+
+/** A workshop stands on a terrace of rock at least this high, higher by steps of this much: four heights in all. */
+const [TERRACE_LOW, TERRACE_STEP] = [0.35, 0.25]
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
@@ -58,6 +61,15 @@ export function buildSite(world: World, project: Project): Site {
   // looks through it at ground a little further out, which is drawn up to the edge; beyond, under thick mist, nothing is.
   const edge = Math.min(-all.min.x, all.max.x, -all.min.z, all.max.z)
   const radius = edge - MIST_EDGE - SEEN_THROUGH
+
+  // The workshops stand on terraces of rock, each its own height, their lots with them: the village is in relief.
+  // Everything placed on those hexagons rises with them.
+  const terraces = new Map<string, number>()
+  for (const [taskType, { spot }] of layout.village.departments) {
+    const height = TERRACE_LOW + TERRACE_STEP * Math.floor(noise(spot, 31) * 4)
+    for (const hex of [spot, ...(layout.village.yards.get(taskType) ?? [])]) terraces.set(keyOf(hex), height)
+  }
+  setLifts(terraces)
 
   world.keep(() => {
     // The cascade falls where it is seen, short of the mist.
@@ -99,7 +111,7 @@ export function buildSite(world: World, project: Project): Site {
         workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
-        const corners = [across.clone().multiplyScalar(0.72), across.clone().multiplyScalar(-0.72), ahead.clone().multiplyScalar(-0.7)]
+        const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86), ahead.clone().multiplyScalar(-0.84)]
         corners.forEach((corner, index) => {
           const thing = props[(nth * 3 + index * 2) % props.length]
           things.push([buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4), 1.4])
@@ -111,17 +123,19 @@ export function buildSite(world: World, project: Project): Site {
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
-      // The church is the landmark: larger than the workshops, a golden star turning on its spire.
-      // It stands inside what enlarges it, so that it can spring at its own scale when a version comes in.
+      // The church is the landmark: a chapel twice the size of a workshop, perched on a rock with stairs winding up it,
+      // a golden star turning on its spire, seen from all over the village.
       const church = copyOf('chapel')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
       star.position.y = heightOf('chapel') + 0.1
       stars.push(star)
       // The star is the church's own: it springs with it.
       church.add(star)
-      const landmark = world.add(new THREE.Group().add(church))
+      church.scale.setScalar(CHURCH_SCALE)
+      // Sunk a little into its rock, which is not quite flat on top.
+      church.position.y = heightOf('crag') - 0.08
+      const landmark = world.add(new THREE.Group().add(copyOf('crag'), church))
       landmark.position.copy(toWorld(village.church))
-      landmark.scale.setScalar(CHURCH_SCALE)
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
       buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)

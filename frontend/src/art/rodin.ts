@@ -13,16 +13,30 @@ const files = import.meta.glob('./rodin/*.glb', { query: '?url', import: 'defaul
 /** Under which name each file is drawn, how wide its largest side on the ground, and at most how tall. */
 const PIECES: [name: string, file: string, width: number, height: number][] = [
   // The workshops of each land, of its roof colour as the code names them.
-  ['building_sawmill_red', 'sawmill', 1.4, 1.6],
-  ['building_forge_red', 'forge', 1.35, 1.5],
-  ['building_tower_blue', 'tower', 1.35, 2],
-  ['building_glasshouse_blue', 'glasshouse', 1.4, 1.4],
-  ['building_projector_blue', 'projector', 1.3, 1.9],
-  ['building_clockmarket_yellow', 'clockmarket', 1.4, 1.6],
-  ['building_windcottage_yellow', 'windcottage', 1.15, 1.8],
-  ['building_observatory_yellow', 'observatory', 1.3, 1.8],
+  ['building_sawmill_red', 'sawmill', 1.75, 2],
+  ['building_forge_red', 'forge', 1.7, 1.9],
+  ['building_tower_blue', 'tower', 1.6, 2.4],
+  ['building_glasshouse_blue', 'glasshouse', 1.75, 1.8],
+  ['building_projector_blue', 'projector', 1.65, 2.3],
+  ['building_clockmarket_yellow', 'clockmarket', 1.75, 2],
+  ['building_windcottage_yellow', 'windcottage', 1.5, 2.2],
+  ['building_observatory_yellow', 'observatory', 1.65, 2.2],
+  ['building_lumberyard_red', 'lumberyard', 1.75, 2.0],
+  ['building_gearworks_red', 'gearworks', 1.5, 2.4],
+  ['building_studio_blue', 'studio', 1.75, 2.0],
+  ['building_animhall_blue', 'animhall', 1.7, 2.2],
+  ['building_gramophone_blue', 'gramophone', 1.65, 2.3],
+  ['building_editinghouse_blue', 'editinghouse', 1.7, 2.2],
+  ['building_markethall_yellow', 'markethall', 1.75, 2.0],
+  ['building_tradingpost_yellow', 'tradingpost', 1.75, 2.0],
+  ['building_inventor_yellow', 'inventor', 1.4, 2.4],
+  ['building_teashop_yellow', 'teashop', 1.75, 2.0],
+  ['building_bakery_yellow', 'bakery', 1.7, 2.0],
+  ['building_postoffice_yellow', 'postoffice', 1.6, 2.3],
   // The plaza.
   ['chapel', 'chapel', 1.15, 1.9],
+  // The rock the chapel is perched on: stretched to the width of a hexagon, whatever its own build.
+  ['crag', 'crag', 2.0, 2.0],
   ['warehouse', 'warehouse', 1.6, 1.4],
   ['building_windmill_yellow', 'windmill', 1.4, 2.0],
   // What lies about the yards, drawn there 1.4 times as large, and the squares.
@@ -78,15 +92,21 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   scene.traverse((part) => (part as THREE.Mesh).isMesh && meshes.push(part as THREE.Mesh))
   const box = new THREE.Box3().setFromObject(scene)
   const size = box.getSize(new THREE.Vector3())
-  const scale = Math.min(width / Math.max(size.x, size.z), height / size.y)
+  const across = width / Math.max(size.x, size.z)
+  // Pieces keep their proportions, but for the rock, which is stretched to fill its hexagon at the height wanted.
+  const [wide, tall] = name === 'crag' ? [across, height / size.y] : Array(2).fill(Math.min(across, height / size.y))
   const middle = box.getCenter(new THREE.Vector3())
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
-  const placing = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
+  const placing = new THREE.Matrix4().makeScale(wide, tall, wide).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
   const material = meshes[0].material as THREE.MeshStandardMaterial
   // Rodin's materials are two-sided; the village's are not, and the backs of walls are never seen.
   material.side = THREE.FrontSide
-  // Rodin paints in the dim light of a dusk; among the pack's bright colours, a third lighter.
-  material.color.multiplyScalar(1.35)
+  // Matte: Rodin's maps make parts of metal, which with nothing to reflect come out black. Everything is painted wood and stone.
+  Object.assign(material, { metalness: 0, metalnessMap: null, roughness: 0.85, roughnessMap: null })
+  // Rodin paints in the dim light of a dusk; among the pack's bright colours, a little lighter.
+  material.color.multiplyScalar(1.15)
+  // And a fill light of its own colours, so that its shaded sides are not black among the pack's bright ones.
+  Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.3 })
   const shared = LIT.test(name) ? lit(material) : snowCapped(material)
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })

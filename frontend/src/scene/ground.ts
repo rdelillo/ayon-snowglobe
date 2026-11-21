@@ -41,9 +41,9 @@ const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
 const TREE_TINTS = (seasonOf(new Date()) === 'autumn' ? [0xffffff, 0xffb8a8, 0xff9c8c, 0xfff2c0, 0xd8c8a8] : [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0]).map((tint) => new THREE.Color(tint))
 
 /**
- * Cobbles: rounded stones of warm greys in staggered rows with dark joints between, drawn on the ground itself,
- * so that they run on from one hexagon to the next. On a road they replace the pack's sandy earth only, which leaves
- * the grass of its edges; on the plaza they cover all of it.
+ * Flagstones: large stones of uneven shapes, of the road's own sand a little lighter or darker each, with thin joints,
+ * drawn on the ground itself so that they run on from one hexagon to the next. On a road they lie on the pack's
+ * sandy earth only, which leaves the grass of its edges; on the plaza they cover all of it.
  */
 const pavedMaterials = new Map<boolean, THREE.Material>()
 function paved(isPlaza: boolean): THREE.Material {
@@ -61,18 +61,26 @@ ${shader.vertexShader}`.replace(
       vGround = (modelMatrix * onGround).xz;`,
     )
     shader.fragmentShader = `varying vec2 vGround;
-float cobbleHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 flagHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 ${shader.fragmentShader}`.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       // The pack paints its roads a light sand: much more red than blue, and bright.
       float earth = ${isPlaza ? '1.0' : 'smoothstep(0.22, 0.3, diffuseColor.r - diffuseColor.b) * smoothstep(0.6, 0.75, diffuseColor.r) * step(diffuseColor.g, diffuseColor.r)'};
-      vec2 cell = vGround * vec2(5.5, 6.5);
-      cell.x += mod(floor(cell.y), 2.0) * 0.5;
-      vec2 stone = fract(cell) - 0.5;
-      float onStone = 1.0 - smoothstep(0.3, 0.46, max(abs(stone.x) * 1.1, abs(stone.y)) + 0.06 * length(stone));
-      vec3 rock = mix(vec3(0.62, 0.55, 0.47), vec3(0.8, 0.72, 0.6), cobbleHash(floor(cell))) * (0.85 + 0.3 * (0.5 - stone.y));
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.32, 0.26, 0.2), rock, onStone), earth);`,
+      // The stone this point lies on: the nearest of points scattered one to a cell; the joint is where two are as near.
+      vec2 at = vGround * 3.6, cell = floor(at);
+      float nearest = 8.0, second = 8.0;
+      vec2 which = vec2(0.0);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 other = cell + vec2(x, y);
+        float far = length(other + 0.15 + 0.7 * flagHash(other) - at);
+        if (far < nearest) { second = nearest; nearest = far; which = other; } else if (far < second) second = far;
+      }
+      float joint = 1.0 - smoothstep(0.03, 0.08, second - nearest);
+      // The sand of the road, or of the plaza, a little lighter or darker from one stone to the next, rounded at its rim.
+      vec3 sand = ${isPlaza ? 'vec3(0.86, 0.72, 0.55)' : 'diffuseColor.rgb'};
+      vec3 flag = sand * (0.88 + 0.2 * flagHash(which).x) * (1.0 - 0.08 * smoothstep(0.0, 0.25, 0.25 - (second - nearest)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(flag, sand * 0.72, joint), earth);`,
     )
   }
   pavedMaterials.set(isPlaza, material)
@@ -129,7 +137,7 @@ export function layLand(world: World, land: Land, within: number, places: Place[
   const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees.
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
-  // Roads and the plaza are cobbled.
+  // Roads and the plaza are paved with flagstones.
   const [roads, plaza] = [new Crowd(false, paved(false)), new Crowd(false, paved(true))]
   let [north, grass] = [Infinity, 0]
   const seen = [...land.tiles].filter(([key]) => toWorld(hexOf(key)).length() <= within)

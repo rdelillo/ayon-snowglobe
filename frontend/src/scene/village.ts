@@ -105,8 +105,8 @@ interface Timelapse {
 /** During a replay, the signs are written again this often at most. */
 const SIGNS_EVERY_MS = 250
 
-/** The church stands this tall, its star included: a click on its spire is on it. */
-const CHURCH_HEIGHT = 3
+/** The church stands this tall on its rock, its star included: a click on its spire is on it. */
+const CHURCH_HEIGHT = 6.3
 
 /** The colours a layer of the map lights the ground in: the activity from quiet to busy, what was sent back, what is in review. */
 const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]

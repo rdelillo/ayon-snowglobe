@@ -4,7 +4,7 @@ import { DIRECTIONS, keyOf, type Hex, type Land, type Place } from '../model/lay
 import type { World } from './world'
 
 /** A canal's water is this wide, between its walls. */
-const FLOW = 0.46
+const FLOW = 0.24
 /** A canal runs this far to one side of its street: the middle of the street stays a road. */
 const ASIDE = 0.55
 /** A footbridge over a canal, where a street or a door crosses it: planks between two rails. */
@@ -16,7 +16,7 @@ const GLIDE = 0.45
 const STONE = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true })
 const BLOCK = new THREE.BoxGeometry(1, 1, 1)
 /** A stone is this long along the canal, this wide, and about this high: low enough to pass under the footbridges. */
-const [STONE_LENGTH, STONE_WIDTH, STONE_HEIGHT] = [0.15, 0.12, 0.09]
+const [STONE_LENGTH, STONE_WIDTH, STONE_HEIGHT] = [0.11, 0.07, 0.065]
 /**
  * The water: deep in the middle, lighter by the walls, with ripples running downstream and glints of light.
  * At night it darkens, keeping a warm glimmer of the lamps.
@@ -31,10 +31,10 @@ const FLOWING = new THREE.ShaderMaterial({
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main() {
       float across = abs(vUv.x - 0.5) * 2.0;
-      float along = vUv.y * 3.0 - uTime * 0.6;
+      float along = vUv.y * 4.0 - uTime * 0.6;
       float ripple = sin(along * 6.0 + sin(vUv.x * 9.0 + uTime) * 1.5) * 0.5 + 0.5;
       vec3 colour = mix(uWater * vec3(0.35, 0.75, 0.8), uWater * 1.25, across * across * 0.8 + ripple * 0.18);
-      vec2 cell = floor(vec2(vUv.x * 8.0, along * 4.0));
+      vec2 cell = floor(vec2(vUv.x * 5.0, along * 4.0));
       colour += vec3(1.0, 0.95, 0.8) * step(0.97, hash(cell)) * (0.5 + 0.5 * sin(uTime * 6.0 + hash(cell + 3.0) * 6.28)) * 0.5;
       colour = mix(colour, colour * vec3(0.18, 0.22, 0.45) + vec3(0.10, 0.06, 0.0) * ripple, uNight);
       gl_FragColor = vec4(colour, 1.0);

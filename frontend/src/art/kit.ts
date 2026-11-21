@@ -58,9 +58,21 @@ export function copyOf(name: string): THREE.Object3D {
 /** One sixth of a turn: models are turned by sixths, to face a side of their hexagon. */
 export const SIXTH = Math.PI / 3
 
-/** Where a hexagon is in the 3D world: hexagons are 2 wide, rows are 1.73 apart, the ground is at height 0. */
+/** How high the ground of some hexagons stands above the rest, by key: the terraces the workshops are built on. */
+const lifts = new Map<string, number>()
+
+/** Raise these hexagons, and only these, to these heights: everything placed on them rises with them. */
+export function setLifts(heights: Map<string, number>) {
+  lifts.clear()
+  heights.forEach((height, key) => lifts.set(key, height))
+}
+
+/**
+ * Where a hexagon is in the 3D world: hexagons are 2 wide, rows are 1.73 apart, the ground is at height 0,
+ * or higher on a terrace; `height` is above that ground.
+ */
 export function toWorld({ q, r }: Hex, height = 0): THREE.Vector3 {
-  return new THREE.Vector3(2 * (q + r / 2), height, Math.sqrt(3) * r)
+  return new THREE.Vector3(2 * (q + r / 2), height + (lifts.get(`${q},${r}`) ?? 0), Math.sqrt(3) * r)
 }
 
 /** The hexagon a point of the ground is in. */
