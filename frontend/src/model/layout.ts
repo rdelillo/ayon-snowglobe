@@ -319,6 +319,25 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const isOffLane = (hex: Hex) => !isLaid(hex) && !laneKeys.has(keyOf(hex))
   const millRoad = wayFrom(exit, WESTWARDS, random, (hex, nth) => isOffLane(hex) && (nth < 2 || neighbours(hex).every((each) => !laneKeys.has(keyOf(each)))), isOffLane)
   const kept = new Set([...lane.path, ...millRoad.path].map(keyOf))
+  // Along which axis each hexagon of the lane and the mill road runs: a street keeps from running alongside them too.
+  const keptAxes = new Map<string, number[]>()
+  for (const way of [lane, millRoad]) way.path.forEach((hex, nth) => keptAxes.set(keyOf(hex), [...(keptAxes.get(keyOf(hex)) ?? []), towards(way.path[nth - 1] ?? way.from, hex) % 3]))
+  /**
+   * How many roads a street would run alongside, one hexagon away, going on from `to` along `heading`: two streets side
+   * by side look like a grid, not a village. Its own street does not count.
+   */
+  const alongside = (to: Hex, heading: number, own: Set<string>) => {
+    const axis = heading % 3
+    let count = 0
+    for (const side of [(axis + 1) % 3, (axis + 2) % 3]) {
+      for (const direction of [side, side + 3]) {
+        const far = keyOf(step(to, direction, 2))
+        if (own.has(far)) continue
+        if ((land.roads.get(far) ?? []).some((way) => way % 3 === axis) || keptAxes.get(far)?.includes(axis)) count++
+      }
+    }
+    return count
+  }
   const isFree = (hex: Hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))
   const lengthen = (way: Way) => {
     // Its way is kept free only so far.
@@ -340,7 +359,13 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     neighbours(to).every((hex) => keyOf(hex) === keyOf(from) || !isRoad(hex) || (isFirst && distance(hex, from) === 1))
 
   /** A new street from a road hexagon: it winds a little, runs until it is blocked or long enough, and may end on a square. */
-  const branch = (from: Hex, heading = pick(DIRECTIONS.map((_, direction) => direction).filter((each) => canGo(from, step(from, each), true)))) => {
+  /** The way a new street leaves a road: one it may take, of those alongside the fewest other roads. */
+  const leaving = (from: Hex) => {
+    const ways = DIRECTIONS.map((_, direction) => direction).filter((each) => canGo(from, step(from, each), true))
+    const fewest = Math.min(...ways.map((each) => alongside(step(from, each), each, new Set([keyOf(from)]))))
+    return pick(ways.filter((each) => alongside(step(from, each), each, new Set([keyOf(from)])) === fewest))
+  }
+  const branch = (from: Hex, heading = leaving(from)) => {
     if (heading === undefined) return false
     const length = 2 + Math.floor(random() * (character.longest - 1))
     let [here, laid] = [from, 0]
@@ -350,8 +375,16 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     for (; laid < length; laid++) {
       if (random() > SWEEP) lean = 6 - lean
       const turns = random() < character.straight ? [0, lean, 6 - lean] : [lean, 0, 6 - lean]
-      const turn = (laid ? turns : [0]).find((each) => canGo(here, step(here, (heading + each) % 6), laid === 0))
-      if (turn === undefined) break
+      // Of the ways it may go, the one that runs alongside the fewest other roads; the first of them, as it was going to.
+      const own = new Set(path.map(keyOf))
+      const allowed = (laid ? turns : [0]).filter((each) => canGo(here, step(here, (heading + each) % 6), laid === 0))
+      const turn = allowed.reduce<number | undefined>((best, each) => {
+        if (best === undefined) return each
+        const score = (choice: number) => alongside(step(here, (heading + choice) % 6), (heading + choice) % 6, own)
+        return score(each) < score(best) ? each : best
+      }, undefined)
+      // A street that could only go on alongside another stops there.
+      if (turn === undefined || (laid > 0 && alongside(step(here, (heading + turn) % 6), (heading + turn) % 6, own) >= 2)) break
       heading = (heading + turn) % 6
       const [next] = trace(land, 'road', here, [heading])
       streets.push((here = next))
