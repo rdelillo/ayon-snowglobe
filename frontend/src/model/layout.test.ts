@@ -48,6 +48,17 @@ describe('a village', () => {
     for (const { spot } of departments.values()) expect(distance(spot, church)).toBeLessThanOrEqual(reach)
   })
 
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('leads every street somewhere: a door, a square, the plaza, or out of the village (seed %i)', (seed) => {
+    const { land, village: plan } = village(16, seed)
+    const doors = new Set([...plan.departments.values(), plan.mill, plan.pad, plan.dock].map(({ gate }) => keyOf(gate)))
+    // The road beyond the bridge leaves the village: it leads out.
+    const isBeyondBridge = (key: string, way: number) => keyOf({ q: hexOf(key).q + DIRECTIONS[way].q, r: hexOf(key).r + DIRECTIONS[way].r }) === keyOf(plan.bridge)
+    const ends = [...land.roads].filter(([key, ways]) => ways.length === 1 && !doors.has(key) && groundAt(land, hexOf(key)) !== 'plaza' && !isBeyondBridge(key, ways[0]))
+    expect(ends).toEqual([])
+    // Every canal still runs along a street.
+    for (const canal of plan.canals) for (const hex of canal) expect(land.roads.has(keyOf(hex))).toBe(true)
+  })
+
   it('opens squares in some villages', () => {
     expect([0, 1, 2, 3, 4, 5].some((seed) => village(12, seed).village.squares.length > 0)).toBe(true)
   })

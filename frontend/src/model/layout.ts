@@ -404,6 +404,28 @@ function layVillage(taskTypes: string[], seed: number): Laid {
       yards.get(taskType)!.push(lot)
     }
   }
+  // A street that leads nowhere is taken away, from its end back: every way ends at a door, a square or the plaza.
+  // The lane and the road to the mill, laid ahead of time, are kept: they lead out of the village.
+  const doors = new Set([...departments.values()].map(({ gate }) => keyOf(gate)))
+  const leadsSomewhere = (key: string) => doors.has(key) || kept.has(key) || land.tiles.get(key) === 'plaza'
+  for (let isPruned = true; isPruned; ) {
+    isPruned = false
+    for (const [key, [way, ...others]] of land.roads) {
+      if (others.length || leadsSomewhere(key)) continue
+      const next = keyOf(step(hexOf(key), way))
+      land.roads.set(next, land.roads.get(next)!.filter((direction) => direction !== (way + 3) % 6))
+      land.roads.delete(key)
+      land.tiles.delete(key)
+      isPruned = true
+    }
+  }
+  // A canal ends where its street now ends; one left too short is no canal.
+  const canalsKept = canals
+    .map((canal) => {
+      const end = canal.findIndex((hex) => !land.roads.has(keyOf(hex)))
+      return end < 0 ? canal : canal.slice(0, end)
+    })
+    .filter((canal) => canal.length >= 3)
   const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), church)))
 
   // The road to the mill goes on until it is out of the village; the mill and its wheat fields close it.
@@ -423,7 +445,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[pileSide], warehouse: plaza[warehouseSide], squares, canals, mill, pad, reach }
+  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[pileSide], warehouse: plaza[warehouseSide], squares, canals: canalsKept, mill, pad, reach }
   return { land, village, lane }
 }
 
