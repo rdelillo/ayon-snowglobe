@@ -449,10 +449,41 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     departments.set(taskType, { spot, gate: door })
   }
   prune()
-  // A canal ends where its street now ends; one left too short is no canal.
+  // Every road has a purpose: it is on the way from the plaza to a door, or out of the village by the lane or the road to
+  // the mill. A road that is only a way round, a passage nobody needs, is taken away, and a square no way leads to with it.
+  const plazaKeys = new Set([church, ...plaza, review].map(keyOf))
+  const cameFrom = new Map<string, string | undefined>([...plazaKeys].map((key) => [key, undefined]))
+  const toVisit = [...plazaKeys]
+  for (const key of toVisit) {
+    for (const way of land.roads.get(key) ?? []) {
+      const next = keyOf(step(hexOf(key), way))
+      if (cameFrom.has(next) || !land.roads.has(next)) continue
+      cameFrom.set(next, key)
+      toVisit.push(next)
+    }
+  }
+  const linkOf = (one: string, other: string) => [one, other].sort().join('|')
+  const used = new Set<string>()
+  const destinations = [...[...departments.values()].map(({ gate }) => gate), lane.path[lane.laid - 1], millRoad.path[millRoad.laid - 1]].filter(Boolean)
+  for (const destination of destinations) {
+    for (let key = keyOf(destination), from = cameFrom.get(key); from; key = from, from = cameFrom.get(key)) used.add(linkOf(from, key))
+  }
+  for (const [key, ways] of land.roads) {
+    const kept = ways.filter((way) => {
+      const next = keyOf(step(hexOf(key), way))
+      return used.has(linkOf(key, next)) || (plazaKeys.has(key) && plazaKeys.has(next))
+    })
+    if (kept.length) land.roads.set(key, kept)
+    else {
+      land.roads.delete(key)
+      if (!plazaKeys.has(key)) land.tiles.delete(key)
+    }
+  }
+  const squaresKept = squares.filter((square) => land.roads.has(keyOf(square)))
+  // A canal ends where its street stops going on; one left too short is no canal.
   const canalsKept = canals
     .map((canal) => {
-      const end = canal.findIndex((hex) => !land.roads.has(keyOf(hex)))
+      const end = canal.findIndex((hex, nth) => nth > 0 && !used.has(linkOf(keyOf(canal[nth - 1]), keyOf(hex))) && !(plazaKeys.has(keyOf(canal[nth - 1])) && plazaKeys.has(keyOf(hex))))
       return end < 0 ? canal : canal.slice(0, end)
     })
     .filter((canal) => canal.length >= 3)
@@ -475,7 +506,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[pileSide], warehouse: plaza[warehouseSide], squares, canals: canalsKept, mill, pad, reach }
+  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[pileSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
   return { land, village, lane }
 }
 
@@ -531,5 +562,9 @@ export function layoutVillage(taskTypes: string[], seed: number): VillageLayout 
     // Beyond the edges, the river leaves the map.
     if (eastOf(hex) < west || eastOf(hex) > east) map.tiles.delete(keyOf(hex))
   }
+  // Beyond the bridge, the lane goes on south through the forest to the edge of the map, into the mist: it leads out of the
+  // valley, not into the woods.
+  const beyond = step(village.bridge, SOUTH_WEST)
+  trace(map, 'road', beyond, repeat(SOUTHWARDS, Math.max(0, south - beyond.r)))
   return map
 }

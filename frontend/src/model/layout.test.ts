@@ -51,12 +51,27 @@ describe('a village', () => {
   it.each([0, 1, 2, 3, 4, 5, 6, 7])('leads every street somewhere: a door, a square, the plaza, or out of the village (seed %i)', (seed) => {
     const { land, village: plan } = village(16, seed)
     const doors = new Set([...plan.departments.values(), plan.mill, plan.pad, plan.dock].map(({ gate }) => keyOf(gate)))
-    // The road beyond the bridge leaves the village: it leads out.
-    const isBeyondBridge = (key: string, way: number) => keyOf({ q: hexOf(key).q + DIRECTIONS[way].q, r: hexOf(key).r + DIRECTIONS[way].r }) === keyOf(plan.bridge)
-    const ends = [...land.roads].filter(([key, ways]) => ways.length === 1 && !doors.has(key) && groundAt(land, hexOf(key)) !== 'plaza' && !isBeyondBridge(key, ways[0]))
+    // The lane beyond the bridge leaves the map at its southern edge: it leads out.
+    const south = Math.max(...[...land.tiles.keys()].map((key) => hexOf(key).r))
+    const ends = [...land.roads].filter(([key, ways]) => ways.length === 1 && !doors.has(key) && groundAt(land, hexOf(key)) !== 'plaza' && hexOf(key).r < south)
     expect(ends).toEqual([])
     // Every canal still runs along a street.
     for (const canal of plan.canals) for (const hex of canal) expect(land.roads.has(keyOf(hex))).toBe(true)
+  })
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('gives every road a purpose: no loop nor shortcut, only ways from the plaza (seed %i)', (seed) => {
+    const { land, village: plan } = village(16, seed)
+    // Out of the plaza, the roads make a tree hanging from it: as many links as hexagons.
+    const plaza = new Set([plan.church, ...DIRECTIONS.map(({ q, r }) => ({ q: plan.church.q + q, r: plan.church.r + r })), plan.tent].map(keyOf))
+    const outside = [...land.roads.keys()].filter((key) => !plaza.has(key))
+    const links = new Set<string>()
+    for (const key of outside) {
+      for (const way of land.roads.get(key)!) {
+        const next = keyOf({ q: hexOf(key).q + DIRECTIONS[way].q, r: hexOf(key).r + DIRECTIONS[way].r })
+        links.add(plaza.has(next) ? `${key}|plaza` : [key, next].sort().join('|'))
+      }
+    }
+    expect(links.size).toBe(outside.length)
   })
 
   it('opens squares in some villages', () => {

@@ -646,15 +646,15 @@ export class VillageLife {
     }
     const targets = new Map<string, () => Target | undefined>()
     /**
-     * Something at `hex` that holds some of the day's versions: `say` tells how many, a click lists them.
+     * Something at `hex` that holds some of the day's versions: `say` tells how many, a click opens its card.
      * `isThere` tells whether it stands there now: a lot answers only once its workshop has spread onto it.
      */
     const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links' | 'height'> => ({}), isWorkshop = false) => {
       targets.set(keyOf(hex), () => {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
-        // Nothing to list is not offered as a list.
-        return count ? { hint: `${say(count)} · click to open`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
+        // Every place opens, also with nothing of the span: its card still says what it is, what it made to date, who is there.
+        return { hint: `${say(count)} · click to open`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() }
       })
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
