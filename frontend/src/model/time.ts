@@ -102,8 +102,6 @@ export function midnightsOf(course: Course): { at: number; share: number }[] {
 /** Two midnights closer than this share of a replay are drawn as one. */
 const CLOSE_SHARE = 0.03
 
-/** A number on two digits: '07'. */
-export const twoDigits = (value: number) => String(value).padStart(2, '0')
 
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
 export function hourOf(time: number): number {

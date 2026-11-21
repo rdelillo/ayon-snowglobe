@@ -243,18 +243,20 @@ interface Way {
 }
 /**
  * A road that winds within `heading`, a few neighbouring directions in turn: it turns one sixth at a time, so that it
- * curves, never zigzags. At either end of `heading` beyond its middle two, it stays one step only.
+ * curves, never zigzags. Of three directions or more, it stays one step only at either end. It goes where `isClear` lets
+ * it, the nearest direction first; where nothing is clear, where `isOpen` at least does.
  */
-const wayFrom = (from: Hex, heading: number[], random: () => number, isClear = (_hex: Hex) => true): Way => {
+const wayFrom = (from: Hex, heading: number[], random: () => number, isClear = (_hex: Hex, _nth: number) => true, isOpen = isClear): Way => {
   const path: Hex[] = []
-  const isAside = (nth: number) => heading.length > 3 && (nth === 0 || nth === heading.length - 1)
+  const isAside = (nth: number) => heading.length >= 3 && (nth === 0 || nth === heading.length - 1)
   let nth = Math.floor(heading.length / 2)
   for (let hex = from; path.length < KEPT; ) {
     if (isAside(nth)) nth += nth === 0 ? 1 : -1
     else if (random() < WINDING) nth = Math.min(heading.length - 1, Math.max(0, nth + (random() < 0.5 ? -1 : 1)))
-    // Away from what it must keep clear of: the next direction that is clear, the nearest first.
     const here = hex
-    nth = [nth, nth - 1, nth + 1, nth - 2, nth + 2].filter((each) => each >= 0 && each < heading.length).find((each) => isClear(step(here, heading[each]))) ?? nth
+    const ways = [nth, nth - 1, nth + 1, nth - 2, nth + 2, nth - 3, nth + 3].filter((each) => each >= 0 && each < heading.length)
+    const at = path.length
+    nth = ways.find((each) => isClear(step(here, heading[each]), at)) ?? ways.find((each) => isOpen(step(here, heading[each]), at)) ?? nth
     path.push((hex = step(hex, heading[nth])))
   }
   return { from, path, laid: 0 }
@@ -309,10 +311,13 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const canals: Hex[][] = []
   // The lane and the road to the mill both leave the plaza by its south-west; their way is kept free from the start.
   const exit = plaza[SOUTH_WEST]
-  const lane = wayFrom(exit, SOUTHWARDS, random)
-  // The road to the mill keeps clear of the lane: the two never meet again once out of the plaza.
+  // Neither crosses the plaza, the review or its lawn. The lane leaves southwards at first, leaving the west to the mill road.
+  const isLaid = (hex: Hex) => land.tiles.has(keyOf(hex))
+  const lane = wayFrom(exit, SOUTHWARDS, random, (hex, nth) => !isLaid(hex) && (nth >= 2 || eastOf(hex) > eastOf(exit) - 1))
+  // The road to the mill never meets the lane, nor runs beside it once out of the plaza.
   const laneKeys = new Set(lane.path.map(keyOf))
-  const millRoad = wayFrom(exit, WESTWARDS, random, (hex) => neighbours(hex).every((each) => !laneKeys.has(keyOf(each))) && !laneKeys.has(keyOf(hex)))
+  const isOffLane = (hex: Hex) => !isLaid(hex) && !laneKeys.has(keyOf(hex))
+  const millRoad = wayFrom(exit, WESTWARDS, random, (hex, nth) => isOffLane(hex) && (nth < 2 || neighbours(hex).every((each) => !laneKeys.has(keyOf(each)))), isOffLane)
   const kept = new Set([...lane.path, ...millRoad.path].map(keyOf))
   const isFree = (hex: Hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))
   const lengthen = (way: Way) => {
@@ -530,12 +535,19 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const roadEnd = () => millRoad.path[millRoad.laid - 1]
   const isClear = (hex: Hex) => [...land.tiles].every(([key, kind]) => kind !== 'built' || distance(hexOf(key), hex) >= APART)
   const hasRoom = (gate: Hex) => SIDES.flat().some((direction) => !land.tiles.has(keyOf(step(gate, direction))) && !kept.has(keyOf(step(gate, direction))))
-  while (millRoad.laid < millRoad.path.length && !(isClear(roadEnd()) && hasRoom(roadEnd()))) lengthen(millRoad)
+  // Out of the village on its side: no building further out than it, that way.
+  const isOut = (gate: Hex) => {
+    const far = distance(gate, church)
+    // Within a sixth of a turn either side of it: the same side of the village.
+    const isAhead = (hex: Hex) => Math.cos(bearing(hex) - bearing(gate)) > 0.5
+    return far >= APART && [...land.tiles].every(([key, kind]) => kind !== 'built' || !isAhead(hexOf(key)) || distance(hexOf(key), church) <= far)
+  }
+  while (millRoad.laid < millRoad.path.length && !(isClear(roadEnd()) && hasRoom(roadEnd()) && isOut(roadEnd()))) lengthen(millRoad)
   const padGate = roadEnd()
   const pad = settle(padGate, SIDES[0]) ?? settle(padGate, SIDES[1])!
   for (const hex of neighbours(pad.spot)) if (!land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
   // Then on, just past the pad's lawn, to the mill and its wheat fields, which close it.
-  while (millRoad.laid < millRoad.path.length && distance(roadEnd(), pad.spot) <= APART) lengthen(millRoad)
+  while (millRoad.laid < millRoad.path.length && (distance(roadEnd(), pad.spot) <= APART || !hasRoom(roadEnd()))) lengthen(millRoad)
   const end = roadEnd()
   const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
@@ -545,8 +557,11 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   return { land, village, lane }
 }
 
-/** How many hexagons a village's lane needs to be out of the village. */
-const laneOut = ({ village, lane }: Laid) => lane.path.findIndex((hex) => distance(hex, village.church) > village.reach) + 1
+/** How many hexagons a village's lane needs to be south of all of it, the pad, the mill and its fields too: the river runs there. */
+const laneOut = ({ land, lane }: Laid) => {
+  const south = Math.max(...[...land.tiles.keys()].map((key) => hexOf(key).r))
+  return lane.path.findIndex((hex) => hex.r > south) + 1
+}
 
 /**
  * Take the lane to the river, `length` hexagons from the plaza, and cross it two steps further: the bridge is the first of them.

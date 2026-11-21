@@ -187,6 +187,19 @@ describe('isWild', () => {
 })
 
 describe('the map', () => {
+  it('keeps the river clear of the village, lays the mill, and never lets two roads share a hexagon, over many villages', () => {
+    for (const count of [0, 1, 5, 12, 26, 40]) {
+      for (let seed = 0; seed < 60; seed++) {
+        const map = layoutVillage(taskTypes(count), seed)
+        expect(map.village.mill).toBeDefined()
+        // The river runs only through its own hexagons and under the bridge.
+        for (const key of map.rivers.keys()) expect(['river', 'bridge', undefined]).toContain(map.tiles.get(key))
+        // No road leads twice the same way from a hexagon: two roads never run over each other.
+        for (const ways of map.roads.values()) expect(new Set(ways).size).toBe(ways.length)
+      }
+    }
+  })
+
   it.each([1, 8, 16])('holds a whole village of %i departments, in a forest', (count) => {
     const { land, village: plan } = village(count)
     expect(plan.departments.size).toBe(count)
