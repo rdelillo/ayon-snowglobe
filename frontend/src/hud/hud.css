@@ -742,3 +742,16 @@ body:has(#ledger:not([hidden])) #legend {
     opacity: 1;
   }
 }
+
+/* Very narrow, the village keeps only what moves time: the round tools give way, and the bar keeps live and play. */
+@media (max-width: 300px) {
+  #tools {
+    display: none;
+  }
+
+  #timeline .period,
+  #timeline .speed,
+  #timeline .rail {
+    display: none;
+  }
+}

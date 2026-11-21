@@ -11,6 +11,8 @@ const JOURNEY_MS = 1800
 /** Arriving, the camera comes down over the village in this long, turning this much of a round as it comes. */
 const [ARRIVAL_MS, ARRIVAL_TURN] = [3200, 0.7]
 const UP = new THREE.Vector3(0, 1, 0)
+/** A view this narrow, or narrower, frames as if it were this wide for its height. */
+const UPRIGHT = 0.75
 /** Nobody has touched the page for this long: the view starts turning, one round in about four minutes. */
 const ALONE_TURN_MS = 3 * 60_000
 const TURN_SPEED = 0.25
@@ -516,12 +518,16 @@ export class World {
    */
   private limitZoom() {
     this.controls.minDistance = Math.min(12, this.distanceFor(this.framedWidth))
-    const roomDistance = this.distanceFor(this.room) * Math.min(1, this.camera.aspect)
+    const roomDistance = this.distanceFor(this.room) * Math.min(1, Math.max(this.camera.aspect, UPRIGHT))
     this.controls.maxDistance = Math.max(this.distanceFor(this.framedWidth), roomDistance)
   }
 
+  /**
+   * How far back the camera stands for `width` of the map to fill the view across. A view taller than wide frames a
+   * little less than the width rather than stepping back so far that the sky beyond the map shows over it.
+   */
   private distanceFor(width: number): number {
-    return width / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.camera.aspect
+    return width / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.max(this.camera.aspect, UPRIGHT)
   }
 
   private lookAt(centre: THREE.Vector3, distance: number) {
@@ -639,7 +645,7 @@ export class World {
         if (!thing.parent) continue
         const on = thing.getWorldPosition(new THREE.Vector3()).project(this.camera)
         const [x, y] = [left + ((on.x + 1) / 2) * width, top + ((1 - on.y) / 2) * height]
-        if (Math.hypot(x - event.clientX, y - event.clientY) < FOLLOW_PX) return { hint: `${name} · click to ${onOpen ? 'see it' : 'follow'}`, onClick: () => (this.follow(thing), onOpen?.()) }
+        if (Math.hypot(x - event.clientX, y - event.clientY) < FOLLOW_PX) return { hint: name, onClick: () => (this.follow(thing), onOpen?.()) }
       }
       ray.setFromCamera(new THREE.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), this.camera)
       for (const plane of CLICK_HEIGHTS) {

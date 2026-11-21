@@ -70,3 +70,25 @@
 .quiet #feed p:not(.alert) {
   display: none;
 }
+
+/* In a narrow view (AYON's own panel open beside it, a tablet held upright), only the latest piece of news shows,
+ * smaller; narrower still, none: the village has the room. */
+@media (max-width: 480px) {
+  #feed p:not(:first-child):not(.alert) {
+    display: none;
+  }
+
+  #feed p {
+    font-size: 12px;
+  }
+
+  #feed {
+    bottom: 64px;
+  }
+}
+
+@media (max-width: 300px) {
+  #feed p:not(.alert) {
+    display: none;
+  }
+}
