@@ -276,7 +276,21 @@ export function setSnow(isSnowy: boolean) {
 // ------------------------------------------------------------ which model
 
 /** The road and river hexagons the pack offers, in the shapes of the map (see `ROAD_SHAPES`). */
-const ROADS = { hex_road_A: ROAD_SHAPES.straight, hex_road_B: ROAD_SHAPES.bend, hex_road_M: ROAD_SHAPES.end, hex_road_F: ROAD_SHAPES.fork }
+const ROADS = {
+  hex_road_M: ROAD_SHAPES.end,
+  hex_road_A: ROAD_SHAPES.straight,
+  hex_road_B: ROAD_SHAPES.bend,
+  hex_road_C: ROAD_SHAPES.sharp,
+  hex_road_F: ROAD_SHAPES.fork,
+  hex_road_E: ROAD_SHAPES.forkLeft,
+  hex_road_D: ROAD_SHAPES.wye,
+  hex_road_G: ROAD_SHAPES.fan,
+  hex_road_H: ROAD_SHAPES.four,
+  hex_road_I: ROAD_SHAPES.twoPairs,
+  hex_road_J: ROAD_SHAPES.fourInARow,
+  hex_road_K: ROAD_SHAPES.five,
+  hex_road_L: ROAD_SHAPES.all,
+}
 const RIVERS = { hex_river_A: ROAD_SHAPES.straight, hex_river_B: ROAD_SHAPES.bend }
 
 /** The hexagon among `shapes` that leads to the given neighbours, and how many sixths to turn it. */
@@ -288,10 +302,8 @@ function shapeFor(shapes: Record<string, number[]>, exits: number[], otherwise: 
   return { name: otherwise, turn: 0 }
 }
 
-/** A road hexagon; a shape the pack lacks becomes a hub open on all sides. */
-/** The road hexagon open on all sides: what a shape the pack lacks becomes. */
-export const ROAD_HUB = 'hex_road_L'
-export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, ROAD_HUB)
+/** A road hexagon, of the shape that leads to exactly these neighbours: the pack has them all. */
+export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, 'hex_road_L')
 export const riverFor = (exits: number[]) => shapeFor(RIVERS, exits, 'hex_river_A')
 
 /**

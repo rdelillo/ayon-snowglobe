@@ -67,19 +67,30 @@ function trace(land: Land, kind: 'road' | 'river', from: Hex, steps: number[]): 
 }
 
 /**
- * The shapes a road hexagon can be drawn in, by the neighbours it leads to when not turned (see `DIRECTIONS`):
- * straight, a wide bend, a dead end, a fork. The 3D pack has these, and no other.
+ * The shapes a road hexagon can be drawn in, by the neighbours it leads to when not turned (see `DIRECTIONS`): every way
+ * a road can leave a hexagon, as the 3D pack has them all. Two are each other's mirror: a fork to the left, to the right.
  */
-export const ROAD_SHAPES = { straight: [0, 3], bend: [1, 3], end: [3], fork: [0, 3, 4] }
+export const ROAD_SHAPES = {
+  end: [3],
+  straight: [0, 3],
+  bend: [1, 3],
+  sharp: [2, 3],
+  fork: [0, 3, 5],
+  forkLeft: [0, 1, 3],
+  wye: [1, 3, 5],
+  fan: [2, 3, 4],
+  four: [0, 2, 3, 4],
+  twoPairs: [1, 2, 4, 5],
+  fourInARow: [0, 3, 4, 5],
+  five: [1, 2, 3, 4, 5],
+  all: [0, 1, 2, 3, 4, 5],
+}
 
 /** How many sixths to turn a shape so that it leads to these neighbours, if it can. */
 export function turnOf(shape: number[], exits: number[]): number | undefined {
   const wanted = [...new Set(exits)].sort().join()
   return [0, 1, 2, 3, 4, 5].find((turn) => shape.map((lead) => (lead + turn) % 6).sort().join() === wanted)
 }
-
-/** Whether a road leading to these neighbours can be drawn. */
-const isDrawable = (exits: number[]) => Object.values(ROAD_SHAPES).some((shape) => turnOf(shape, exits) !== undefined)
 
 /** The first `count` steps of a pattern repeated for ever. */
 const repeat = (pattern: number[], count: number) => Array.from({ length: count }, (_, index) => pattern[index % pattern.length])
@@ -296,15 +307,13 @@ function layVillage(taskTypes: string[], seed: number): Laid {
 
   /**
    * Whether a street may go on from one hexagon to the next: onto free ground, never back towards the church,
-   * and touching no other street, nor the way kept for the lane and the mill road, so that there is room for buildings
-   * between two streets. Its first hexagon may touch the street it leaves, beside the corner it turns; and the street it
-   * leaves must stay a shape the pack can draw.
+   * and touching no other street, so that there is room for buildings between two streets. Its first hexagon may touch
+   * the street it leaves, beside the corner it turns; and the street it leaves must stay a shape the pack can draw.
    */
-  const isRoad = (hex: Hex) => land.roads.has(keyOf(hex)) || kept.has(keyOf(hex))
+  const isRoad = (hex: Hex) => land.roads.has(keyOf(hex))
   const canGo = (from: Hex, to: Hex, isFirst: boolean) =>
     isFree(to) &&
     distance(to, church) >= Math.max(2, distance(from, church)) &&
-    (!isFirst || land.tiles.get(keyOf(from)) === 'plaza' || isDrawable([...(land.roads.get(keyOf(from)) ?? []), towards(from, to)])) &&
     neighbours(to).every((hex) => keyOf(hex) === keyOf(from) || !isRoad(hex) || (isFirst && distance(hex, from) === 1))
 
   /** A new street from a road hexagon: it winds a little, runs until it is blocked or long enough, and may end on a square. */
@@ -442,15 +451,11 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     }
   }
   prune()
-  // Each door opens on a road that can be drawn leading on to it, the nearest the church: no road stops short of its
-  // building. Doors on the plaza or a square need no road. A street a door left is taken away again if it now leads nowhere.
-  const doorways = new Map<string, number[]>()
+  // Each door opens on the road beside it nearest the church: no road stops short of its building. Doors on the plaza or
+  // a square need no road. A street a door left is taken away again if it now leads nowhere.
   for (const [taskType, { spot, gate }] of departments) {
-    const wayFrom = (road: Hex) => towards(road, spot)
-    const fits = (road: Hex) => land.tiles.get(keyOf(road)) === 'plaza' || isDrawable([...land.roads.get(keyOf(road))!, ...(doorways.get(keyOf(road)) ?? []), wayFrom(road)])
     const roads = neighbours(spot).filter((hex) => land.roads.has(keyOf(hex)))
-    const door = roads.filter(fits).sort((a, b) => distance(a, church) - distance(b, church))[0] ?? gate
-    doorways.set(keyOf(door), [...(doorways.get(keyOf(door)) ?? []), wayFrom(door)])
+    const door = roads.sort((a, b) => distance(a, church) - distance(b, church))[0] ?? gate
     departments.set(taskType, { spot, gate: door })
   }
   prune()
@@ -504,7 +509,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   // stands apart, as the review does, on a lawn of its own with nothing beside it. Never further than its way is kept.
   const roadEnd = () => millRoad.path[millRoad.laid - 1]
   const isClear = (hex: Hex) => [...land.tiles].every(([key, kind]) => kind !== 'built' || distance(hexOf(key), hex) >= APART)
-  while (millRoad.laid < millRoad.path.length && !isClear(roadEnd())) lengthen(millRoad)
+  const hasRoom = (gate: Hex) => SIDES.flat().some((direction) => !land.tiles.has(keyOf(step(gate, direction))) && !kept.has(keyOf(step(gate, direction))))
+  while (millRoad.laid < millRoad.path.length && !(isClear(roadEnd()) && hasRoom(roadEnd()))) lengthen(millRoad)
   const padGate = roadEnd()
   const pad = settle(padGate, SIDES[0]) ?? settle(padGate, SIDES[1])!
   for (const hex of neighbours(pad.spot)) if (!land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')

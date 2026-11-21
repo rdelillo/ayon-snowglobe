@@ -25,7 +25,7 @@ DEPARTMENTS = ["blacksmith", "lumbermill", "tavern", "market", "home_A", "home_B
 
 MODELS = [
     "tiles/base/hex_grass",
-    *[f"tiles/roads/hex_road_{letter}" for letter in "ABFLM"],
+    *[f"tiles/roads/hex_road_{letter}" for letter in "ABCDEFGHIJKLM"],
     *[f"tiles/rivers/{name}" for name in ["hex_river_A", "hex_river_B", "hex_river_crossing_B"]],
     *[f"buildings/{color}/building_{kind}_{color}" for kind in DEPARTMENTS for color in COLORS],
     "buildings/blue/building_church_blue",

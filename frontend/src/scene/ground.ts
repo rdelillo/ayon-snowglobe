@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { seasonOf } from '../model/season'
-import { Crowd, kitMaterial, riverFor, ROAD_HUB, roadFor, snowCapped, toWorld } from '../art/kit'
+import { Crowd, kitMaterial, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
 import { LANTERN_HEIGHT } from '../art/figures'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land, type Place } from '../model/layout'
 import type { World } from './world'
@@ -55,23 +55,6 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
   return new THREE.Box3().setFromPoints(hexes.map((hex) => toWorld(hex)))
 }
 
-/** A way the pack's road hexagons cannot draw: beaten earth as the roads', from the middle of the hexagon to one of its sides. */
-const PATH_EARTH = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: 1, flatShading: true })
-const [PATH_WIDTH, PATH_HEIGHT] = [0.42, 0.012]
-const PATH = new THREE.PlaneGeometry(PATH_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, PATH_HEIGHT, 0.5)
-/** Where paths of beaten earth meet, in the middle of a hexagon: a round, so that they join without a seam. */
-const PATH_HUB = new THREE.CircleGeometry(PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(0, PATH_HEIGHT, 0)
-function pathTo(at: THREE.Vector3, way: number): THREE.Object3D {
-  const path = new THREE.Mesh(PATH, PATH_EARTH)
-  path.position.copy(at)
-  // From the middle of the hexagon to the middle of its side towards the door.
-  const side = towards(at, way, 1).sub(at)
-  path.rotation.y = Math.atan2(side.x, side.z)
-  path.scale.z = side.length()
-  path.receiveShadow = true
-  return path
-}
-
 /** Share of the road hexagons that have a lantern. */
 const LANTERNS = 0.5
 
@@ -96,7 +79,6 @@ export function layLand(world: World, land: Land, within: number, places: Place[
   const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees.
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
-  const paths: THREE.Object3D[] = []
   let [north, grass] = [Infinity, 0]
   const seen = [...land.tiles].filter(([key]) => toWorld(hexOf(key)).length() <= within)
   for (const [key, kind] of seen) {
@@ -109,20 +91,9 @@ export function layLand(world: World, land: Land, within: number, places: Place[
     const hex = hexOf(key)
     const at = toWorld(hex)
     if (kind === 'road') {
-      // The road goes on to the doors that open on it. Where the pack lacks the shape, the street is drawn alone and a path
-      // of beaten earth leads on to each door; where it lacks even the street's shape, the hexagon is grass, with a path to
-      // each side the road truly leads to: never a hub open on every side, with ways to nowhere.
-      const [exits, doorways] = [land.roads.get(key) ?? [], doors.get(key) ?? []]
-      let piece = roadFor([...new Set([...exits, ...doorways])])
-      let paved = doorways.filter(() => piece.name === ROAD_HUB)
-      if (piece.name === ROAD_HUB) piece = roadFor(exits)
-      if (piece.name === ROAD_HUB) {
-        piece = { name: 'hex_grass', turn: 0 }
-        paved = [...new Set([...exits, ...doorways])]
-        paths.push(new THREE.Mesh(PATH_HUB, PATH_EARTH).translateX(at.x).translateZ(at.z))
-      }
-      ground.add(piece.name, at, piece.turn)
-      for (const way of paved) paths.push(pathTo(at, way))
+      // The road goes on to the doors that open on it, in the one shape that leads to them all.
+      const { name, turn } = roadFor([...new Set([...(land.roads.get(key) ?? []), ...(doors.get(key) ?? [])])])
+      ground.add(name, at, turn)
       // A lantern on one road hexagon out of two, on a side where there is only grass: never in a doorway.
       const side = [1, 4, 2, 5, 0, 3].find((direction) => land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) === 'grass')
       if (side !== undefined && noise(hex, 7) < LANTERNS) {
@@ -163,7 +134,6 @@ export function layLand(world: World, land: Land, within: number, places: Place[
     }
   }
   world.add(ground.build())
-  if (paths.length) world.add(new THREE.Group().add(...paths))
   world.add(things.build())
   const forest = world.add(trees.build())
   // Seen from high above, the shadows of the trees cannot be told apart, and would cost as much again to draw:
