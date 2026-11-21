@@ -32,6 +32,13 @@ describe('a village', () => {
     expect(new Set([fire, tent, stock, warehouse].map(keyOf)).size).toBe(4)
   })
 
+  it.each([0, 1, 2, 3, 4])('keeps a clearing round the review, with no workshop or lot beside it (seed %i)', (seed) => {
+    const { land, village: plan } = village(16, seed)
+    const taken = [...plan.departments.values()].map(({ spot }) => spot).concat([...plan.yards.values()].flat())
+    for (const hex of taken) expect(distance(hex, plan.tent)).toBeGreaterThan(1)
+    for (const step of DIRECTIONS) expect(groundAt(land, { q: plan.tent.q + step.q, r: plan.tent.r + step.r })).toBe('plaza')
+  })
+
   it.each([8, 16, 30])('lines %i departments along winding streets, with dead ends and squares', (count) => {
     const { land, village: { church, departments, squares, reach } } = village(count)
     const roads = [...land.roads.keys()].map(hexOf).filter((hex) => distance(hex, church) > 1 && distance(hex, church) <= reach)

@@ -250,7 +250,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const plaza = ringOf(church, 1)
   // The open-air review stands back from the church, one hexagon beyond the plaza, at the end of its own path.
   const review = step(plaza[reviewSide], reviewSide)
-  for (const hex of [church, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
+  // Around the review, a clearing of beaten earth: no workshop, lot or street comes close, so that it stands out.
+  for (const hex of [church, ...plaza, review, ...neighbours(review)]) land.tiles.set(keyOf(hex), 'plaza')
   trace(land, 'road', plaza[reviewSide], [reviewSide])
   // Every side of the plaza leads to the church, and to the sides next to it: one walks round the church, not through it.
   plaza.forEach((hex, side) => {
