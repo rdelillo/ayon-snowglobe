@@ -42,7 +42,7 @@ lots at its 25th and 200th, the quiet stretches between them squeezed away; then
 coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
-Five round buttons in the top right corner pick a layer of the map, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
+Three round buttons in the top right corner pick a layer of the map, hide or show the news bubbles, and turn the snow on (off until you do). A sea of mist hides the edges of the map.
 
 Click a building to open its ledger, as a city builder's building card: a picture of the place at its head, then an
 overview (its versions to date, over the span shown, in review and sent back, as tiles; a small chart of its versions by hour,
@@ -61,9 +61,9 @@ is in the day along a rail, with a mark for each box in its colour: drag it to g
 and play it on with the same button, press the speed for two or four times faster, or press LIVE to go back to today; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day (never naming a person); it also comes by itself at
-the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. The photo button saves a picture of
-the view, stamped with the village and the time. Keys: R replays, the space bar shows the whole village, I shows or hides the activity layer, N, P, M and S press the news, the photo,
-the sound and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
+the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat.
+Keys: R replays, the space bar shows the whole village, I shows or hides the activity layer, N and S press the news
+and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
 day replayed, until anything is touched), Escape closes the ledger; Tab goes from one workshop's sign to the next, and Enter opens its ledger.
 A ledger opens from a workshop or its sign (a drag that starts on a sign still moves the view).
 A long ledger can be searched by version, folder, workshop, artist or status. The replay speed last chosen is kept.
@@ -71,8 +71,7 @@ In a ledger, each status wears the colour the project gives it in AYON; the vers
 thumbnail at the head of the ledger, when AYON has one; the arrow beside its name, or Enter, opens it in AYON. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
 the clock says which version of the addon is installed, and lists the keys. A workshop's overview
 names its latest version and at most three of the artists there. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
-delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
-ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
+delivered. A comment on a version in review rises as a speech bubble over the review's screen. Left untouched for three minutes, the view turns slowly.
 A few secrets are hidden in the village, for who looks closely. The church's ledger lists every
 version of the day. Pick a version to open it in AYON or to comment on it, as yourself: AYON refuses what
 you may not do.
@@ -152,7 +151,6 @@ frontend/src/
               lands     the themed lands, their gates and life
   art/      the 3D models of a free pack, and the figures it lacks (people, boxes, a warehouse, the review, a belt, a canoe)
   hud/      the round tools, the replay bar, the signs, the news, the ledger, the card of the day
-  sound.ts  the sounds, synthesised by the browser
   memory.ts what this browser keeps: the last version seen today, the snow, the layer of the map, the hidden news, the replay speed
 tools/simulate.py               a fake studio to develop against
 tools/pack_kit.py               packs the 3D models into one file

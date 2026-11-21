@@ -454,13 +454,6 @@ export class World {
     return picture
   }
 
-  /** A picture of the map as it is now, without anything floating over it: a PNG, as a data URL. */
-  photo(): string {
-    // Drawn again just before it is read: the picture on screen may already have been handed over.
-    this.renderer.render(this.scene, this.camera)
-    return this.renderer.domElement.toDataURL('image/png')
-  }
-
   /**
    * A light zoom towards `centre`, closer than the framed view by `share`; the player keeps the room to step back.
    * `aside` is the share of the screen covered on the right, as by the ledger: `centre` comes to the middle of the rest.

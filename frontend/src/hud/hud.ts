@@ -1,21 +1,19 @@
 import './hud.css'
 import { SPANS, type Span } from '../model/span'
-import { play, setSound } from '../sound'
 import { store, stored } from '../memory'
-import { fileName, hourAt } from '../model/time'
+import { hourAt } from '../model/time'
 import { isModified, isTyping } from './keys'
 
-// The tools, round buttons in the top right corner: the layers of the map, the news, the snow, the sound, a photo.
+// The tools, round buttons in the top right corner: the layers of the map, the news, the snow.
 // The time has its own bar, at the foot of the screen.
 // The project and the folders are AYON's own, around the tab: nothing here repeats them.
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I activity layer · N news · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I activity layer · N news · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
-  photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   news: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   layers: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/>',
 }
@@ -25,10 +23,6 @@ function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
   button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg>`
   return button
 }
-const photo = iconButton('photo')
-photo.title = 'Save a picture of the village, without the signs (P)'
-photo.setAttribute('aria-label', photo.title)
-const sound = document.createElement('button')
 const snow = document.createElement('button')
 // The news of the village, in bubbles in the bottom left corner: shown until hidden, and remembered by this browser.
 const news = iconButton('news')
@@ -57,7 +51,7 @@ layers.onclick = () => {
 // What the layer shown is, in a word, under the tools.
 const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
 document.body.append(legend)
-tools.append(layerMenu, layers, news, snow, sound, photo)
+tools.append(layerMenu, layers, news, snow)
 // What opens at the top of the screen (the ledger, the card of the day) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
@@ -123,8 +117,6 @@ addEventListener('pointerdown', (event) => {
   const target = event.target as Node
   if (!periods.contains(target) && !period.contains(target)) periods.hidden = true
   if (!layerMenu.contains(target) && !layers.contains(target)) layerMenu.hidden = true
-  // Any button of the game knocks softly, when the sound is on.
-  if (event.button === 0 && target instanceof Element && target.closest('button:not(:disabled)')) play('click')
 })
 // Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
 addEventListener('keydown', (event) => {
@@ -133,34 +125,22 @@ addEventListener('keydown', (event) => {
   periods.hidden = layerMenu.hidden = true
 })
 
-// I shows the activity layer; N, P, M and S press the tools, as in a game: the news, the photo, the sound, the snow. Not while something is typed.
+// I shows the activity layer; N and S press the tools, as in a game: the news, the snow. Not while something is typed.
 addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
   const key = event.key.toLowerCase()
   if (key === 'i') return toggleActivity()
-  const tool = { n: news, p: photo, m: sound, s: snow }[key]
+  const tool = { n: news, s: snow }[key]
   if (tool && !tool.hidden) tool.click()
 })
 
-// The sound is off until asked for.
-let isSoundOn = false
-sound.onclick = () => {
-  isSoundOn = !isSoundOn
-  press(sound, 'Sound', isSoundOn)
-  setSound(isSoundOn)
-}
-
-/** The tools that are on or off: their picture, and the key that presses them. Pressed in while on; their name and state said when pointed at. */
-const TOGGLES: Record<string, { picture: string; key: string }> = { Sound: { picture: '♪', key: 'M' }, Snow: { picture: '❄', key: 'S' } }
-
-function press(tool: HTMLElement, name: string, isOn: boolean) {
-  const { picture, key } = TOGGLES[name]
-  tool.textContent = picture
-  tool.title = `${name}: ${isOn ? 'on' : 'off'} (${key})`
+/** The snow tool: pressed in while it snows; its state said when pointed at. */
+function press(tool: HTMLElement, isOn: boolean) {
+  tool.textContent = '❄'
+  tool.title = `Snow: ${isOn ? 'on' : 'off'} (S)`
   tool.setAttribute('aria-label', tool.title)
   tool.setAttribute('aria-pressed', String(isOn))
 }
-press(sound, 'Sound', false)
 
 const SNOW_KEY = 'village-snow'
 
@@ -172,7 +152,7 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
   let isSnowy = false
   const choose = (choice: boolean) => {
     isSnowy = choice
-    press(snow, 'Snow', isSnowy)
+    press(snow, isSnowy)
     onChoice(isSnowy)
   }
   // A browser may refuse to remember: the snow is then simply off at the next visit.
@@ -180,42 +160,6 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
   snow.onclick = () => {
     choose(!isSnowy)
     store(SNOW_KEY, String(isSnowy))
-  }
-}
-
-/** The photo tool: `take` gives the picture, which is saved under `name` and a time stamp. */
-export function offerPhoto(take: () => string, name: () => string) {
-  photo.onclick = () => {
-    const [shot, title, now] = [new Image(), name(), new Date()]
-    // Stamped in its corner with where and when, on a pill of dark glass, as the rest of the game.
-    shot.onload = () => {
-      const canvas = document.createElement('canvas')
-      ;[canvas.width, canvas.height] = [shot.width, shot.height]
-      const pen = canvas.getContext('2d')!
-      pen.drawImage(shot, 0, 0)
-      const size = Math.round(Math.max(14, shot.height / 40))
-      const stamp = `${title} · ${now.toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-      pen.font = `600 ${size}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`
-      const [width, margin] = [pen.measureText(stamp).width + size * 1.6, size]
-      pen.fillStyle = '#1c1612e0'
-      pen.beginPath()
-      pen.roundRect(canvas.width - width - margin, canvas.height - size * 2.2 - margin, width, size * 2.2, size * 1.1)
-      pen.fill()
-      pen.fillStyle = '#f6efe0'
-      pen.textBaseline = 'middle'
-      pen.fillText(stamp, canvas.width - width - margin + size * 0.8, canvas.height - size * 1.1 - margin)
-      // Handed over as a file, not as a long text of the picture: a large screen makes a large picture.
-      canvas.toBlob((picture) => {
-        if (!picture) return
-        const link = document.createElement('a')
-        link.href = URL.createObjectURL(picture)
-        // Named by the time on the reader's clock, as the stamp is.
-        link.download = `${fileName(title, now)}.png`
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
-      }, 'image/png')
-    }
-    shot.src = take()
   }
 }
 

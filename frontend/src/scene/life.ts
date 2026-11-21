@@ -5,7 +5,6 @@ import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
-import { play } from '../sound'
 import type { Harbour } from './harbour'
 import { beltOf, convey, flyDrone, zipline } from './transports'
 import { floatDown } from './canals'
@@ -147,6 +146,8 @@ function carry({ world, site: { land } }: Setting, from: Place, to: Place, load:
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
+  // Already there (the raft lands at the door itself): a curve needs two points, so the cart rolls on the spot.
+  if (way.length < 2) way.push(way[0].clone())
   rollAlong(world, cart, new THREE.CatmullRomCurve3(way, false, 'centripetal'), speed, () => {
     untrack()
     world.remove(cart)
@@ -189,7 +190,6 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const door = placeOf(village.stock)
   const pileTop = () => toWorld(village.stock, PILE_TOP)
   const bounce = () => {
-    play('arrival')
     onArrival()
     if (!inHaste) bustle(world, pileTop())
   }
@@ -272,7 +272,6 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
     // The box leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
     carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)), name)
   } else if (fate === 'sentBack' && department) {
-    play('sentBack')
     carry(setting, warehouse, department, box(SENT_BACK_RED), false, undefined, name)
   }
 }

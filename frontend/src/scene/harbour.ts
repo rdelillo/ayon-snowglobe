@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { box } from '../art/figures'
-import { play } from '../sound'
 import type { World } from './world'
 
 /** The canoe takes this many seconds to go down the river, and as many to come back. */
@@ -34,7 +33,6 @@ export class Harbour {
    */
   sail(color: string, reward = '+1') {
     // Every delivery is rewarded where it leaves, also the one that has to wait for the canoe.
-    play('delivery')
     this.world.float(reward, this.river.getPointAt(0).setY(1.5), color)
     if (this.isAway) return
     this.isAway = true

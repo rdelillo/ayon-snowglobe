@@ -4,7 +4,6 @@ import { toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
 import { bustle } from './life'
-import { play } from '../sound'
 import type { World } from './world'
 
 // The lands of a village, as in a theme park, and what keeps it alive: each land shows its theme, birds fly over, ducks swim.
@@ -92,7 +91,6 @@ function forge(world: World, top: THREE.Vector3, nth: number) {
     if (seconds < next) return
     next = seconds + FORGE_S * (0.7 + Math.random() * 0.6)
     bustle(world, top)
-    play('forge')
   })
 }
 

@@ -23,13 +23,11 @@ import { Growth } from './growth'
 import { heatFor } from '../model/growth'
 import { Projection } from './screen'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
-import type { Quarter } from '../model/quarters'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
-import { play, setAmbience, type Ambience } from '../sound'
 import { seasonOf } from '../model/season'
 import { REVIEW_SCALE, type Site } from './site'
 import type { Target, World } from './world'
@@ -104,9 +102,6 @@ interface Timelapse {
   at: number
 }
 
-/** What each land sounds like, heard within this many units of where the camera looks. */
-const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', others: 'murmur' }
-const HEARD_WITHIN = 9
 
 /** During a replay, the signs are written again this often at most. */
 const SIGNS_EVERY_MS = 250
@@ -735,16 +730,6 @@ export class VillageLife {
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
     const lands = themeLands(world, this.roofs, this.setting.site.land, place.church)
-    // With the sound on, each land is heard as the camera comes to it: the forges, the studio, the market. Twice a second.
-    let heardAt = 0
-    world.onFrame((seconds) => {
-      if (seconds - heardAt < 0.5) return
-      heardAt = seconds
-      const levels: Partial<Record<Ambience, number>> = {}
-      for (const [land, middle] of lands) levels[AMBIENCES[land]] = Math.max(0, 1 - world.lookedAt.distanceTo(middle) / HEARD_WITHIN)
-      setAmbience(levels)
-    })
-    this.undo.push(() => setAmbience({}))
     // The keyboard, as in any game on a computer (Escape is handled above): R replays, the space bar shows the whole village again,
     // the arrows move a replay back or forth, D starts the showcase. Not while something is being typed or chosen.
     const onKey = (event: KeyboardEvent) => {
@@ -1065,7 +1050,6 @@ export class VillageLife {
       // Not over a box already going back or leaving by canoe: one sign of it is enough.
       if (kind === 'statusChanged' && color && fateOf(publish.status, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) {
         this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
-        play('status')
       }
       // A comment on a version in review rises as a speech bubble over the review's screen.
       if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))

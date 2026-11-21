@@ -1,7 +1,7 @@
 import { loadKit, setSnow, toWorld } from './art/kit'
 import { fetchProject } from './ayon/api'
 import { waitForSession } from './ayon/session'
-import { offerPhoto, offerSnow } from './hud/hud'
+import { offerSnow } from './hud/hud'
 import { darkness, hourOf } from './model/time'
 import type { Span } from './model/span'
 import { addMist } from './scene/sky'
@@ -49,8 +49,6 @@ async function start() {
   show('live')
   reloadTomorrow()
   followDaylight(world)
-  // A picture of what is in view, named after the project.
-  offerPhoto(() => world.photo(), () => project.name)
   offerSnow((isSnowy) => {
     setSnow(isSnowy)
     world.isSnowing = isSnowy
