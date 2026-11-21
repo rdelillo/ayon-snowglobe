@@ -70,6 +70,8 @@ const FOLLOW_PX = 28
 const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
 const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
 const BEADS_PER_LINK = 3
+/** The camera is close once it is nearer than this share of the distance of the view first framed. */
+const CLOSE_SHARE = 0.8
 /** A portrait of a place is this many units of the map high, and this many pixels wide. */
 const [PORTRAIT_HEIGHT, PORTRAIT_WIDTH] = [4.5, 640]
 type Pick = (point: THREE.Vector3) => Target | undefined
@@ -309,6 +311,11 @@ export class World {
   }
 
   // ---------------------------------------------------------- the camera
+
+  /** Whether the camera has come close, well closer than the view first framed: names can show. */
+  get isClose(): boolean {
+    return this.distance < this.distanceFor(this.homeWidth) * CLOSE_SHARE
+  }
 
   /** How far the camera is from the point of the map it looks at. */
   get distance(): number {

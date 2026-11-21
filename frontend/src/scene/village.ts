@@ -8,7 +8,7 @@ import { followFolders, type Session } from '../ayon/session'
 import { announce, clearFeed, warn } from '../hud/feed'
 import { moveTimeline, offerReplay, offerTimeline, showReplayClock } from '../hud/hud'
 import { versions, writePlate, writeSign } from '../hud/sign'
-import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
+import { closeLedger, dismissLedger, fillLedger, openLedger, type Overview } from '../hud/ledger'
 import { hideRecap, showRecap } from '../hud/recap'
 import { distance, downriver, keyOf, neighbours } from '../model/layout'
 import { recall, remember } from '../memory'
@@ -106,6 +106,9 @@ interface Timelapse {
 const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', others: 'murmur' }
 const HEARD_WITHIN = 9
 
+/** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
+const NAMES_MS = 10_000
+
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
 /** The folders last picked in AYON's tree, and their paths: kept from one span to the next. */
@@ -193,7 +196,7 @@ export class VillageLife {
   /** Whether what became of the day's versions is still to be shown, once the replay ends. */
   private isVerdictDue = false
   /** The open ledger, if any: its title (a building, a land, a counter, a line of the day's card, a version) and the versions it lists. */
-  private ledger?: { title: string; holds: (publish: Publish) => boolean }
+  private ledger?: { title: string; holds: (publish: Publish) => boolean; isPlace: boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [closeLedger, hideRecap, clearFeed, () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
@@ -389,7 +392,7 @@ export class VillageLife {
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
     if (this.ledger) {
       const listed = publishes.filter(this.ledger.holds).reverse()
-      const { title } = this.ledger
+      const { title, isPlace } = this.ledger
       // What became of the versions sorts them, once it is told: not during a replay, which would spoil its end.
       const sorts = !this.areFatesTold
         ? []
@@ -398,8 +401,58 @@ export class VillageLife {
             { label: 'Sent back', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
-      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts)
+      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? this.overviewOf(title, listed) : undefined)
     }
+  }
+
+  /**
+   * The overview of a place: its counts as tiles, its versions by hour (by day over a week), its latest version,
+   * and for a workshop, who is there now. Never a ranking of people: artists are named only as being there.
+   */
+  private overviewOf(name: string, listed: Publish[]): Overview {
+    const plus = this.isCut ? '+' : ''
+    const isWorkshop = this.roofs.has(name)
+    const toDate = isWorkshop ? this.madeToDate(name) : undefined
+    const count = (holds: (publish: Publish) => boolean) => `${listed.filter(holds).length}${plus}`
+    const tiles: Overview['tiles'] = [
+      ...(toDate === undefined ? [] : [{ value: String(toDate), label: 'to date, whole project', tone: 'gold' as const }]),
+      { value: `${listed.length}${plus}`, label: this.words },
+      // What became of the versions is told once the replay has played it.
+      ...(this.areFatesTold
+        ? [
+            { value: count((publish) => publish.inReview), label: 'in review' },
+            { value: count((publish) => fateOf(publish.status, this.rules) === 'sentBack'), label: 'sent back', tone: 'red' as const },
+          ]
+        : []),
+    ]
+    // Hour by hour from the start of the span, or over a week, day by day.
+    const isByDay = SPANS[this.span].days > 1
+    const [since, unit] = [this.village.since, isByDay ? 86_400_000 : 3_600_000]
+    const values = Array<number>(isByDay ? SPANS[this.span].days : 24).fill(0)
+    for (const { publishedAt } of listed) values[Math.min(values.length - 1, Math.max(0, Math.floor((publishedAt - since) / unit)))]++
+    const weekday = (time: number) => new Date(time).toLocaleDateString('en', { weekday: 'short' })
+    const bars = isByDay
+      ? { values, from: weekday(since), to: weekday(Date.now()), label: 'Versions by day' }
+      : { values, from: hourAt(since), to: this.span === 'live' ? '23:00' : hourAt(Date.now()), label: 'Versions by hour' }
+    const latest = listed[0]
+    const lines = [
+      ...(latest ? [`Latest: ${latest.name} at ${clockIn(this.span, latest.publishedAt)}`] : []),
+      ...(isWorkshop && !this.timelapse ? this.presence(name) : []),
+    ]
+    const period = `${this.span === 'live' ? 'Today' : SPANS[this.span].label}${this.where()}`
+    return { name, period, tiles, bars, lines }
+  }
+
+  /** Who is at a workshop now: at most a few names, then how many more; and the applications open there, counted. */
+  private presence(taskType: string): string[] {
+    const now = Date.now()
+    const artists = [...whereabouts(this.inView, now, IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
+    const byApp = new Map<string, number>()
+    for (const { app } of openSessions(this.workfiles, now).get(taskType) ?? []) byApp.set(app, (byApp.get(app) ?? 0) + 1)
+    return [
+      ...(artists.length ? [`Here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []),
+      ...(byApp.size ? [`Working: ${[...byApp].map(([app, count]) => `${count} in ${app}`).join(', ')}`] : []),
+    ]
   }
 
   /** ' in /sq01', ' in 3 folders' when the view is narrowed: what follows a count that is not the whole day's. */
@@ -464,10 +517,13 @@ export class VillageLife {
     return isThere() ? () => isThere() && this.openLedger(name, (publish) => publish.id === id, workshop()) : undefined
   }
 
-  /** Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it, the church by default. */
-  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church)) {
+  /**
+   * Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it,
+   * the church by default. The ledger of a place opens on its overview.
+   */
+  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church), isPlace = false) {
     const { session, village } = this
-    this.ledger = { title, holds }
+    this.ledger = { title, holds, isPlace }
     openLedger({
       picture: this.world.portrait(at),
       pageOf: (publish) => versionPage(village.project, publish.id),
@@ -503,7 +559,7 @@ export class VillageLife {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Nothing to list is not offered as a list.
-        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex)), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
+        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
       })
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`)
@@ -542,18 +598,10 @@ export class VillageLife {
       this.signs.set(taskType, world.label(taskType, above))
       this.signSpots.set(taskType, above)
       const holds = (publish: Publish) => publish.taskType === taskType
+      // Pointed at, a workshop says its name and one number; the rest is in its ledger.
       const say = (made: number) => {
-        const artists = [...whereabouts(today(), Date.now(), IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
-        // Who works there now, counted by application: a long list of names would hide the rest.
-        const sittings = this.timelapse ? [] : (openSessions(this.workfiles, Date.now()).get(taskType) ?? [])
-        const byApp = new Map<string, number>()
-        for (const { app } of sittings) byApp.set(app, (byApp.get(app) ?? 0) + 1)
-        const working = [...byApp].map(([app, count]) => `${count} in ${app}`)
-        const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
-        // Its latest version, by the hour replayed during a replay: what it is on now.
-        const latest = today().publishes.filter(holds).at(-1)
         const toDate = this.madeToDate(taskType)
-        return [`${taskType} workshop`, ...(toDate === undefined ? [] : [`${versions(toDate)} to date`]), `${this.counted(made)} ${this.words}`, ...(latest ? [`latest: ${latest.name} at ${hourAt(latest.publishedAt)}`] : []), ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        return `${taskType} · ${toDate === undefined ? `${this.counted(made)} ${this.words}` : `${versions(toDate)} to date`}`
       }
       // A click on a workshop also takes the eye a little closer to it, beside its ledger.
       const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
@@ -571,7 +619,7 @@ export class VillageLife {
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
       const sign = this.signs.get(taskType)!
       this.world.clickable(sign, () => {
-        this.openLedger(taskType, holds, this.growth.middleOf(taskType))
+        this.openLedger(taskType, holds, this.growth.middleOf(taskType), true)
         closer()
       })
       // Pointed at, or come to by the keyboard, it lights up its buildings, as they do themselves.
@@ -701,6 +749,19 @@ export class VillageLife {
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
+    // The names of the workshops show for a while, then only from close (or in the info view): the map speaks by itself.
+    document.body.classList.add('named')
+    const unname = window.setTimeout(() => document.body.classList.remove('named'), NAMES_MS)
+    let isClose = false
+    world.onFrame(() => {
+      if (world.isClose === isClose) return
+      isClose = world.isClose
+      document.body.classList.toggle('close', isClose)
+    })
+    this.undo.push(() => {
+      clearTimeout(unname)
+      document.body.classList.remove('named', 'close')
+    })
     if (!isHintTold) announce('Point at anything to learn more; point at the replay button for the keys.')
     isHintTold = true
   }

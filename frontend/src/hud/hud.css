@@ -575,3 +575,45 @@ textarea:focus-visible {
 #tools > button:disabled[aria-pressed='true'] {
   color: #2a1d1299;
 }
+
+/*
+ * Away from the workshops, the map speaks by itself: their signs keep only what needs the player, as small round icons,
+ * a red one for versions sent back, a green light for someone at work. Their names show for a while once the village
+ * is open, from close, and in the info view.
+ */
+body:not(.named):not(.close):not(.info) .label.sign {
+  font-size: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  opacity: 1;
+}
+
+body:not(.named):not(.close):not(.info) .label.sign > i {
+  display: none;
+}
+
+/* With nothing that needs the player, no sign at all. */
+body:not(.named):not(.close):not(.info) .label.sign:not(:has(.bubble)):not(.busy) {
+  visibility: hidden;
+}
+
+body:not(.named):not(.close):not(.info) .label.sign .bubble {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0 6px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 700;
+  border: 2px solid #fff;
+  box-shadow: 0 3px 8px #00000066;
+}
+
+body:not(.named):not(.close):not(.info) .label.sign.busy::after {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+}

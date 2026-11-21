@@ -21,6 +21,17 @@ interface LedgerActions {
   onPoint: (publish?: Publish) => void
 }
 
+/** The overview of a place, the first thing its ledger shows: a few counts, the run of its versions, a word or two. */
+export interface Overview {
+  name: string
+  /** The stretch of time shown, and the folders in view: 'Last 7 days · /sq01'. */
+  period: string
+  tiles: { value: string; label: string; tone?: 'gold' | 'red' }[]
+  /** How many versions each hour, or each day, of the stretch shown: the bars of a small chart, named at its ends. */
+  bars: { values: number[]; from: string; to: string; label: string }
+  lines: string[]
+}
+
 /** A tab of the ledger: the versions it keeps, under a name. */
 interface Tab {
   label: string
@@ -40,6 +51,16 @@ ledger.setAttribute('aria-labelledby', 'ledger-title')
 const heading = document.createElement('h2')
 heading.id = 'ledger-title'
 const close = document.createElement('button')
+// A place's ledger opens on its overview; its versions are a click away. Only one of the two shows.
+const views = document.createElement('div')
+views.className = 'views'
+const [toOverview, toVersions] = [document.createElement('button'), document.createElement('button')]
+toOverview.textContent = 'Overview'
+views.append(toOverview, toVersions)
+const overview = document.createElement('div')
+overview.className = 'overview'
+const listing = document.createElement('div')
+listing.className = 'listing'
 const tabs = document.createElement('div')
 tabs.className = 'tabs'
 const rows = document.createElement('ol')
@@ -80,21 +101,31 @@ search.oninput = () => {
 }
 /** A ledger longer than this offers the search. */
 const SEARCHED_FROM = 8
-ledger.append(picture, close, heading, help, search, tabs, rows, form)
+listing.append(heading, help, search, tabs, rows, form)
+ledger.append(picture, close, views, overview, listing)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
 /** How many versions the ledger lists now, and what it was last filled with. */
 let listed = ROWS_AT_A_TIME
-let filled: { title: string; versions: Publish[]; sorts: Tab[] } = { title: '', versions: [], sorts: [] }
+let filled: { title: string; versions: Publish[]; sorts: Tab[]; overview?: Overview } = { title: '', versions: [], sorts: [] }
 /** The versions listed now, in the tab picked: the arrows go through them. */
 let shown: Publish[] = []
 /** The tab picked, by its label; '' for all the versions. */
 let tab = ''
+/** Whether the overview shows, rather than the versions. */
+let isOverview = true
+toOverview.onclick = () => showView(true)
+toVersions.onclick = () => showView(false)
+function showView(isShown: boolean) {
+  isOverview = isShown
+  fillLedger(filled.title, filled.versions, filled.sorts, filled.overview)
+}
 
 /** Open a ledger, empty until it is filled. */
 export function openLedger(forReader: LedgerActions) {
   closeLedger()
+  isOverview = true
   actions = forReader
   // The same picture again loads nothing: it is drawn at once.
   if (placeImage.src === forReader.picture && placeImage.complete) showPicture(placeImage)
@@ -106,9 +137,18 @@ export function openLedger(forReader: LedgerActions) {
  * Write the versions of the ledger, latest first. The picked version stays picked while it is listed.
  * `sorts` are the tabs offered besides all of them: only those that keep some versions show, each with its count.
  */
-export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
+export function fillLedger(title: string, all: Publish[], sorts: Tab[] = [], about?: Overview) {
   heading.textContent = title
-  filled = { title, versions: all, sorts }
+  filled = { title, versions: all, sorts, overview: about }
+  // Without an overview, as for a single version, the ledger is its list.
+  views.hidden = !about
+  const isShown = !!about && isOverview
+  overview.hidden = !isShown
+  listing.hidden = isShown
+  toVersions.textContent = `Versions · ${all.length}`
+  toOverview.setAttribute('aria-pressed', String(isShown))
+  toVersions.setAttribute('aria-pressed', String(!isShown))
+  if (about) showOverview(about, all.length)
   const offered = [{ label: 'All', holds: () => true }, ...sorts.filter(({ holds }) => all.some(holds))]
   // A tab that keeps nothing any more gives way to all of them.
   if (!offered.some(({ label }) => label === tab)) tab = 'All'
@@ -152,6 +192,37 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = []) {
   }
   // A search that hides the picked version does not unpick it: a comment being written on it is kept.
   pick(all.find((version) => version.id === picked?.id))
+}
+
+/** Draw the overview of a place: its name, its counts as tiles, a chart of its versions, a few lines, and the way to them. */
+function showOverview({ name, period, tiles, bars, lines }: Overview, count: number) {
+  const element = (tag: string, className: string, textContent = '') => Object.assign(document.createElement(tag), { className, textContent })
+  const tileRow = element('div', 'tiles')
+  tileRow.append(
+    ...tiles.map(({ value, label, tone }) => {
+      const tile = element('div', `tile ${tone ?? ''}`)
+      tile.append(element('b', '', value), element('small', '', label))
+      return tile
+    }),
+  )
+  const most = Math.max(1, ...bars.values)
+  const chart = element('div', 'chart')
+  chart.setAttribute('role', 'img')
+  chart.setAttribute('aria-label', `${bars.label}, from ${bars.from} to ${bars.to}: ${bars.values.join(', ')}`)
+  chart.append(
+    ...bars.values.map((value) => {
+      const bar = element('i', '')
+      bar.style.height = `${(100 * value) / most}%`
+      bar.title = String(value)
+      return bar
+    }),
+  )
+  const ends = element('div', 'ends')
+  ends.append(element('span', '', bars.from), element('span', '', bars.label), element('span', '', bars.to))
+  const toList = element('button', 'to-list', `See the ${count} version${count === 1 ? '' : 's'}`) as HTMLButtonElement
+  toList.onclick = () => showView(false)
+  toList.hidden = count === 0
+  overview.replaceChildren(element('h2', '', name), element('p', 'period', period), tileRow, chart, ends, ...lines.map((line) => element('p', 'line', line)), toList)
 }
 
 export function closeLedger() {
@@ -216,13 +287,14 @@ close.onclick = dismissLedger
 // The arrows up and down go from one version of the list to the next, as in a game's menu; not while a comment is written.
 // '/' goes to the search of an open ledger, as on many a site.
 addEventListener('keydown', (event) => {
-  if (event.key !== '/' || ledger.hidden || search.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+  if (event.key !== '/' || ledger.hidden || listing.hidden || search.hidden || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
   event.preventDefault()
   search.focus()
 })
 addEventListener('keydown', (event) => {
   const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
-  if (ledger.hidden || !shown.length || (!isArrow && event.key !== 'Enter')) return
+  // On the overview, the keys go through nothing: the versions are behind their tab.
+  if (ledger.hidden || listing.hidden || !shown.length || (!isArrow && event.key !== 'Enter')) return
   // Only from the ledger itself or the game (the map, or a name on it the keyboard opened the ledger from): not from a menu, nor from a button, which Enter presses.
   const from = event.target as Node
   const isFromMap = from instanceof HTMLCanvasElement || (from instanceof Element && from.matches('.label.clickable'))

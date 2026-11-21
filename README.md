@@ -40,12 +40,15 @@ blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
 Five round buttons in the top right corner replay, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
 
-Click a building to read its ledger: a picture of the place at its head, then the versions it published today, latest first. The camera comes
+Click a building to open its ledger, as a city builder's building card: a picture of the place at its head, then an
+overview (its versions to date, over the span shown, in review and sent back, as tiles; a small chart of its versions by hour,
+or by day over a week; its latest version; who is there now), and a tab with the versions themselves, latest first. The camera comes
 a little closer to it. Point at a workshop to light up its buildings and see, as golden arcs over
 the roofs, its place in the chain: from the workshops whose work it used, to those that used its work, over the span shown.
-It also says how many versions it published to date, in the whole project. Click a box rolling on its cart to follow it: its name rides above it.
+Pointed at, it says its name and how many versions it published to date, in the whole project. Click a box rolling on its cart to follow it: its name rides above it.
 
-The village keeps the screen calm: the signs only name the workshops, a red bubble counts what was
+The village keeps the screen calm. The names of the workshops show for ten seconds once the tab is open, then only
+from close; from afar, a workshop shows only what needs you, as a small round icon: a red bubble counts what was
 sent back, a green light shows someone at work (a workfile saved in the last half hour). The
 **I** key shows each workshop's count, coloured from grey to red. Workshops that made the most to date
 take a larger parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
@@ -61,7 +64,7 @@ A ledger opens from a workshop or its sign (a drag that starts on a sign still m
 A long ledger can be searched by version, folder, workshop, artist or status. The replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
 thumbnail at the head of the ledger, when AYON has one; the arrow beside its name, or Enter, opens it in AYON. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
-the replay button says which version of the addon is installed, and lists the keys. A workshop pointed at
+the replay button says which version of the addon is installed, and lists the keys. A workshop's overview
 names its latest version and at most three of the artists there. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.
