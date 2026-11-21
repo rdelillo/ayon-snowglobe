@@ -805,7 +805,7 @@ export class VillageLife {
       clearTimeout(unname)
       document.body.classList.remove('named', 'close')
     })
-    if (!isHintTold) announce('Point at anything to learn more; point at the replay button for the keys.')
+    if (!isHintTold) announce('Point at anything to learn more; point at the clock for the keys.')
     isHintTold = true
   }
 
@@ -1192,9 +1192,6 @@ export class VillageLife {
     offerTimeline({
       onSeek: (fraction, isHeld) => this.seek(fraction, isHeld),
       onSpeed: (speed) => this.pace(speed),
-      // A span AYON cut short began before its oldest version told: '…' says there was more before.
-      from: `${this.isCut ? '… ' : ''}${clockIn(this.span, course.times[0])}`,
-      to: clockIn(this.span, now),
       versions: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name, taskType: publish.taskType })),
       onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
       hourAt: (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),

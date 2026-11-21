@@ -147,19 +147,18 @@
   cursor: pointer;
 }
 
-/* The bar of a replay, in the bottom left corner under the news: a strip of dark glass with the hours at its ends. */
+/* The bar of time, at the foot of the screen in its middle: a pill of dark glass; wider while a replay runs along its rail. */
 #timeline {
   position: absolute;
-  left: 12px;
+  left: 50%;
   bottom: 12px;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: min(540px, calc(100vw - 24px));
-  min-width: 220px;
-  min-height: 44px;
+  gap: 4px;
+  max-width: calc(100% - 24px);
   box-sizing: border-box;
-  padding: 0 8px 0 14px;
+  padding: 4px;
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
@@ -194,11 +193,100 @@
   border-color: var(--accent);
 }
 
+#timeline.replaying {
+  width: min(600px, calc(100% - 24px));
+}
+
+#timeline [hidden] {
+  display: none;
+}
+
+/* LIVE: red and lit while today is shown as it goes; quiet otherwise, a way back to it. */
+#timeline .live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+#timeline .live i {
+  width: 7px;
+  height: 7px;
+  background: var(--muted);
+  border-radius: 50%;
+}
+
+#timeline .live.on {
+  color: #fff;
+  background: #e8452f;
+  border-color: #e8452f;
+}
+
+#timeline .live.on i {
+  background: #fff;
+  box-shadow: 0 0 6px #fff;
+}
+
+#timeline .speeds {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  background: var(--field);
+  border-radius: 999px;
+}
+
+#timeline .speeds button {
+  height: 26px;
+  font-size: 10px;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+
+#timeline .speeds button[aria-pressed='true'] {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+#timeline .speeds button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#timeline .period {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+/* The menu of the stretches of time opens above the bar. */
+#timeline .spans {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+/* Its choices are those of a menu, not pills of the bar. */
+#timeline .spans button {
+  height: auto;
+  padding: 7px 12px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 8px;
+}
+
+#timeline .spans button:hover {
+  background: var(--hover);
+}
+
 /* The rail the knob runs on, with the marks of the versions along it. */
 #timeline .rail {
   position: relative;
   flex: 1;
-  min-width: 0;
+  min-width: 60px;
+  margin: 0 6px;
   height: 12px;
   background: var(--field);
   border-radius: 999px;
@@ -312,7 +400,7 @@
 }
 
 /* The replay menu: a small dropdown of glass under the tools. */
-#tools .spans {
+.spans {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
@@ -329,7 +417,7 @@
   animation: panel-in 0.15s ease-out;
 }
 
-#tools .spans button {
+.spans button {
   padding: 7px 12px;
   font-size: 13px;
   text-align: left;
@@ -339,21 +427,21 @@
   border-radius: 8px;
 }
 
-#tools .spans button:hover {
+.spans button:hover {
   background: var(--hover);
 }
 
 /* Closed until its button is pressed: over the rule above, which would show it. */
-#tools .spans[hidden] {
+.spans[hidden] {
   display: none;
 }
 
 /* The span shown: ticked, in gold. */
-#tools .spans button[aria-pressed='true'] {
+.spans button[aria-pressed='true'] {
   color: var(--accent);
 }
 
-#tools .spans button[aria-pressed='true']::after {
+.spans button[aria-pressed='true']::after {
   content: ' ✓';
 }
 
@@ -380,7 +468,7 @@
 }
 
 /* The menu of the layers: each with a swatch of its colour. */
-#tools .spans button i {
+.spans button i {
   display: inline-block;
   width: 10px;
   height: 10px;
@@ -461,22 +549,17 @@ body {
   scrollbar-width: thin;
 }
 
-/* While a replay's bar is shown, the news rises above it and the label over its rail: nothing covers what the bar says. */
+/* The news rises above the bar of time; during a replay, above the names of the days over its rail too. */
 body:has(#timeline:not([hidden])) #feed {
-  bottom: 104px;
+  bottom: 64px;
+}
+
+body:has(#timeline.replaying:not([hidden])) #feed {
+  bottom: 84px;
 }
 
 #timeline {
   z-index: 1;
-}
-
-/* On a narrow screen the bar of a replay takes the whole width, and the ledger rises over it. */
-@media (max-width: 900px) {
-  #timeline {
-    right: 12px;
-    width: auto;
-    min-width: 0;
-  }
 }
 
 /* While the replay bar is shown, the ledger stops above it. */
@@ -551,10 +634,11 @@ textarea:focus-visible {
 }
 
 
-/* The hour a replay has reached, at the head of its bar. */
+/* The clock: the real hour, or the moment a replay has reached. */
 #timeline .clock {
-  min-width: 3.2em;
+  padding: 0 6px;
   font-size: 14px;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--accent);
   font-variant-numeric: tabular-nums;

@@ -33,12 +33,13 @@ hour being replayed (pointed at, what was published by then), the signs of the w
 the light is that hour's. A stretch without a publish is cut to five minutes. The news tells the moments
 of the day as the clock passes them: its first version, the first of each department, the 100th. When the
 last box is in, a red box goes back to each workshop that had some sent back, and the
-canoe leaves with the day's deliveries. Then the village goes live. The "Replay" menu shows the day
-again, or the last 24 hours, or the last 7 days, each replayed whole. Each browser remembers, for the day, the last version you saw:
+canoe leaves with the day's deliveries. Then the village goes live. A bar of time at the foot of the screen, as the speeds of a city builder,
+shows LIVE while today goes on, the clock, ↺ to replay, and the stretch of time shown: today, the last 24 hours or the last 7 days,
+each replayed whole. Each browser remembers, for the day, the last version you saw:
 coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
-Six round buttons in the top right corner replay, pick a layer of the map, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
+Five round buttons in the top right corner pick a layer of the map, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
 
 Click a building to open its ledger, as a city builder's building card: a picture of the place at its head, then an
 overview (its versions to date, over the span shown, in review and sent back, as tiles; a small chart of its versions by hour,
@@ -52,9 +53,9 @@ from close; from afar, a workshop shows only what needs you, as a small round ic
 sent back, a green light shows someone at work (a workfile saved in the last half hour). As in a city builder, a **layer of the map**
 lights the ground of the workshops by one thing: their activity over the span shown (from green to red), what was sent back
 (red) or what is in review (gold); each sign then says its number, and a legend under the tools says what is shown. Workshops that made the most to date
-take a larger parcel, built behind scaffolding. During a replay, a bar in the bottom left corner shows where it
-is in the day, with a mark for each box in its colour: drag it to go back or forth, hold it to
-pause, run it two or four times faster, or skip to the end; over several days, each midnight is marked on it. A workshop that grows onto a new lot
+take a larger parcel, built behind scaffolding. During a replay, the bar of time shows where it
+is in the day along a rail, with a mark for each box in its colour: drag it to go back or forth, hold it, pause it,
+run it two or four times faster, or press LIVE to go back to today; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day (never naming a person); it also comes by itself at
 the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. The photo button saves a picture of
@@ -65,7 +66,7 @@ A ledger opens from a workshop or its sign (a drag that starts on a sign still m
 A long ledger can be searched by version, folder, workshop, artist or status. The replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
 thumbnail at the head of the ledger, when AYON has one; the arrow beside its name, or Enter, opens it in AYON. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
-the replay button says which version of the addon is installed, and lists the keys. A workshop's overview
+the clock says which version of the addon is installed, and lists the keys. A workshop's overview
 names its latest version and at most three of the artists there. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own
 ambience, heard as the camera comes to it. Left untouched for three minutes, the view turns slowly.

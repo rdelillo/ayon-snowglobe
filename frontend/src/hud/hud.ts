@@ -2,19 +2,19 @@ import './hud.css'
 import { SPANS, type Span } from '../model/span'
 import { play, setSound } from '../sound'
 import { store, stored } from '../memory'
-import { fileName } from '../model/time'
+import { fileName, hourAt } from '../model/time'
 import { isModified, isTyping } from './keys'
 
-// The tools, round buttons in the top right corner: replay the day, the layers of the map, the news, the snow, the sound, a photo.
+// The tools, round buttons in the top right corner: the layers of the map, the news, the snow, the sound, a photo.
+// The time has its own bar, at the foot of the screen.
 // The project and the folders are AYON's own, around the tab: nothing here repeats them.
 const tools = document.getElementById('tools')!
-// Which version of the addon is installed, and the keys of the game, said when the replay button is pointed at:
+// Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
 const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I activity layer · N news · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
-  replay: '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>',
   photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   news: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   layers: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/>',
@@ -25,7 +25,6 @@ function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
   button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg>`
   return button
 }
-const replay = iconButton('replay')
 const photo = iconButton('photo')
 photo.title = 'Save a picture of the village, without the signs (P)'
 photo.setAttribute('aria-label', photo.title)
@@ -46,11 +45,6 @@ news.onclick = () => {
   showNews(wasHidden)
   store(NEWS_KEY, String(!wasHidden))
 }
-replay.hidden = true
-// The replay menu opens under its button: today live, the last day, the last week.
-const spans = document.createElement('div')
-spans.className = 'spans'
-spans.hidden = true
 // The layers of the map, as in a city builder: each lights the ground of the workshops by one thing. Its menu opens under it.
 const layers = iconButton('layers')
 const layerMenu = document.createElement('div')
@@ -63,7 +57,7 @@ layers.onclick = () => {
 // What the layer shown is, in a word, under the tools.
 const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
 document.body.append(legend)
-tools.append(spans, layerMenu, replay, layers, news, snow, sound, photo)
+tools.append(layerMenu, layers, news, snow, sound, photo)
 // What opens at the top of the screen (the ledger, the card of the day) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
@@ -127,16 +121,16 @@ export function showLegend(text: string) {
 // An open menu closes when the player presses anywhere else, as in any game.
 addEventListener('pointerdown', (event) => {
   const target = event.target as Node
-  if (!spans.contains(target) && !replay.contains(target)) spans.hidden = true
+  if (!periods.contains(target) && !period.contains(target)) periods.hidden = true
   if (!layerMenu.contains(target) && !layers.contains(target)) layerMenu.hidden = true
   // Any button of the game knocks softly, when the sound is on.
   if (event.button === 0 && target instanceof Element && target.closest('button:not(:disabled)')) play('click')
 })
 // Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
 addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || (spans.hidden && layerMenu.hidden)) return
+  if (event.key !== 'Escape' || (periods.hidden && layerMenu.hidden)) return
   event.stopImmediatePropagation()
-  spans.hidden = layerMenu.hidden = true
+  periods.hidden = layerMenu.hidden = true
 })
 
 // I shows the activity layer; N, P, M and S press the tools, as in a game: the news, the photo, the sound, the snow. Not while something is typed.
@@ -225,85 +219,116 @@ export function offerPhoto(take: () => string, name: () => string) {
   }
 }
 
-// The bar of a replay, in the bottom left corner: the hour replayed, then from the first version to the end, the knob where the replay is.
+// The bar of time, at the foot of the screen, as the speeds of a city builder: live or not, the clock, the replay's
+// knob along its rail and its speeds, and the stretch of time shown.
 const timeline = document.createElement('div')
 timeline.id = 'timeline'
 timeline.hidden = true
-const [clock, start, end, track] = [document.createElement('b'), document.createElement('span'), document.createElement('span'), document.createElement('input')]
-clock.className = 'clock'
+const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', textContent = '') => Object.assign(document.createElement(tag), { className, textContent })
+const live = element('button', 'live')
+live.append(element('i'), 'LIVE')
+const clock = element('b', 'clock')
+clock.title = ABOUT
+const again = element('button', 'again', '↺')
+again.title = 'Replay the stretch of time shown (R)'
+again.setAttribute('aria-label', again.title)
+const track = element('input')
 track.type = 'range'
 track.max = '1000'
 track.setAttribute('aria-label', 'Moment of the replay: drag to replay from another moment')
 // Under the knob, a small mark for each version, in its colour: the busy moments of the day show at a glance.
-const marks = document.createElement('div')
-marks.className = 'marks'
-const rail = document.createElement('div')
-rail.className = 'rail'
+const marks = element('div', 'marks')
+const rail = element('div', 'rail')
 // Over the rail, where the pointer is: the hour there, and the version marked there if any.
-const peek = document.createElement('span')
-peek.className = 'peek'
+const peek = element('span', 'peek')
 peek.hidden = true
 rail.append(marks, track, peek)
-// After the bar: how fast the replay runs, and a way to skip to its end.
-const [speed, skip] = [document.createElement('button'), document.createElement('button')]
-skip.textContent = '⏭'
-skip.title = 'Skip to the end of the replay'
-skip.setAttribute('aria-label', skip.title)
-timeline.append(clock, start, rail, end, speed, skip)
+// Pause, then the speeds of a replay, as in a game.
+const SPEEDS = [1, 2, 4]
+const SPEED_KEY = 'village-replay-speed'
+const pause = element('button', '', '⏸')
+pause.title = 'Pause the replay'
+const paces = SPEEDS.map((speed, nth) => {
+  const pace = element('button', '', '▶'.repeat(nth + 1))
+  pace.title = `Replay at ×${speed}`
+  return pace
+})
+const speeds = element('div', 'speeds')
+speeds.append(pause, ...paces)
+for (const button of [pause, ...paces]) button.setAttribute('aria-label', button.title)
+const period = element('button', 'period')
+const periods = element('div', 'spans')
+periods.hidden = true
+period.onclick = () => (periods.hidden = !periods.hidden)
+timeline.append(live, clock, again, rail, speeds, period, periods)
 tools.before(timeline)
+// Out of a replay, the clock is the real one.
+setInterval(() => !current && (clock.textContent = hourAt(Date.now())), 10_000)
 /** A mark closer than this to the pointer is the one pointed at. */
 const NEAR_PX = 3
 /** The width of the knob, as drawn by hud.css. */
 const THUMB_PX = 18
 /** Whether the player holds the knob: the replay waits, and the bar is not moved under their finger. */
 let isHeld = false
+/** The replay under way, if any; whether it is paused, and at which speed it runs. */
+let current: Timeline | undefined
+let isPaused = false
+let pace = Math.max(0, SPEEDS.indexOf(Number(stored(SPEED_KEY))))
 
-/** How fast a replay can run: a press on the speed button goes to the next. */
-const SPEEDS = [1, 2, 4]
-const SPEED_KEY = 'village-replay-speed'
-
-/** The bar of a replay, as offered by the village. */
+/** The replay, as offered by the village. */
 interface Timeline {
-  /** Told each move along the bar, as a fraction of it, and whether the knob is still held. */
+  /** Told each move along the bar, as a fraction of it, and whether the replay is held there. */
   onSeek: (fraction: number, isHeld: boolean) => void
   /** Told each change of speed. */
   onSpeed: (speed: number) => void
-  /** The moments at either end of the bar. */
-  from: string
-  to: string
   /** Each version, where it leaves along the bar, in its colour, its name and its workshop. */
   versions: { at: number; color: string; name: string; taskType: string | null }[]
   /** Told the workshop of the version pointed at on the bar, or none any more. */
   onPoint: (taskType?: string | null) => void
   /** The days the bar goes through, each where it begins: a replay over several days. */
   days: { at: number; label: string }[]
-  /** The hour at a fraction of the bar, said when pointed at. */
+  /** The moment at a fraction of the bar, said when pointed at. */
   hourAt: (fraction: number) => string
 }
 
-/** Offer the bar of a replay, at its first speed; without one, the bar is withdrawn. */
-export function offerTimeline(bar?: Timeline) {
-  timeline.hidden = !bar
-  isHeld = false
-  if (!bar) return
-  const { onSeek, onSpeed, from, to, versions, hourAt, days, onPoint } = bar
-  start.textContent = from
-  end.textContent = to
-  // The speed last chosen is kept by this browser, as the snow is: a replay starts at it.
-  let pace = Math.max(0, SPEEDS.indexOf(Number(stored(SPEED_KEY))))
-  const showSpeed = () => {
-    speed.textContent = `×${SPEEDS[pace]}`
-    speed.title = `Replay speed: ×${SPEEDS[pace]}`
-  }
-  showSpeed()
-  if (pace) onSpeed(SPEEDS[pace])
-  speed.onclick = () => {
-    pace = (pace + 1) % SPEEDS.length
-    showSpeed()
-    onSpeed(SPEEDS[pace])
+/** Show which speed the replay runs at, or that it is paused. */
+function showSpeeds() {
+  pause.setAttribute('aria-pressed', String(!!current && isPaused))
+  paces.forEach((button, nth) => button.setAttribute('aria-pressed', String(!!current && !isPaused && nth === pace)))
+  for (const button of [pause, ...paces]) button.disabled = !current
+}
+pause.onclick = () => {
+  if (!current) return
+  isPaused = !isPaused
+  current.onSeek(Number(track.value) / 1000, isPaused)
+  showSpeeds()
+}
+paces.forEach((button, nth) => {
+  button.onclick = () => {
+    if (!current) return
+    pace = nth
     store(SPEED_KEY, String(SPEEDS[pace]))
+    current.onSpeed(SPEEDS[pace])
+    // A speed picked while paused goes on at that speed.
+    if (isPaused) current.onSeek(Number(track.value) / 1000, false)
+    isPaused = false
+    showSpeeds()
   }
-  skip.onclick = () => onSeek(1, false)
+})
+
+/** Offer the rail of a replay, at the speed last chosen; without one, the bar is back to the real time. */
+export function offerTimeline(bar?: Timeline) {
+  current = bar
+  isHeld = isPaused = false
+  timeline.classList.toggle('replaying', !!bar)
+  rail.hidden = !bar
+  showSpeeds()
+  if (!bar) {
+    clock.textContent = hourAt(Date.now())
+    return
+  }
+  const { onSeek, onSpeed, versions, hourAt: momentAt, days, onPoint } = bar
+  if (pace) onSpeed(SPEEDS[pace])
   marks.replaceChildren(
     ...versions.map(({ at, color }) => {
       const mark = document.createElement('i')
@@ -325,7 +350,7 @@ export function offerTimeline(bar?: Timeline) {
     const fraction = Math.min(1, Math.max(0, (event.clientX - left - THUMB_PX / 2) / (width - THUMB_PX)))
     // The version marked under the pointer, if one is close enough to be pointed at.
     const near = versions.find(({ at }) => Math.abs(at - fraction) * (width - THUMB_PX) < NEAR_PX)
-    peek.textContent = `${hourAt(fraction)}${near ? ` · ${near.name}` : ''}`
+    peek.textContent = `${momentAt(fraction)}${near ? ` · ${near.name}` : ''}`
     // Its workshop lights up, as from a ledger.
     onPoint(near?.taskType)
     peek.style.left = `${event.clientX - left}px`
@@ -335,7 +360,7 @@ export function offerTimeline(bar?: Timeline) {
     peek.hidden = true
     onPoint()
   }
-  const seek = () => onSeek(Number(track.value) / 1000, isHeld)
+  const seek = () => onSeek(Number(track.value) / 1000, isHeld || isPaused)
   // The knob keeps the pointer until it is let go, wherever that is.
   track.onpointerdown = (event) => {
     isHeld = true
@@ -347,7 +372,7 @@ export function offerTimeline(bar?: Timeline) {
     }
   }
   track.oninput = seek
-  // Let go, with or without moving, once: the replay goes on from there.
+  // Let go, with or without moving, once: the replay goes on from there, unless it is paused.
   track.onpointerup = track.onpointercancel = track.onchange = () => {
     if (!isHeld) return
     isHeld = false
@@ -362,39 +387,43 @@ export function moveTimeline(fraction: number) {
   if (!isHeld) track.value = String(Math.round(fraction * 1000))
 }
 
-/** The hour a replay has reached, and what was published by then, at the head of its bar. */
-export function showReplayClock(hour: string, published: string) {
-  clock.textContent = hour
-  clock.title = published
+/** The moment a replay has reached, and what was published by then, on the clock of the bar. */
+export function showReplayClock(moment: string, published: string) {
+  clock.textContent = moment
+  clock.title = `${published}\n\n${ABOUT}`
 }
 
 /**
- * Offer the replay menu: live, the last day, the last week. `onPick` is told the span picked: the one shown now
- * is seen again from its start, another is shown instead. Without `onPick`, the menu is withdrawn.
+ * Offer the stretch of time shown: today live, the last day, the last week, since the start. `onPick` is told the one
+ * picked: the one shown now is seen again from its start, another is shown instead. Without `onPick`, the bar is withdrawn.
  */
 export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live', isReplaying = false) {
-  replay.hidden = !onPick
-  replay.disabled = isReplaying
-  // Over another span than today, the button stays pressed in: the village is not live.
-  replay.setAttribute('aria-pressed', String(shown !== 'live'))
-  const showing = shown === 'live' ? '' : ` · showing ${SPANS[shown].label.toLowerCase()}`
-  const what = isReplaying ? `Replaying${showing}: use the bar to move along it` : `Replay the day, or the last day or week (R)${showing}`
-  replay.setAttribute('aria-label', what)
-  replay.title = `${what}
-
-${ABOUT}`
-  if (!onPick || isReplaying) spans.hidden = true
-  replay.onclick = () => (spans.hidden = !spans.hidden)
-  spans.replaceChildren(
+  timeline.hidden = !onPick
+  if (!onPick) periods.hidden = true
+  const nameOf = (span: Span) => (span === 'live' ? 'Today' : SPANS[span].label)
+  // LIVE glows while today is shown as it goes; pressed, it goes back to it, or to the end of today's replay.
+  const isLive = shown === 'live' && !isReplaying
+  live.classList.toggle('on', isLive)
+  live.title = isLive ? 'Live: today as it goes' : shown === 'live' ? 'Back to live: the end of the replay' : 'Back to live: today as it goes'
+  live.setAttribute('aria-label', live.title)
+  live.onclick = () => (shown !== 'live' ? onPick?.('live') : current?.onSeek(1, false))
+  again.hidden = isReplaying
+  again.onclick = () => onPick?.(shown)
+  period.textContent = `${nameOf(shown)} ▾`
+  period.title = 'The stretch of time shown'
+  periods.replaceChildren(
     ...(Object.keys(SPANS) as Span[]).map((span) => {
       const choice = document.createElement('button')
-      choice.textContent = span === shown ? `${span === 'live' ? 'Replay today' : `Replay ${SPANS[span].label.toLowerCase()}`} again` : span === 'live' ? 'Live: today' : `Replay ${SPANS[span].label.toLowerCase()}`
+      choice.textContent = nameOf(span)
       choice.setAttribute('aria-pressed', String(span === shown))
       choice.onclick = () => {
-        spans.hidden = true
+        periods.hidden = true
         onPick?.(span)
       }
       return choice
     }),
   )
 }
+
+// The bar starts on the real time.
+offerTimeline()
