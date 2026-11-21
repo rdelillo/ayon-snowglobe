@@ -11,7 +11,8 @@ working on assets, on shots, and the others, each quarter in the project's order
 ground and gate. Each project's village is its own: how long and winding its streets are, how many
 squares it has, how tightly it keeps round its church, which way its quarters face and where things
 stand on its plaza all follow from the project's name, and stay the same from one visit to the next. Every published version is drawn
-as a wrapped box: you watch it leave its workshop and reach the pile, live.
+as a wrapped box: you watch it leave its workshop and reach the pile, live. Nameless villagers walk the streets between the workshops that work together, more of them the busier a workshop
+was this last hour.
 
 | In AYON | In the village |
 | --- | --- |

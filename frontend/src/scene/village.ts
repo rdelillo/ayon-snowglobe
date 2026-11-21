@@ -25,6 +25,7 @@ import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
+import { Walkers } from './walkers'
 import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
@@ -160,6 +161,7 @@ export class VillageLife {
   /** The versions of the day that have reached the church. */
   private readonly stocked = new Set<string>()
   private villagers!: Villagers
+  private walkers!: Walkers
   /** The plate of the review, shown only while reviewers are at work. */
   private reviewPlate!: HTMLElement
   /** The review is live until then: someone just acted on a version in review. */
@@ -823,6 +825,14 @@ export class VillageLife {
       return isOn ? STAGE.height * REVIEW_SCALE : 0
     }
     this.villagers = new Villagers(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)), onStage)
+    // Nameless people walk to the workshops a workshop works with today: those whose work it used, and those that used its.
+    const partners = (taskType: string) => {
+      const { publishes } = this.inView
+      const used = publishes.filter((publish) => publish.taskType === taskType).flatMap((publish) => publish.inputs)
+      const users = publishes.filter((publish) => publish.inputs.includes(taskType)).map((publish) => publish.taskType ?? '')
+      return [...new Set([...used, ...users])].filter((other) => other !== taskType && place.departments.has(other))
+    }
+    this.walkers = new Walkers(world, this.setting.site.land, (taskType) => place.departments.get(taskType), partners, { spot: place.stock, gate: place.stock })
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
@@ -987,6 +997,8 @@ export class VillageLife {
     this.showSigns()
     this.stockUp()
     const counts = this.history ? new Map<string, number>() : publishCounts(village, now, SMOKE_WINDOW_MS)
+    // The busier a workshop this last hour, the more of its people are out in the streets.
+    this.walkers.update(counts)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
