@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { isRaining } from '../model/weather'
 import { copyOf } from '../art/kit'
 import { seasonOf } from '../model/season'
 import { sway } from './ground'
@@ -9,7 +10,6 @@ const [CLOUD_HEIGHT, GROUND_PER_CLOUD, FEWEST_CLOUDS, MOST_CLOUDS] = [6.5, 700, 
 /** Clouds are kept small and flat: they are there for their shadows, not to hide the map. */
 const [CLOUD_SIZE, CLOUD_FLATNESS] = [0.8, 0.6]
 /** There is one firefly for this much ground, up to this many. */
-const [GROUND_PER_FIREFLY, MOST_FIREFLIES] = [30, 600]
 
 /** Snow falls around where the player looks: this many flakes, in a box this wide and this high, at this speed. */
 const [FLAKES, SNOW_WIDTH, SNOW_HEIGHT, SNOW_SPEED] = [1500, 70, 22, 1.6]
@@ -43,7 +43,29 @@ export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.7 wide,
 // and faint enough to leave what it lights its own colours.
 const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 190, 110', [0.8, 0.4]), size: 11, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })
-const fireflyMaterial = new THREE.PointsMaterial({ toneMapped: false, color: 0xf7ff9a, size: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+/** Rain: this many drops, falling this fast, in a box as wide and high as the snow's. */
+const [DROPS, RAIN_SPEED] = [1400, 14]
+/** A drop is a streak: a thin upright stroke, fading at both ends. */
+const rainMaterial = new THREE.PointsMaterial({
+  toneMapped: false,
+  map: (() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 })
+    const pen = canvas.getContext('2d')!
+    const fade = pen.createLinearGradient(0, 0, 0, 32)
+    fade.addColorStop(0, 'rgba(200, 225, 245, 0)')
+    fade.addColorStop(0.5, 'rgba(215, 235, 250, 1)')
+    fade.addColorStop(1, 'rgba(200, 225, 245, 0)')
+    pen.fillStyle = fade
+    pen.fillRect(14, 0, 4, 32)
+    return new THREE.CanvasTexture(canvas)
+  })(),
+  size: 2.2,
+  transparent: true,
+  depthWrite: false,
+})
+/** Under each cloud by day, a soft shadow drifts over the land with it. */
+const cloudShadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+const [BIG_SHADOW, SMALL_SHADOW] = [2.2, 1.3]
 
 const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
 /** In autumn, without snow, a few leaves drift down instead: fewer, larger, slower, in an autumn orange. */
@@ -103,10 +125,11 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     cloud.scale.set(CLOUD_SIZE, CLOUD_SIZE * CLOUD_FLATNESS, CLOUD_SIZE)
     return cloud
   })
-
-  const swarm = Math.min(MOST_FIREFLIES, Math.round((wide * deep) / GROUND_PER_FIREFLY))
-  const spots = Array.from({ length: swarm }, (_, index) => spread(index, 0.3 + ((index * 0.27) % 1)))
-  const fireflies = world.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(spots), fireflyMaterial))
+  const shadows = clouds.map((_, index) => {
+    const shadow = world.add(new THREE.Mesh(new THREE.CircleGeometry(index % 2 ? SMALL_SHADOW : BIG_SHADOW, 20).rotateX(-Math.PI / 2), cloudShadow))
+    shadow.scale.z = 0.7
+    return shadow
+  })
 
   // The same box of flakes twice, one above the other: both slide down by one box, then start again, and nothing shows.
   const noise = (index: number, salt: number) => (Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1
@@ -124,27 +147,40 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
   const leaves = world.add(new THREE.Group().add(lowLeaves, highLeaves))
   const isAutumn = seasonOf(new Date()) === 'autumn'
   const drift = new THREE.Vector3()
+  // Rain: streaks in the same kind of box as the snow, twice over, falling fast.
+  const shower = new THREE.BufferGeometry().setFromPoints(flakes.slice(0, DROPS))
+  const [lowRain, highRain] = [new THREE.Points(shower, rainMaterial), new THREE.Points(shower, rainMaterial)]
+  highRain.position.y = SNOW_HEIGHT
+  const rain = world.add(new THREE.Group().add(lowRain, highRain))
+  // Whether it rains is asked of the clock once in a while: it changes by the hour.
+  let [isRainy, askedAt] = [false, -Infinity]
 
   world.onFrame((seconds, delta) => {
     const wind = windAt(seconds)
     snow.visible = world.isSnowing && world.distance < SNOW_WITHIN
+    if (seconds - askedAt > 10) [isRainy, askedAt] = [isRaining(new Date()), seconds]
+    world.isRaining = isRainy && !world.isSnowing
+    rain.visible = world.isRaining && world.distance < SNOW_WITHIN
+    if (rain.visible) rain.position.copy(world.lookedAt).setY(-((seconds * RAIN_SPEED) % SNOW_HEIGHT))
     snow.position.copy(world.lookedAt).setY(-((seconds * SNOW_SPEED) % SNOW_HEIGHT))
     leaves.visible = isAutumn && !world.isSnowing && world.distance < SNOW_WITHIN
     // They fall slowly and drift with the wind, swaying a little.
     leaves.position.copy(world.lookedAt).add(drift.set(Math.sin(seconds * 0.7) * LEAF_DRIFT * wind, 0, 0)).setY(-((seconds * LEAF_SPEED) % SNOW_HEIGHT))
     sway.uTime.value = seconds
     sway.uWind.value = wind
-    for (const cloud of clouds) {
+    clouds.forEach((cloud, index) => {
       cloud.position.x += (0.15 + 0.4 * wind) * delta
       if (cloud.position.x > max.x + 3) cloud.position.x = min.x - 3
-    }
+      shadows[index].position.set(cloud.position.x, 0.04, cloud.position.z)
+    })
+    // A cloud casts its shadow by day, and a darker one under rain.
+    cloudShadow.visible = world.darkness < 0.5
+    cloudShadow.opacity = isRainy ? 0.2 : 0.12
     // By day the lamps are not drawn at all.
     lampMaterial.visible = world.darkness > 0
     lampMaterial.opacity = 0.55 * world.darkness
     // Garlands show by day and shine at night.
     bulbMaterial.size = BULB_SIZE * (1 + 0.6 * world.darkness)
-    fireflies.visible = world.darkness > 0.6
-    fireflies.position.y = 0.15 * Math.sin(seconds)
   })
 }
 

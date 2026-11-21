@@ -3,6 +3,7 @@ import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
 import { isWinding, swaying } from './ground'
 import { glow } from './sky'
+import { morningMist } from '../model/weather'
 import type { World } from './world'
 
 // What makes the village lived in and the land alive: the small things of the streets and the river, butterflies, fireflies,
@@ -100,6 +101,29 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
   flutter(world, layout)
   jumpingFish(world, layout, within)
   fireflies(world, layout, within)
+  mistOverTheRiver(world, layout, within)
+}
+
+/** At dawn a mist lies over the river, and thins away by mid-morning: soft white, drifting slowly downstream. */
+function mistOverTheRiver(world: World, { tiles }: VillageLayout, within: number) {
+  const waters = [...tiles].filter(([key, ground]) => (ground === 'river' || ground === 'bridge') && toWorld(hexOf(key)).length() < within).map(([key]) => toWorld(hexOf(key)))
+  if (!waters.length) return
+  // A few puffs over each hexagon of river.
+  const puffs = waters.flatMap((water, nth) => [0, 1, 2].map((salt) => water.clone().add(new THREE.Vector3(noise({ q: nth, r: salt }) - 0.5, 0.25 + 0.2 * noise({ q: nth, r: salt + 5 }), noise({ q: nth, r: salt + 9 }) - 0.5))))
+  const geometry = new THREE.BufferGeometry().setFromPoints(puffs)
+  const material = new THREE.PointsMaterial({ map: glow('255, 255, 255', [0.8, 0.5]), size: 4.5, transparent: true, depthWrite: false, opacity: 0 })
+  const mist = world.add(new THREE.Points(geometry, material))
+  let hourAskedAt = -Infinity
+  let thickness = 0
+  world.onFrame((seconds) => {
+    if (seconds - hourAskedAt > 10) {
+      const now = new Date()
+      ;[thickness, hourAskedAt] = [morningMist(now.getHours() + now.getMinutes() / 60), seconds]
+    }
+    mist.visible = thickness > 0
+    material.opacity = 0.85 * thickness
+    mist.position.x = Math.sin(seconds * 0.05) * 0.4
+  })
 }
 
 /** Fireflies blink over the river and the grass near the village, on summer nights. */

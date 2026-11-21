@@ -103,6 +103,8 @@ export class World {
   darkness = 0
   /** Whether snow is falling. */
   isSnowing = false
+  /** Whether it rains: the sun is veiled. */
+  isRaining = false
   /** The colour of the sky, and of the haze: it changes with the hour. */
   get skyColor(): THREE.Color {
     return this.scene.background as THREE.Color
@@ -504,7 +506,8 @@ export class World {
     sun.position.copy(controls.target).addScaledVector(SUNWARDS, reach * 2)
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
     sun.shadow.camera.updateProjectionMatrix()
-    sun.intensity = THREE.MathUtils.lerp(3.2, 0.8, darkness)
+    // Under rain, the sun is veiled and the shadows soften.
+    sun.intensity = THREE.MathUtils.lerp(3.2, 0.8, darkness) * (this.isRaining ? 0.6 : 1)
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
     sky.intensity = THREE.MathUtils.lerp(1, 1.1, darkness)
     sky.color.lerpColors(DAY_AIR, NIGHT_AIR, darkness)
