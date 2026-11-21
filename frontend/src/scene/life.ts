@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GOLD, PAD_TOP, box } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Place } from '../model/layout'
@@ -72,24 +73,19 @@ function canopy(): THREE.Object3D {
   return new THREE.Group().add(cloth, cords)
 }
 
-/** A little cart that runs by itself: a flat bed on four wheels, with a yellow lamp at the front. */
+/**
+ * A little cart that runs by itself: a flat bed on four wheels, with a yellow lamp at the front. The bed and its wheels
+ * are one shape: many carts run at once during a replay, each drawn twice, the lamp and the rest.
+ */
 function cart(): THREE.Object3D {
   const metal = new THREE.MeshStandardMaterial({ color: 0x4d5560, flatShading: true })
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.4), metal)
-  bed.position.y = 0.09
   const wheel = new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8).rotateZ(Math.PI / 2)
-  const wheels = [-1, 1].flatMap((x) =>
-    [-1, 1].map((z) => {
-      const part = new THREE.Mesh(wheel, metal)
-      part.position.set(x * 0.17, 0.05, z * 0.13)
-      return part
-    }),
-  )
+  const wheels = [-1, 1].flatMap((x) => [-1, 1].map((z) => wheel.clone().translate(x * 0.17, 0.05, z * 0.13)))
+  const body = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(0.34, 0.05, 0.4).translate(0, 0.09, 0).toNonIndexed(), ...wheels.map((each) => each.toNonIndexed())]), metal)
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false }))
   lamp.position.set(0, 0.1, 0.21)
-  const whole = new THREE.Group().add(bed, lamp, ...wheels)
-  whole.traverse((part) => (part.castShadow = true))
-  return whole
+  body.castShadow = true
+  return new THREE.Group().add(body, lamp)
 }
 
 /** A place on the plaza, where one stands on the very hexagon one walks to. */

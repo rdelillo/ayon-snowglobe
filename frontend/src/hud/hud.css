@@ -229,30 +229,23 @@
   box-shadow: 0 0 6px #fff;
 }
 
-#timeline .speeds {
-  display: flex;
+/* Play, in gold: the one thing to press to see the time go by. */
+#timeline .play {
   flex: none;
-  padding: 2px;
-  background: var(--field);
-  border-radius: 999px;
-}
-
-#timeline .speeds button {
-  height: 26px;
-  font-size: 10px;
-  color: var(--muted);
-  background: none;
-  border: none;
-}
-
-#timeline .speeds button[aria-pressed='true'] {
   color: var(--on-accent);
   background: var(--accent);
+  border-color: var(--accent);
 }
 
-#timeline .speeds button:disabled {
-  opacity: 0.45;
-  cursor: default;
+#timeline .play:hover {
+  color: var(--on-accent);
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+#timeline .speed {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 #timeline .period {

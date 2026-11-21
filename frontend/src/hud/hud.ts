@@ -229,9 +229,6 @@ const live = element('button', 'live')
 live.append(element('i'), 'LIVE')
 const clock = element('b', 'clock')
 clock.title = ABOUT
-const again = element('button', 'again', '↺')
-again.title = 'Replay the stretch of time shown (R)'
-again.setAttribute('aria-label', again.title)
 const track = element('input')
 track.type = 'range'
 track.max = '1000'
@@ -243,24 +240,18 @@ const rail = element('div', 'rail')
 const peek = element('span', 'peek')
 peek.hidden = true
 rail.append(marks, track, peek)
-// Pause, then the speeds of a replay, as in a game.
+// Play, as on any player: live, it replays the stretch of time shown; during a replay, it pauses it and plays it on.
+// Beside it during a replay, its speed: each press goes to the next.
 const SPEEDS = [1, 2, 4]
 const SPEED_KEY = 'village-replay-speed'
-const pause = element('button', '', '⏸')
-pause.title = 'Pause the replay'
-const paces = SPEEDS.map((speed, nth) => {
-  const button = element('button', '', '▶'.repeat(nth + 1))
-  button.title = `Replay at ×${speed}`
-  return button
-})
-const speeds = element('div', 'speeds')
-speeds.append(pause, ...paces)
-for (const button of [pause, ...paces]) button.setAttribute('aria-label', button.title)
+const playButton = element('button', 'play')
+const speed = element('button', 'speed')
+speed.title = 'Speed of the replay: press for faster'
 const period = element('button', 'period')
 const periods = element('div', 'spans')
 periods.hidden = true
 period.onclick = () => (periods.hidden = !periods.hidden)
-timeline.append(live, clock, again, rail, speeds, period, periods)
+timeline.append(live, clock, playButton, rail, speed, period, periods)
 tools.before(timeline)
 // Out of a replay, the clock is the real one.
 setInterval(() => !current && (clock.textContent = hourAt(Date.now())), 10_000)
@@ -293,30 +284,30 @@ interface Timeline {
   hourAt: (fraction: number) => string
 }
 
-/** Show which speed the replay runs at, or that it is paused. */
+/** What replays the stretch of time shown, out of a replay: given by the village. */
+let replayShown = () => {}
+/** Show what play does now, and the speed of a replay. */
 function showSpeeds() {
-  pause.setAttribute('aria-pressed', String(!!current && isPaused))
-  paces.forEach((button, nth) => button.setAttribute('aria-pressed', String(!!current && !isPaused && nth === pace)))
-  for (const button of [pause, ...paces]) button.disabled = !current
+  const isPlaying = !!current && !isPaused
+  playButton.textContent = isPlaying ? '⏸' : '▶'
+  playButton.title = !current ? 'Replay (R)' : isPlaying ? 'Pause the replay' : 'Play the replay on'
+  playButton.setAttribute('aria-label', playButton.title)
+  speed.hidden = !current
+  speed.textContent = `×${SPEEDS[pace]}`
 }
-pause.onclick = () => {
-  if (!current) return
+playButton.onclick = () => {
+  if (!current) return replayShown()
   isPaused = !isPaused
   current.onPause(isPaused)
   showSpeeds()
 }
-paces.forEach((button, nth) => {
-  button.onclick = () => {
-    if (!current) return
-    pace = nth
-    store(SPEED_KEY, String(SPEEDS[pace]))
-    current.onSpeed(SPEEDS[pace])
-    // A speed picked while paused goes on at that speed.
-    if (isPaused) current.onPause(false)
-    isPaused = false
-    showSpeeds()
-  }
-})
+speed.onclick = () => {
+  if (!current) return
+  pace = (pace + 1) % SPEEDS.length
+  store(SPEED_KEY, String(SPEEDS[pace]))
+  current.onSpeed(SPEEDS[pace])
+  showSpeeds()
+}
 
 /** Offer the rail of a replay, at the speed last chosen; without one, the bar is back to the real time. */
 export function offerTimeline(bar?: Timeline) {
@@ -410,8 +401,7 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
   live.title = isLive ? 'Live: today as it goes' : shown === 'live' ? 'Back to live: the end of the replay' : 'Back to live: today as it goes'
   live.setAttribute('aria-label', live.title)
   live.onclick = () => (shown !== 'live' ? onPick?.('live') : current?.onSeek(1, false))
-  again.hidden = isReplaying
-  again.onclick = () => onPick?.(shown)
+  replayShown = () => onPick?.(shown)
   period.textContent = `${nameOf(shown)} ▾`
   period.title = 'The stretch of time shown'
   periods.replaceChildren(

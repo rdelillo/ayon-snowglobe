@@ -35,10 +35,10 @@ the light is that hour's. A stretch without a publish is cut to five minutes. Th
 of the day as the clock passes them: its first version, the first of each department, the 100th. When the
 last box is in, a red box goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live. A bar of time at the foot of the screen, as the speeds of a city builder,
-shows LIVE while today goes on, the clock, ↺ to replay, and the stretch of time shown: today, the last 24 hours or the last 7 days,
-each replayed whole, or **since the start**: the village is built from nothing, each workshop opening with its first version
-and growing onto more lots at its 25th and 200th, one step after the other, the quiet stretches between them squeezed away;
-then today, live. For it, AYON is asked once for the dates of the first 200 versions of each workshop, nothing more. Each browser remembers, for the day, the last version you saw:
+shows LIVE while today goes on, the clock, ▶ to replay, and the stretch of time shown: today, the last 24 hours or the last 7 days,
+each replayed whole, or **since the start**: the village is built from nothing, the first versions of each workshop (up to its
+200th) replayed in order, boxes leaving for the plaza, each workshop opening with its first version and growing onto more
+lots at its 25th and 200th, the quiet stretches between them squeezed away; then today, live. For it, AYON is asked once for the dates of the first 200 versions of each workshop, nothing more. Each browser remembers, for the day, the last version you saw:
 coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
@@ -57,8 +57,8 @@ sent back, a green light shows someone at work (a workfile saved in the last hal
 lights the ground of the workshops by one thing: their activity over the span shown (from green to red), what was sent back
 (red) or what is in review (gold); each sign then says its number, and a legend under the tools says what is shown. Workshops that made the most to date
 take a larger parcel, built behind scaffolding. During a replay, the bar of time shows where it
-is in the day along a rail, with a mark for each box in its colour: drag it to go back or forth, hold it, pause it,
-run it two or four times faster, or press LIVE to go back to today; over several days, each midnight is marked on it. A workshop that grows onto a new lot
+is in the day along a rail, with a mark for each box in its colour: drag it to go back or forth, hold it, pause it
+and play it on with the same button, press the speed for two or four times faster, or press LIVE to go back to today; over several days, each midnight is marked on it. A workshop that grows onto a new lot
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day (never naming a person); it also comes by itself at
 the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. The photo button saves a picture of
