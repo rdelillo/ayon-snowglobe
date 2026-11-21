@@ -38,8 +38,13 @@ const LAKE = 20_000
 const FLOAT_S = 1.6
 /** Shadows are drawn only when the camera is closer than this: from further they are too small to see, and cost as much as the map itself. */
 const SHADOWS_WITHIN = 200
-/** Clicks are read half-way up the buildings rather than on the ground: a click on a roof must not land on the hexagon behind. */
-const CLICK_HEIGHT = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.6)
+/**
+ * A click is looked for from high to low: at each of these heights, over the hexagon the ray passes there, is something
+ * standing that tall? So a click on a roof is on its building, not on the hexagon behind it.
+ */
+const CLICK_HEIGHTS = [3, 2.4, 1.8, 1.2, 0.6].map((height) => new THREE.Plane(new THREE.Vector3(0, 1, 0), -height))
+/** Low places, as a pile or a pad, stand this tall for a click. */
+const LOW = 0.6
 
 type OnFrame = (seconds: number, delta: number) => void
 /** What is at a point of the map: a few words about it, shown when the pointer is over it, and what a click on it does. */
@@ -49,6 +54,8 @@ export interface Target {
   /** Where it stands and how far it reaches, in hexagon widths: a ring shows there while it is pointed at. */
   at?: THREE.Vector3
   reach?: number
+  /** How tall it stands: a click that far up over its hexagon is on it. Low places, as a pile, are only found near the ground. */
+  height?: number
   /** The buildings it is, lit up while it is pointed at, in place of the ring. */
   shapes?: Shape[]
   /** What feeds it, from where to where: drawn as moving lines while it is pointed at, as a production chain. */
@@ -597,8 +604,12 @@ export class World {
         if (Math.hypot(x - event.clientX, y - event.clientY) < FOLLOW_PX) return { hint: `${name} · click to follow`, onClick: () => this.follow(thing) }
       }
       ray.setFromCamera(new THREE.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), this.camera)
-      const point = ray.ray.intersectPlane(CLICK_HEIGHT, new THREE.Vector3())
-      return point ? this.pick(point) : undefined
+      for (const plane of CLICK_HEIGHTS) {
+        const point = ray.ray.intersectPlane(plane, new THREE.Vector3())
+        const target = point && this.pick(point)
+        if (target && (target.height ?? LOW) >= -plane.constant) return target
+      }
+      return undefined
     }
     canvas.addEventListener('pointerdown', (event) => {
       pressedAt = { x: event.clientX, y: event.clientY }

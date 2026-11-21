@@ -108,6 +108,9 @@ interface Timelapse {
 const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', others: 'murmur' }
 const HEARD_WITHIN = 9
 
+/** The church stands this tall, its star included: a click on its spire is on it. */
+const CHURCH_HEIGHT = 3
+
 /** The colours a layer of the map lights the ground in: the activity from quiet to busy, what was sent back, what is in review. */
 const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]
 const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xe8452f, 0xffd75e]
@@ -646,7 +649,7 @@ export class VillageLife {
      * Something at `hex` that holds some of the day's versions: `say` tells how many, a click lists them.
      * `isThere` tells whether it stands there now: a lot answers only once its workshop has spread onto it.
      */
-    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links'> => ({}), isWorkshop = false) => {
+    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links' | 'height'> => ({}), isWorkshop = false) => {
       targets.set(keyOf(hex), () => {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
@@ -654,7 +657,7 @@ export class VillageLife {
         return count ? { hint: `${say(count)} · click to open`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
       })
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`)
+    offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
     offer(place.stock, 'Pile', () => true, (count) => {
       const { full, loose, toNext } = cartloads(count)
       const filled = full ? `: ${full} cartload${full === 1 ? '' : 's'} + ${loose}` : ''
@@ -665,15 +668,15 @@ export class VillageLife {
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const { full } = cartloads(count)
       return `Warehouse · ${full}${this.isCut ? '+' : ''} cartload${full === 1 ? '' : 's'} put away ${this.words} (${this.counted(full * CARTLOAD)})`
-    })
+    }, undefined, undefined, () => ({ height: 1.4 }))
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       // What its screen shows, once what became of the versions is told: not during a replay, which would spoil its end.
       const shown = this.areFatesTold ? this.onTheScreen() : undefined
       return `Open-air review · ${this.counted(count)} in a review session${shown ? ` · on screen: ${shown.name}, ${shown.status}` : ''}`
-    })
+    }, undefined, undefined, () => ({ height: 2.6 }))
     offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${this.counted(count)} dropped ${this.words}`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered ${this.words}`)
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered ${this.words}`, undefined, undefined, () => ({ height: 2.6 }))
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count}${this.isCut ? '+' : ''} of the versions published ${this.words} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     this.undo.push(
@@ -707,7 +710,9 @@ export class VillageLife {
         const users = new Set(publishes.filter((publish) => publish.inputs.includes(taskType)).map((publish) => publish.taskType ?? ''))
         const others = (taskTypes: Set<string>) => [...taskTypes].filter((other) => other !== taskType && this.roofs.has(other))
         const link = (from: string, to: string) => ({ from: this.roofs.get(from)!, to: this.roofs.get(to)! })
-        return { shapes: this.growth.shapesOf(taskType), links: [...others(suppliers).map((input) => link(input, taskType)), ...others(users).map((user) => link(taskType, user))] }
+        // As tall as its roof, which grows with it: a click on it is on the workshop.
+        const height = this.roofs.get(taskType)!.y
+        return { shapes: this.growth.shapesOf(taskType), links: [...others(suppliers).map((input) => link(input, taskType)), ...others(users).map((user) => link(taskType, user))], height }
       }
       offer(spot, taskType, holds, say, undefined, closer, shapes, true)
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
