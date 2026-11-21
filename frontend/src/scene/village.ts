@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsUpTo, fetchFolderPaths, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -9,6 +9,7 @@ import { announce, clearFeed, warn } from '../hud/feed'
 import { moveTimeline, offerLayers, offerReplay, offerTimeline, showLegend, showReplayClock, type Layer } from '../hud/hud'
 import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger, type Overview } from '../hud/ledger'
+import { LOT_STEPS } from '../model/growth'
 import { hideRecap, showRecap } from '../hud/recap'
 import { distance, downriver, keyOf, neighbours } from '../model/layout'
 import { recall, remember } from '../memory'
@@ -111,6 +112,15 @@ const HEARD_WITHIN = 9
 const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]
 const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xe8452f, 0xffd75e]
 
+/** The history of the village, since the start, moves on one step this often: a workshop opens, or grows onto another lot. */
+const HISTORY_STEP_MS = 1100
+/** A moment of the history of the village: a workshop reaches a count of versions, its first or that of a new lot. */
+interface Milestone {
+  at: number
+  taskType: string
+  count: number
+}
+
 /** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
 const NAMES_MS = 10_000
 
@@ -173,6 +183,12 @@ export class VillageLife {
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
+  /** The stretch of time shown: today live, the last day or week; since the start is today, after the history of the village. */
+  private readonly span: Span
+  /** Whether the village is shown since the start: its history plays first, from its first version. */
+  private readonly isFromTheStart: boolean
+  /** The history of the village while it plays: its milestones, how far it has gone, how fast, and each workshop's count by then. */
+  private history?: { milestones: Milestone[]; next: number; elapsed: number; speed: number; isPaused: boolean; counts: Map<string, number> }
   /** The layer of the map shown: the ground of the workshops is lit by what it counts. */
   private layer: Layer = ''
   /** The folders the view is narrowed to, as picked in AYON's tree beside the tab; none for the whole project. */
@@ -224,11 +240,13 @@ export class VillageLife {
     private readonly session: Session,
     private readonly project: Project,
     site: Site,
-    /** The stretch of time shown: today as it goes, or the last day or week seen again; `onSpan` shows another. */
-    private readonly span: Span = 'live',
+    /** The stretch of time shown: today as it goes, or the last day or week seen again, or since the start; `onSpan` shows another. */
+    picked: Span = 'live',
     private readonly onSpan: (span: Span) => void = () => {},
   ) {
-    this.village = { project: project.name, since: SPANS[span].startAt(Date.now()), publishes: [] }
+    this.span = picked === 'all' ? 'live' : picked
+    this.isFromTheStart = picked === 'all'
+    this.village = { project: project.name, since: SPANS[this.span].startAt(Date.now()), publishes: [] }
     const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
     this.setting = { world, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
@@ -324,9 +342,15 @@ export class VillageLife {
 
   /** A span picked in the replay menu: the one shown is seen again from its start, another is shown instead. */
   private pickSpan(span: Span) {
-    if (span !== this.span) return this.leave(() => this.onSpan(span))
+    // Since the start is played again from its start, as any other span.
+    if (span !== this.shownSpan || span === 'all') return this.leave(() => this.onSpan(span))
     if (this.village.publishes.length > 1) return this.replayDay()
     warn(`Not enough versions ${this.words} to replay.`)
+  }
+
+  /** The span the bar of time shows: since the start while the history plays, then today. */
+  private get shownSpan(): Span {
+    return this.history ? 'all' : this.span
   }
 
   /** The span shown, in words: 'today', 'in the last 7 days'. */
@@ -404,7 +428,7 @@ export class VillageLife {
       this.showClock()
     }
     // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
-    if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
+    if (this.stock) offerReplay((span) => this.pickSpan(span), this.shownSpan, this.replaying > 0 || !!this.history)
     if (this.ledger) {
       const listed = publishes.filter(this.ledger.holds).reverse()
       const { title, isPlace, isWorkshop } = this.ledger
@@ -538,7 +562,7 @@ export class VillageLife {
   }
 
   /** What pointing at the news of a version does: light up its workshop's buildings, as from a ledger. */
-  private lights({ taskType }: Publish): (isOn: boolean) => void {
+  private lights({ taskType }: Pick<Publish, 'taskType'>): (isOn: boolean) => void {
     return (isOn) => this.world.outline(isOn && taskType ? this.growth.shapesOf(taskType) : [])
   }
 
@@ -694,7 +718,7 @@ export class VillageLife {
       const key = event.key.toLowerCase()
       // Any key but D hands the village back from the showcase.
       if (key !== 'd' && showing) stopShowcase()
-      if (key === 'r' && this.replaying === 0 && this.stock) this.pickSpan(this.span)
+      if (key === 'r' && this.replaying === 0 && !this.history && this.stock) this.pickSpan(this.span)
       else if ((key === 'arrowleft' || key === 'arrowright') && this.timelapse) {
         const { at, lasts } = this.timelapse
         this.seek(Math.min(1, Math.max(0, at / lasts + (key === 'arrowleft' ? -ARROW_STEP : ARROW_STEP))), false)
@@ -753,7 +777,7 @@ export class VillageLife {
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
-    this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight())
+    this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight(), () => (this.history = undefined))
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
     this.windows = new Windows(world)
@@ -877,9 +901,12 @@ export class VillageLife {
       announce(`The ${taskType} workshop grows onto ${lots} lots: ${versions(count)} to date.`)
       this.world.float('▲', this.growth.middleOf(taskType).setY(2.4), this.setting.wrappingOf(taskType))
     }
-    // Until AYON has counted, the workshops stay as they are.
-    if (this.madeBefore) this.growth.show(new Map([...this.signs.keys()].map((taskType) => [taskType, this.madeToDate(taskType)!])), grown)
-    this.isGrowthTold = this.isTold && !!this.madeBefore
+    // While the history plays, each workshop is as it was then, not built before its first version.
+    // Otherwise, until AYON has counted, the workshops stay as they are.
+    if (this.history) this.growth.show(this.history.counts, grown, true)
+    else if (this.madeBefore) this.growth.show(new Map([...this.signs.keys()].map((taskType) => [taskType, this.madeToDate(taskType)!])), grown)
+    // The growth seen while the history plays is the history's: it tells it itself.
+    this.isGrowthTold = this.isTold && !!this.madeBefore && !this.history
     const cut = this.isCut ? '+' : ''
     const { layer } = this
     // What each workshop counts for the layer shown, and the colour its ground is lit in, if any.
@@ -897,6 +924,8 @@ export class VillageLife {
       const { spot, gate } = this.setting.site.village.departments.get(taskType)!
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !!sessions.get(taskType)?.length)
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut })
+      // A workshop not built yet in the history has no sign either.
+      sign.hidden = !!this.history && !this.history.counts.get(taskType)
     }
     // The whole count, also of versions of no workshop; what became of the versions is told at the end of a replay.
     const tally = tallyOf(publishes, this.rules)
@@ -1133,6 +1162,12 @@ export class VillageLife {
    * On a later one, what was published by then is already in the pile: only what is new since is replayed.
    */
   private showDay(day: Publish[]) {
+    // Since the start, the history of the village plays instead of the day: today's versions are in the pile already.
+    if (this.isFromTheStart) {
+      for (const publish of day) this.stocked.add(publish.id)
+      this.stockUp()
+      return void this.playHistory()
+    }
     // What the player last saw counts for today only: another span is replayed whole.
     const seen = this.span === 'live' ? recall()[this.village.project] : undefined
     const isNew = (publish: Publish) => publish.publishedAt > (seen?.upTo ?? 0)
@@ -1140,6 +1175,75 @@ export class VillageLife {
     const news = day.filter(isNew)
     if (seen) announce(news.length ? `Since your last look at ${hourAt(seen.at)}: ${versions(news.length)}` : `Nothing new since your last look at ${hourAt(seen.at)}.`)
     this.showArrivals(news, 'day')
+  }
+
+  /**
+   * The history of the village since its first version: each workshop opens with its first version and grows onto more lots
+   * as it reaches more versions, one milestone after the other, the long quiet stretches between them squeezed away.
+   * AYON is asked once, for the dates of the first versions of each workshop only.
+   */
+  private async playHistory() {
+    const taskTypes = this.project.departments.map(({ taskType }) => taskType)
+    const firsts = await fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch(() => undefined)
+    if (this.hasLeft) return
+    if (!firsts) return warn('The history of the village could not be read.')
+    const milestones = [...firsts]
+      .flatMap(([taskType, times]) => [1, ...LOT_STEPS].filter((count) => times.length >= count).map((count) => ({ at: times[count - 1], taskType, count })))
+      .sort((one, other) => one.at - other.at)
+    if (!milestones.length) return announce('No version yet: the village is still to be built.')
+    const history = { milestones, next: 0, elapsed: 0, speed: 1, isPaused: false, counts: new Map<string, number>() }
+    this.history = history
+    this.isGrowthTold = false
+    const dateOf = (time: number) => new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
+    /** The village as it was after its first `count` milestones; the last of them told when it is seen happening. */
+    const reach = (count: number, isSeen: boolean) => {
+      history.counts = new Map(milestones.slice(0, count).map(({ taskType, count }) => [taskType, count]))
+      const last = milestones[count - 1]
+      if (isSeen && last) {
+        announce(`${dateOf(last.at)} · The ${last.taskType} workshop ${last.count === 1 ? 'opens' : `reaches ${versions(last.count)}`}`, undefined, last.at, this.lights(last))
+        this.world.float('▲', this.growth.middleOf(last.taskType).setY(2.4), this.setting.wrappingOf(last.taskType))
+      }
+      showReplayClock(dateOf((last ?? milestones[0]).at), `${count} of ${milestones.length} steps of the village's history`)
+      this.showSigns()
+    }
+    const length = (milestones.length + 1) * HISTORY_STEP_MS
+    offerTimeline({
+      onSeek: (fraction, isHeld) => {
+        history.elapsed = fraction * length
+        history.next = Math.min(milestones.length, Math.floor(history.elapsed / HISTORY_STEP_MS))
+        history.isPaused = isHeld
+        reach(history.next, false)
+        if (!isHeld && fraction >= 1) this.endHistory()
+      },
+      onSpeed: (speed) => (history.speed = speed),
+      versions: milestones.map(({ taskType, count }, nth) => ({ at: ((nth + 1) * HISTORY_STEP_MS) / length, color: this.setting.wrappingOf(taskType), name: `${taskType} · ${versions(count)}`, taskType })),
+      onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
+      days: [],
+      hourAt: (fraction) => dateOf(milestones[Math.min(milestones.length - 1, Math.max(0, Math.floor((fraction * length) / HISTORY_STEP_MS) - 1))].at),
+    })
+    this.updateHud()
+    reach(0, false)
+    const stop = this.world.onFrame((_seconds, delta) => {
+      if (this.history !== history) return stop()
+      // A hidden tab waits: a history is to be seen.
+      if (history.isPaused || document.hidden) return
+      history.elapsed += delta * 1000 * history.speed
+      while (history.next < milestones.length && history.elapsed >= (history.next + 1) * HISTORY_STEP_MS) reach(++history.next, true)
+      moveTimeline(Math.min(1, history.elapsed / length))
+      if (history.elapsed >= length) this.endHistory()
+    })
+  }
+
+  /** The history has played: the village is today's, live. */
+  private endHistory() {
+    if (!this.history) return
+    this.history = undefined
+    // The village of today, after its history, is no growth seen live.
+    this.isGrowthTold = false
+    offerTimeline()
+    this.world.outline([])
+    this.updateHud()
+    this.showSigns()
   }
 
   /**

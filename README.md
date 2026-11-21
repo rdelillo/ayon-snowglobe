@@ -35,7 +35,9 @@ of the day as the clock passes them: its first version, the first of each depart
 last box is in, a red box goes back to each workshop that had some sent back, and the
 canoe leaves with the day's deliveries. Then the village goes live. A bar of time at the foot of the screen, as the speeds of a city builder,
 shows LIVE while today goes on, the clock, ↺ to replay, and the stretch of time shown: today, the last 24 hours or the last 7 days,
-each replayed whole. Each browser remembers, for the day, the last version you saw:
+each replayed whole, or **since the start**: the village is built from nothing, each workshop opening with its first version
+and growing onto more lots at its 25th and 200th, one step after the other, the quiet stretches between them squeezed away;
+then today, live. For it, AYON is asked once for the dates of the first 200 versions of each workshop, nothing more. Each browser remembers, for the day, the last version you saw:
 coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.

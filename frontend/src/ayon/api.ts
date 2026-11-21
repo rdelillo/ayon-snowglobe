@@ -68,6 +68,22 @@ export async function fetchCountsUpTo(session: Session, project: string, taskTyp
   return new Map(taskTypes.map((taskType, nth) => [taskType, data.project[`t${nth}`].fieldStats[0]?.count ?? 0]))
 }
 
+/**
+ * When each task type published its first versions, oldest first, at most `most` of them: when its workshop opened
+ * and when it grew. One request, of dates only.
+ */
+export async function fetchFirstVersions(session: Session, project: string, taskTypes: string[], most: number): Promise<Map<string, number[]>> {
+  if (!taskTypes.length) return new Map()
+  const firsts = taskTypes.map((_, nth) => `t${nth}: versions(first: ${most}, sortBy: "createdAt", filter: $filter, taskFilter: $task${nth}) { edges { node { createdAt } } }`)
+  const variables = Object.fromEntries(taskTypes.map((taskType, nth) => [`task${nth}`, JSON.stringify({ conditions: [{ key: 'taskType', operator: 'eq', value: taskType }] })]))
+  const data = await query<{ project: Record<string, { edges: { node: { createdAt: string } }[] }> }>(
+    session,
+    `query ($project: String!, $filter: String, ${taskTypes.map((_, nth) => `$task${nth}: String`).join(', ')}) { project(name: $project) { ${firsts.join(' ')} } }`,
+    { project, filter: JSON.stringify({ conditions: [NOT_HERO] }), ...variables },
+  )
+  return new Map(taskTypes.map((taskType, nth) => [taskType, data.project[`t${nth}`].edges.map(({ node }) => Date.parse(node.createdAt))]))
+}
+
 /** The paths of folders, from their ids: '/sq01/sh010'. */
 export async function fetchFolderPaths(session: Session, project: string, ids: string[]): Promise<string[]> {
   if (!ids.length) return []

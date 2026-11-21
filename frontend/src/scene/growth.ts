@@ -129,7 +129,7 @@ function outline(middles: THREE.Vector3[]): THREE.BufferGeometry {
  * `onSize` is told where the top of its building now is, for its sign to follow.
  */
 export class Growth {
-  private readonly shown = new Map<string, { size: number; lots: number; parcel?: THREE.Object3D }>()
+  private readonly shown = new Map<string, { size: number; lots: number; isBuilt: boolean; parcel?: THREE.Object3D }>()
   /** The parcels lit for a layer of the map, in which colour, over how many lots. */
   private readonly lit = new Map<string, { color: number; lots: number; ground: THREE.Object3D }>()
 
@@ -139,14 +139,18 @@ export class Growth {
     private readonly onSize: (taskType: string, top: THREE.Vector3) => void,
   ) {}
 
-  /** Show each workshop at the size of what it made to date; `made` gives the count of each. `onGrown` is told of each that takes more lots. */
-  show(made: Map<string, number>, onGrown: (taskType: string, lots: number, count: number) => void = () => {}) {
+  /**
+   * Show each workshop at the size of what it made to date; `made` gives the count of each. `onGrown` is told of each
+   * that takes more lots. `isFromNothing`: a workshop that made nothing is not built yet, as at the start of its history.
+   */
+  show(made: Map<string, number>, onGrown: (taskType: string, lots: number, count: number) => void = () => {}, isFromNothing = false) {
     for (const [taskType, workshop] of this.workshops) {
       const count = made.get(taskType) ?? 0
-      const lots = Math.min(lotsFor(count) - 1, workshop.yard.length)
-      const shown = this.shown.get(taskType) ?? { size: 1, lots: 0 }
+      const isBuilt = !isFromNothing || count > 0
+      const lots = isBuilt ? Math.min(lotsFor(count) - 1, workshop.yard.length) : 0
+      const shown = this.shown.get(taskType) ?? { size: 1, lots: 0, isBuilt: true }
       this.shown.set(taskType, shown)
-      if (lots !== shown.lots) {
+      if (lots !== shown.lots || isBuilt !== shown.isBuilt) {
         // The lots it covers are cleared of their trees; those it leaves grow them back.
         workshop.yard.forEach((_, lot) => workshop.clear(lot, lot < lots))
         if (shown.parcel) {
@@ -154,11 +158,13 @@ export class Growth {
           ;(shown.parcel.userData.edge as THREE.Mesh).geometry.dispose()
         }
         shown.parcel = lots ? this.lay(workshop, lots, shown.lots) : undefined
-        workshop.own(!lots)
+        // A workshop not built yet has nothing on its lot either.
+        workshop.own(isBuilt && !lots)
         if (lots > shown.lots) onGrown(taskType, lots + 1, count)
         shown.lots = lots
+        shown.isBuilt = isBuilt
       }
-      const size = lots ? MAIN[lots] : sizeFor(count)
+      const size = !isBuilt ? 0.01 : lots ? MAIN[lots] : sizeFor(count)
       if (size !== shown.size) this.grow(workshop.resize, shown.size, size)
       shown.size = size
       this.onSize(taskType, toWorld(workshop.spot, workshop.height * size))
