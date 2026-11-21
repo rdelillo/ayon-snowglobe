@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { distance, keyOf, neighbours, type Hex, type Land as Ground } from '../model/layout'
+import { distance, keyOf, neighbours, towards, type Hex, type Land as Ground } from '../model/layout'
 import { toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
@@ -46,7 +46,7 @@ const plainOf = (color: number) => {
 export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, church: Hex): Map<Quarter, THREE.Vector3> {
   const shown = new Map<Quarter, THREE.Vector3>()
   // The streets that leave the plaza: where a land's gate can stand, each used once.
-  const entrances = neighbours(church).flatMap((side) => neighbours(side).filter((hex) => distance(hex, church) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))).map((hex) => ({ hex, from: side })))
+  const entrances = neighbours(church).flatMap((side) => neighbours(side).filter((hex) => distance(hex, church) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))?.includes(towards(side, hex))).map((hex) => ({ hex, from: side })))
   const taken = new Set<string>()
   const lands = new Map<Quarter, THREE.Vector3[]>()
   for (const [taskType, roof] of roofs) lands.set(quarterOf(taskType), [...(lands.get(quarterOf(taskType)) ?? []), roof])

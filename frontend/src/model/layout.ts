@@ -150,8 +150,8 @@ export interface Place {
 /**
  * A village grows around its church, which stands in the middle of a plaza with the warehouse,
  * the review ground, the pile of the day and the campfire. Streets leave the plaza and wind outwards,
- * branch, end at a door or a square, and open here and there on a small square; the departments line them,
- * the first ones nearest the church. A lane leaves southwards for the bridge, a road westwards for the mill.
+ * branch, and each leads to a door; here and there one opens on a small square; the departments line them,
+ * the first ones nearest the church. A lane leaves southwards for the bridge, a road westwards for the landing pad and the mill.
  */
 export interface VillagePlan {
   church: Hex
@@ -169,7 +169,7 @@ export interface VillagePlan {
   yards: Map<string, Hex[]>
   /** The mill, by the wheat fields at the end of the road that leaves the village westwards. */
   mill: Place
-  /** The landing pad, across that road from the mill, out of the village: what comes from the sky comes down there. */
+  /** The landing pad, on the road to the mill just out of the village, alone on its lawn: what comes from the sky comes down there. */
   pad: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
   dock: Place
@@ -198,7 +198,7 @@ function ringOf(centre: Hex, radius: number): Hex[] {
 }
 
 /** The direction that leads from a hexagon to a neighbour of it. */
-const towards = (from: Hex, to: Hex) => DIRECTIONS.findIndex(({ q, r }) => from.q + q === to.q && from.r + r === to.r)
+export const towards = (from: Hex, to: Hex) => DIRECTIONS.findIndex(({ q, r }) => from.q + q === to.q && from.r + r === to.r)
 export const neighbours = (hex: Hex) => DIRECTIONS.map((_, direction) => step(hex, direction))
 
 /** A repeatable run of pseudo-random numbers in [0, 1): the same seed, the same village. */
@@ -493,7 +493,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   // A canal ends where its street stops going on; one left too short is no canal.
   const canalsKept = canals
     .map((canal) => {
-      const end = canal.findIndex((hex, nth) => nth > 0 && !used.has(linkOf(keyOf(canal[nth - 1]), keyOf(hex))) && !(plazaKeys.has(keyOf(canal[nth - 1])) && plazaKeys.has(keyOf(hex))))
+      const end = canal.findIndex((hex, nth) => nth > 0 && !used.has(linkOf(keyOf(canal[nth - 1]), keyOf(hex))))
       return end < 0 ? canal : canal.slice(0, end)
     })
     .filter((canal) => canal.length >= 3)

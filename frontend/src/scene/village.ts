@@ -46,7 +46,6 @@ const LIVE_GAP_MS = 1800
 const LIVE_BACKLOG_MS = 30_000
 /** When the replay ends, what became of the day's versions is shown one thing after the other, this far apart. */
 const VERDICT_MS = 600
-/** The canoe that takes the whole day's deliveries away rises its count in this colour. */
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
@@ -119,9 +118,8 @@ const [HISTORY_MS, MOST_WALKED] = [45_000, 80]
 /** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
 const NAMES_MS = 10_000
 
-/** The project's rules, and the dates of the first versions of its workshops, asked once per page: a span changed asks them no more. */
+/** The project's rules, asked once per page: a span changed asks them no more. */
 let rulesAsked: Promise<Rules> | undefined
-let firstsAsked: Promise<Map<string, number[]>> | undefined
 /** Should the project's rules not come, they are asked again after this long. */
 const OPEN_RETRY_MS = 30_000
 
@@ -191,7 +189,7 @@ export class VillageLife {
   /** Whether the village is shown since the start: its history plays first, from its first version. */
   private readonly isFromTheStart: boolean
   /** The history of the village while it plays: its milestones, how far it has gone, how fast, and each workshop's count by then. */
-  private history?: { moments: { at: number; taskType: string; count: number }[]; next: number; elapsed: number; length: number; speed: number; isPaused: boolean; counts: Map<string, number>; seek: (fraction: number) => void }
+  private history?: { moments: { at: number; taskType: string; count: number }[]; next: number; elapsed: number; length: number; shown: string; speed: number; isPaused: boolean; counts: Map<string, number>; seek: (fraction: number) => void }
   /** The layer of the map shown: the ground of the workshops is lit by what it counts. */
   private layer: Layer = ''
   /** The folders the view is narrowed to, as picked in AYON's tree beside the tab; none for the whole project. */
@@ -357,7 +355,7 @@ export class VillageLife {
     if (this.history && span === 'live') return this.endHistory()
     // Since the start is played again from its start, as any other span.
     if (span !== this.shownSpan || span === 'all') return this.leave(() => this.onSpan(span))
-    if (this.timelapse) return this.seek(0, false)
+    if (this.timelapse) return this.seek(0, this.timelapse.paused !== undefined)
     if (this.village.publishes.length > 1) return this.replayDay()
     warn(`Not enough versions ${this.words} to replay.`)
   }
@@ -734,8 +732,8 @@ export class VillageLife {
     // the arrows move a replay back or forth, D starts the showcase. Not while something is being typed or chosen.
     const onKey = (event: KeyboardEvent) => {
       if (isTyping(event)) return
-      // On a button, the space bar and the arrows are the button's: pressing it, moving through a menu.
-      if (event.target instanceof HTMLButtonElement && (event.key === ' ' || event.key.startsWith('Arrow'))) return
+      // On a button, the space bar is the button's; the arrows are the period menu's, moving through it.
+      if (event.target instanceof HTMLButtonElement && (event.key === ' ' || (event.key.startsWith('Arrow') && event.target.closest('.spans')))) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const key = event.key.toLowerCase()
       // Any key but D hands the village back from the showcase.
@@ -746,7 +744,7 @@ export class VillageLife {
         if (this.history) this.history.seek(Math.min(1, Math.max(0, this.history.elapsed / this.history.length + step)))
         else {
           const { at, lasts } = this.timelapse!
-          this.seek(Math.min(1, Math.max(0, at / lasts + step)), false)
+          this.seek(Math.min(1, Math.max(0, at / lasts + step)), this.timelapse!.paused !== undefined)
         }
       } else if (key === ' ') {
         event.preventDefault()
@@ -801,7 +799,7 @@ export class VillageLife {
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
-    this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight(), () => (this.history = undefined))
+    this.undo.push(() => this.harbour.moor(), () => this.releaseLight(), () => (this.history = undefined))
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world)
     this.windows = new Windows(world)
@@ -1097,6 +1095,8 @@ export class VillageLife {
       this.tellMoments(this.timelapse.told, Infinity)
       this.releaseLight()
       this.updateHud()
+      // Held to the end, then let go: no box is left to arrive and end the replay, so it ends here.
+      if (!this.replaying && this.isVerdictDue) return this.endReplay()
       return this.showSigns()
     }
     this.upTo = minuteEndOf(clock)
@@ -1215,16 +1215,11 @@ export class VillageLife {
    * The history of the village since its first version, played as a replay of its whole life: each version known of each
    * workshop's beginnings, up to its 200th, in order, the long quiet stretches between them squeezed away. Workshops are
    * built with their first version and grow onto more lots at their 25th and 200th; boxes leave them for the plaza.
-   * AYON is asked once per page, for those dates only.
+   * AYON is asked for those dates only, each time: a workshop under its 200th version may have published since.
    */
   private async playHistory() {
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
-    // The first versions of a workshop do not change: asked once per page.
-    firstsAsked ??= fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch((error) => {
-      firstsAsked = undefined
-      throw error
-    })
-    const firsts = await firstsAsked.catch(() => undefined)
+    const firsts = await fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch(() => undefined)
     // Left meanwhile, or the day replayed instead (as from the showcase): no history over it.
     if (this.hasLeft || this.timelapse) return
     if (!firsts) return warn('The history of the village could not be read.')
@@ -1233,11 +1228,13 @@ export class VillageLife {
     // Squeezed as a day is: a long gap counts for a few minutes only.
     const course = courseOf(moments.map(({ at }) => at), moments.at(-1)!.at + 1)
     const total = course.marks.at(-1) || 1
-    const delays = moments.map((_, nth) => (course.marks[nth] / total) * HISTORY_MS)
+    // A village of few versions has a short history.
+    const length = replayLength(moments.length, HISTORY_MS)
+    const delays = moments.map((_, nth) => (course.marks[nth] / total) * length)
     // Only so many boxes walk to the plaza: the others are counted all the same.
     const oneIn = Math.ceil(moments.length / MOST_WALKED)
     const isMilestone = (count: number) => count === 1 || LOT_STEPS.includes(count)
-    const history = { moments, next: 0, elapsed: 0, length: HISTORY_MS, speed: 1, isPaused: false, counts: new Map<string, number>(), seek: (fraction: number) => seekTo(fraction, history.isPaused) }
+    const history = { moments, next: 0, elapsed: 0, length, shown: '', speed: 1, isPaused: false, counts: new Map<string, number>(), seek: (fraction: number) => seekTo(fraction, history.isPaused) }
     this.history = history
     this.isGrowthTold = false
     const dateOf = (time: number) => new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -1263,7 +1260,10 @@ export class VillageLife {
         }
       }
       history.next = upTo
-      showReplayClock(dateOf(replayedTime(course, history.elapsed, HISTORY_MS)), `${versions(upTo)} of the first versions of the workshops`)
+      // Written only when it changes: not at every frame.
+      const told = dateOf(replayedTime(course, history.elapsed, length))
+      if (`${told}|${upTo}` !== history.shown) showReplayClock(told, `${versions(upTo)} of the first versions of the workshops`)
+      history.shown = `${told}|${upTo}`
       // The signs give way to the history: only a workshop that opens or grows changes the village.
       if (hasGrown) this.showSigns()
     }
@@ -1278,7 +1278,7 @@ export class VillageLife {
       return low
     }
     const seekTo = (fraction: number, isHeld: boolean) => {
-      history.elapsed = fraction * HISTORY_MS
+      history.elapsed = fraction * length
       history.isPaused = isHeld
       moveTimeline(fraction)
       reach(dueBy(history.elapsed), false)
@@ -1290,10 +1290,10 @@ export class VillageLife {
       onSpeed: (speed) => (history.speed = speed),
       onPause: (isPaused) => (history.isPaused = isPaused),
       // On the rail, the moments the village changed: a workshop opening or growing.
-      versions: moments.flatMap(({ taskType, count }, nth) => (isMilestone(count) ? [{ at: delays[nth] / HISTORY_MS, color: this.setting.wrappingOf(taskType), name: `${taskType} · ${versions(count)}`, taskType }] : [])),
+      versions: moments.flatMap(({ taskType, count }, nth) => (isMilestone(count) ? [{ at: delays[nth] / length, color: this.setting.wrappingOf(taskType), name: `${taskType} · ${versions(count)}`, taskType }] : [])),
       onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
       days: [],
-      hourAt: (fraction) => dateOf(replayedTime(course, fraction * HISTORY_MS, HISTORY_MS)),
+      hourAt: (fraction) => dateOf(replayedTime(course, fraction * length, length)),
     })
     this.updateHud()
     // At its very start, the village is bare at once: its workshops do not shrink away before rising.
@@ -1304,10 +1304,10 @@ export class VillageLife {
       if (this.history !== history) return stop()
       // A hidden tab waits: a history is to be seen.
       if (history.isPaused || document.hidden) return
-      history.elapsed = Math.min(HISTORY_MS, history.elapsed + delta * 1000 * history.speed)
+      history.elapsed = Math.min(length, history.elapsed + delta * 1000 * history.speed)
       reach(dueBy(history.elapsed), true)
-      moveTimeline(history.elapsed / HISTORY_MS)
-      if (history.elapsed >= HISTORY_MS) this.endHistory()
+      moveTimeline(history.elapsed / length)
+      if (history.elapsed >= length) this.endHistory()
     })
   }
 
@@ -1446,6 +1446,8 @@ export class VillageLife {
     this.shownClock = ''
     this.stockUp()
     this.showClock()
+    // Held still, the clock would not show the signs again: they show where the replay now is.
+    this.showSigns()
     if (!this.replaying && !isHeld) this.endReplay()
   }
 }

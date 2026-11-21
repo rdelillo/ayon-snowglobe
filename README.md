@@ -3,8 +3,8 @@
 An AYON addon that adds a **Village** tab to each project.
 
 The project is a village, in 3D, in a forest by a winding river. Its church stands in the middle of a plaza with the warehouse, the open-air review, the
-pile of the day and the campfire. Streets wind out from the plaza, branch, and each leads to a door
-or a small square: none leads nowhere, and each reaches the door of the workshop it serves. Canals run along the streets that leave
+pile of the day and the campfire. Streets wind out from the plaza, branch, and each leads to the door of a workshop it
+serves, some opening on a small square on the way: none leads nowhere. Canals run along the streets that leave
 the plaza, with a footbridge wherever a street or a door crosses them. Each department (a task type the project is set up with) has a workshop
 on its own lot, edged and flagged in its AYON colour; the workshops stand in quarters: those
 working on assets, on shots, and the others, each quarter in the project's order, with its own buildings,
@@ -17,7 +17,7 @@ as a wrapped box: you watch it leave its workshop and reach the pile, live.
 | --- | --- |
 | A version is published | The workshop throws sparks, and its box, wrapped in the department's colour, reaches the pile on the plaza: rolled on a cart that drives itself, floated down a canal on a raft or sliding down a zipline from the roof, always the same way for a given workshop |
 | ...made from the work of other departments (AYON links) | First, a sack in the colour of each of them is wheeled from the warehouse to the workshop: the production line |
-| ...from an ingest task | The box comes down under a parachute onto a landing pad out of the village, by the mill, with its windsock, and a cart brings it in |
+| ...from an ingest task | The box comes down under a parachute onto a landing pad just out of the village, on a lawn of its own on the road to the mill, with its windsock, and a cart brings it in |
 | ...from the render farm | A golden box flies in from the mill under a drone |
 | The pile reaches 55 boxes | It rides a conveyor belt into the warehouse as a parcel, a cartload, and starts again |
 | A version is delivered | A box leaves the warehouse for the bridge, and the canoe takes it down the river |
