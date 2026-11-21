@@ -59,9 +59,7 @@ lights the ground of the workshops by one thing: their activity over the span sh
 take a larger parcel, built behind scaffolding. During a replay, the bar of time shows where it
 is in the day along a rail, with a mark for each box in its colour: drag it to go back or forth, hold it, pause it
 and play it on with the same button, press the speed for two or four times faster, or press LIVE to go back to today; over several days, each midnight is marked on it. A workshop that grows onto a new lot
-while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
-card sums up the day (never naming a person); it also comes by itself at
-the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat.
+while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. 
 Keys: R replays, the space bar shows the whole village, I shows or hides the activity layer, N and S press the news
 and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
 day replayed, until anything is touched), Escape closes the ledger; Tab goes from one workshop's sign to the next, and Enter opens its ledger.
@@ -112,7 +110,6 @@ In AYON, under Studio settings > Village (they can be overridden per project):
 | Delivered statuses | `Delivered` | Versions set to these statuses leave by canoe |
 | Sent back statuses | `Retake`, `Changes requested`, `Rejected` | Versions set to these statuses go back to their department |
 | Render farm machines | empty | A regular expression matching the farm's machine names, e.g. `^render` |
-| End of the working day | `18` | At this hour (1 to 24), a village left open shows the card of the day, once; `24` never shows it |
 
 Statuses are matched by name: use the names of your own projects. A farm publish is recognised
 by the machine it was published from (the version's `machine` attribute).
@@ -150,7 +147,7 @@ frontend/src/
               eggs      a few secrets                  canals     the canals and their rafts
               lands     the themed lands, their gates and life
   art/      the 3D models of a free pack, and the figures it lacks (people, boxes, a warehouse, the review, a belt, a canoe)
-  hud/      the round tools, the replay bar, the signs, the news, the ledger, the card of the day
+  hud/      the round tools, the replay bar, the signs, the news, the ledger
   memory.ts what this browser keeps: the last version seen today, the snow, the layer of the map, the hidden news, the replay speed
 tools/simulate.py               a fake studio to develop against
 tools/pack_kit.py               packs the 3D models into one file

@@ -102,7 +102,6 @@ export async function fetchRules(session: Session, project: string): Promise<Rul
     delivered_statuses: string[]
     sent_back_statuses: string[]
     farm_machines: string
-    end_of_day?: number
   }
   const { addonName, addonVersion } = session
   const settings = await request<Settings>(session, `/api/addons/${addonName}/${addonVersion}/settings/${project}`)
@@ -111,8 +110,6 @@ export async function fetchRules(session: Session, project: string): Promise<Rul
     deliveredStatuses: settings.delivered_statuses,
     sentBackStatuses: settings.sent_back_statuses,
     farmMachines: settings.farm_machines,
-    // Settings saved before the hour was offered have none: the day ends at six.
-    endOfDay: settings.end_of_day ?? 18,
   }
 }
 

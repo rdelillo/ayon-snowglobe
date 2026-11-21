@@ -6,7 +6,6 @@ const rules: Rules = {
   deliveredStatuses: ['Delivered'],
   sentBackStatuses: ['Retake'],
   farmMachines: '^render',
-  endOfDay: 18,
 }
 
 describe('arrivalOf', () => {

@@ -10,8 +10,6 @@ export interface Rules {
   sentBackStatuses: string[]
   /** Regular expression matching the render farm machines; empty when there is no farm. */
   farmMachines: string
-  /** The hour the working day ends: a village left open then shows the card of the day. 24: never. */
-  endOfDay: number
 }
 
 /** How a new version reaches the church. */

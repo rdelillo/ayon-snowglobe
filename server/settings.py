@@ -32,11 +32,3 @@ class VillageSettings(BaseSettingsModel):
         "machines, for example ^render. A version published from one of them "
         "arrives as a golden present from the mill. Leave empty if there is no farm.",
     )
-    end_of_day: int = SettingsField(
-        18,
-        title="End of the working day",
-        description="At this hour, a village left open shows the card of the day, once. "
-        "24 never shows it.",
-        ge=1,
-        le=24,
-    )

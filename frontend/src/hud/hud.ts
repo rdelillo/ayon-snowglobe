@@ -52,7 +52,7 @@ layers.onclick = () => {
 const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
 document.body.append(legend)
 tools.append(layerMenu, layers, news, snow)
-// What opens at the top of the screen (the ledger, the card of the day) comes under the tools.
+// What opens at the top of the screen (the ledger) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
 /** A layer of the map: none, the activity of each workshop, what was sent back, what is in review. */

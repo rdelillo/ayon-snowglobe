@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busiestDay, busiestHour, courseOf, darkness, fileName, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
+import { courseOf, darkness, hourOf, isLive, midnightsOf, replayedTime, replayLength, shareOf, showDelays } from './time'
 
 const MINUTE = 60_000
 const NOON = 12 * 60 * MINUTE
@@ -76,29 +76,6 @@ describe('isLive', () => {
     const earliest = NOON - 3_600_000
     expect(showDelays([earliest], NOON, 10_000)).toEqual([0])
     expect(isLive(earliest, NOON)).toBe(false)
-  })
-})
-
-describe('fileName', () => {
-  it('names a file by the clock of the reader, with no character a file name may not hold', () => {
-    expect(fileName('sim_series · today in /sq01/sh010', new Date(2026, 10, 23, 9, 5))).toBe('sim_series · today in -sq01-sh010 2026-11-23 09h05')
-  })
-})
-
-describe('busiestDay', () => {
-  it('is the day with the most, and none on a tie', () => {
-    const at = (date: number, hour: number) => new Date(2026, 10, date, hour).getTime()
-    expect(busiestDay([at(20, 9), at(21, 9), at(21, 17), at(22, 11)])).toEqual({ day: new Date(2026, 10, 21).getTime(), count: 2 })
-    expect(busiestDay([at(20, 9), at(21, 9)])).toBeUndefined()
-  })
-})
-
-describe('busiestHour', () => {
-  it('is the hour with the most, and none on a tie', () => {
-    const at = (hour: number, minute = 0) => new Date(2026, 10, 23, hour, minute).getTime()
-    expect(busiestHour([at(9), at(14, 5), at(14, 50), at(15)])).toEqual({ hour: 14, count: 2 })
-    expect(busiestHour([at(9), at(14)])).toBeUndefined()
-    expect(busiestHour([])).toBeUndefined()
   })
 })
 

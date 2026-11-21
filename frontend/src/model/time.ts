@@ -102,35 +102,8 @@ export function midnightsOf(course: Course): { at: number; share: number }[] {
 /** Two midnights closer than this share of a replay are drawn as one. */
 const CLOSE_SHARE = 0.03
 
-/** The hour of the day that saw the most of these moments, and how many: none when two hours tie. */
-export function busiestHour(times: number[]): { hour: number; count: number } | undefined {
-  const byHour = new Map<number, number>()
-  for (const time of times) byHour.set(new Date(time).getHours(), (byHour.get(new Date(time).getHours()) ?? 0) + 1)
-  const [first, second] = [...byHour].sort(([, one], [, other]) => other - one)
-  if (!first || (second && second[1] === first[1])) return undefined
-  return { hour: first[0], count: first[1] }
-}
-
-/** The day that saw the most of these moments, as its midnight, and how many: none when two days tie. */
-export function busiestDay(times: number[]): { day: number; count: number } | undefined {
-  const byDay = new Map<number, number>()
-  for (const time of times) {
-    const day = new Date(time).setHours(0, 0, 0, 0)
-    byDay.set(day, (byDay.get(day) ?? 0) + 1)
-  }
-  const [first, second] = [...byDay].sort(([, one], [, other]) => other - one)
-  if (!first || (second && second[1] === first[1])) return undefined
-  return { day: first[0], count: first[1] }
-}
-
 /** A number on two digits: '07'. */
 export const twoDigits = (value: number) => String(value).padStart(2, '0')
-
-/** A name and the moment, as a file may be called by the reader's clock: 'sim_series 2026-11-23 09h11', any character a file name may not hold made a dash. */
-export function fileName(name: string, at: Date): string {
-  const stamp = `${at.getFullYear()}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())} ${twoDigits(at.getHours())}h${twoDigits(at.getMinutes())}`
-  return `${name.replace(/[\\/:*?"<>|]/g, '-')} ${stamp}`
-}
 
 /** The hour of the day at a moment, with its minutes as a fraction: 14.5 at half past two. */
 export function hourOf(time: number): number {

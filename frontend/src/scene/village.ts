@@ -10,12 +10,11 @@ import { moveTimeline, offerLayers, offerReplay, offerTimeline, showLegend, show
 import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger, type Overview } from '../hud/ledger'
 import { LOT_STEPS } from '../model/growth'
-import { hideRecap, showRecap } from '../hud/recap'
 import { distance, downriver, keyOf, neighbours } from '../model/layout'
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { busiestDay, busiestHour, twoDigits, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
+import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
 import { CARTLOAD, cartloads, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
@@ -60,7 +59,7 @@ const SESSIONS_MS = 5 * 60_000
 const LEDGER_PX = 452
 const ledgerShare = () => Math.min(0.6, LEDGER_PX / Math.max(1, innerWidth))
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
-const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '', endOfDay: 24 }
+const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
 
 /** The end of the minute a moment lies in: what a clock showing that minute has seen. */
 const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
@@ -151,10 +150,6 @@ export class VillageLife {
   private rules = NO_RULES
   private chimneys!: Chimneys
   private windows!: Windows
-  /** Whether the card of the day was shown at the end of the working day: once. */
-  private isEveningTold = false
-  /** The hour the village was opened at: opened after the working day, it waits for no evening. */
-  private readonly openedAt = new Date().getHours()
   /** Whether a workshop that grows from now on is news: not those already grown on arriving or on narrowing the view. */
   private isGrowthTold = false
   /** What the pointer was last over, worked out once per hexagon; forgotten whenever the day changes. */
@@ -222,7 +217,7 @@ export class VillageLife {
   /** The open ledger, if any: its title (a building, a land, a counter, a line of the day's card, a version) and the versions it lists. */
   private ledger?: { title: string; holds: (publish: Publish) => boolean; isPlace: boolean; isWorkshop: boolean }
   /** What to undo when the player leaves. */
-  private readonly undo: (() => void)[] = [closeLedger, hideRecap, clearFeed, () => offerReplay(), () => offerTimeline()]
+  private readonly undo: (() => void)[] = [closeLedger, clearFeed, () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
   /** How many versions each workshop had published before the span shown, once AYON has said: it is as large as all it ever made. */
@@ -308,13 +303,6 @@ export class VillageLife {
       const unseen = setInterval(() => document.hidden && this.followClock(), 1000)
       this.undo.push(() => clearInterval(unseen))
       const refresh = setInterval(() => {
-        // At the end of the working day, the card of the day comes by itself, once: as a game sums up its period.
-        const hour = new Date().getHours()
-        const { endOfDay } = this.rules
-        if (this.span === 'live' && hour >= endOfDay && this.openedAt < endOfDay && !this.isEveningTold && this.isTold && !this.timelapse && !this.history && !this.replaying && this.areFatesTold && !document.hidden) {
-          this.isEveningTold = true
-          this.showDayCard()
-        }
         this.updateHud()
         this.showLife()
         this.replayIfAlone()
@@ -1151,37 +1139,11 @@ export class VillageLife {
     const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
     const sentBackFrom = [...new Set(sentBack.map((publish) => publish.taskType))].filter((taskType) => this.signs.has(taskType ?? ''))
     sentBackFrom.forEach((taskType, nth) => this.world.after(nth * VERDICT_MS, () => showFate(this.setting, 'sentBack', taskType, this.harbour)))
-    // The numbers come with the canoe: the verdict is played, then told.
+    // The canoe leaves once the verdict is played; then the signs tell it.
     this.world.after(sentBackFrom.length * VERDICT_MS, () => {
       if (delivered) this.harbour.sail(GOLD, `${delivered}${this.isCut ? '+' : ''} delivered`)
-      this.showDayCard()
       this.tellFates()
     })
-  }
-
-  /** The card of the day: what happened; never a person. */
-  private showDayCard() {
-    if (new Date().getHours() >= this.rules.endOfDay) this.isEveningTold = true
-    const { publishes } = this.inView
-    const { made, inReview, delivered } = tallyOf(publishes, this.rules)
-    const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
-    // Only on a whole count: past what AYON tells, the versions left out could make another day, or hour, the busiest.
-    const isWhole = !this.isCut
-    const plus = this.isCut ? '+' : ''
-    const peak = busiestHour(publishes.map((publish) => publish.publishedAt))
-    // Over several days, the busiest of them.
-    const peakDay = isWhole && SPANS[this.span].days > 1 ? busiestDay(publishes.map((publish) => publish.publishedAt)) : undefined
-    showRecap(`${this.village.project} · ${this.span === 'live' ? 'today so far' : SPANS[this.span].words}${this.where()}`, [
-      // AYON tells at most so many: beyond, the count is that and more.
-      // Each line opens the ledger of what it counts.
-      [`${made}${plus}`, made === 1 && !plus ? 'version' : 'versions', () => this.openLedger('Published', () => true)],
-      [`${inReview}${plus}`, 'in review', () => this.openLedger('In review', (publish) => publish.inReview)],
-      [`${sentBack.length}${plus}`, 'retakes', () => this.openLedger('Retakes', (publish) => fateOf(publish.status, this.rules) === 'sentBack')],
-      [`${delivered}${plus}`, 'delivered', () => this.openLedger('Delivered', (publish) => fateOf(publish.status, this.rules) === 'delivered')],
-      // The peak of a day, as the clock showed it; over several days, hours of different days would be mixed up.
-      ...(peakDay ? [[peakDay.count, `on ${new Date(peakDay.day).toLocaleDateString('en', { weekday: 'long' })}, the busiest day`] as [number, string]] : []),
-      ...(peak && isWhole && this.span === 'live' ? [[peak.count, `between ${twoDigits(peak.hour)}:00 and ${twoDigits(peak.hour + 1)}:00, the busiest hour`] as [number, string]] : []),
-    ])
   }
 
   /** What became of the day's versions shows again: on the signs and the plates. */
