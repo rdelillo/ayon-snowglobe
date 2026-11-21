@@ -998,7 +998,8 @@ export class VillageLife {
     this.stockUp()
     const counts = this.history ? new Map<string, number>() : publishCounts(village, now, SMOKE_WINDOW_MS)
     // The busier a workshop this last hour, the more of its people are out in the streets.
-    this.walkers.update(counts)
+    if (this.history) this.walkers.clear()
+    else this.walkers.update(counts)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
     }

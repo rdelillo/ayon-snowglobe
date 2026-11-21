@@ -107,8 +107,8 @@ export class World {
   darkness = 0
   /** Whether snow is falling. */
   isSnowing = false
-  /** Whether it rains: the sun is veiled. */
-  isRaining = false
+  /** How wet the weather is, from 0 to 1: the sun is veiled as much. It comes and goes over a few seconds. */
+  wetness = 0
   /** The colour of the sky, and of the haze: it changes with the hour. */
   get skyColor(): THREE.Color {
     return this.scene.background as THREE.Color
@@ -371,7 +371,8 @@ export class World {
     this.frame(centre, width, room)
     if (isStill()) return
     const home = this.bearing.clone()
-    const [high, low] = [this.distanceFor(room), this.distanceFor(width)]
+    // From as far as the player may step back, never further: beyond, the edge of the map would show through the mist.
+    const [high, low] = [this.controls.maxDistance, this.distanceFor(width)]
     this.controls.enabled = false
     let start: number | undefined
     const land = () => {
@@ -541,7 +542,7 @@ export class World {
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
     sun.shadow.camera.updateProjectionMatrix()
     // Under rain, the sun is veiled and the shadows soften.
-    sun.intensity = THREE.MathUtils.lerp(3.2, 0.8, darkness) * (this.isRaining ? 0.6 : 1)
+    sun.intensity = THREE.MathUtils.lerp(3.2, 0.8, darkness) * THREE.MathUtils.lerp(1, 0.6, this.wetness)
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
     sky.intensity = THREE.MathUtils.lerp(1, 1.1, darkness)
     sky.color.lerpColors(DAY_AIR, NIGHT_AIR, darkness)

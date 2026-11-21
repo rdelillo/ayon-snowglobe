@@ -81,6 +81,11 @@ export class Walkers {
       this.walkers.set(taskType, walkers)
       const staying = walkers.filter((walker) => !walker.isLeaving)
       staying.slice(wanted).forEach((walker) => (walker.isLeaving = true))
+      // Those on their way home for good are called back first, before anyone new sets out.
+      for (const walker of walkers.filter((each) => each.isLeaving).slice(0, Math.max(0, wanted - staying.length))) {
+        walker.isLeaving = false
+        staying.push(walker)
+      }
       // Someone leaves a workshop a moment after the one before.
       for (let nth = staying.length; nth < wanted; nth++) {
         const body = this.world.add(TRAPPER.clone())
@@ -89,6 +94,12 @@ export class Walkers {
         walkers.push({ body, home, at: home, length: 1, done: 1, staying: 0.01 + nth * 1.5, isLeaving: false })
       }
     }
+  }
+
+  /** Everyone gone at once, as when the history of the village plays: nobody of today is there. */
+  clear() {
+    for (const walkers of this.walkers.values()) for (const { body } of walkers) this.world.remove(body)
+    this.walkers.clear()
   }
 
   /** From home to a partner or the square; from there, back home: along the roads, keeping to one side. */
@@ -108,9 +119,12 @@ export class Walkers {
     const hexes = [from.spot, ...route(this.land, from.gate, to.gate), to.spot].filter((hex, nth, all) => nth === 0 || keyOf(hex) !== keyOf(all[nth - 1]))
     const points = hexes.map((hex) => toWorld(hex))
     if (points.length < 2) return void (walker.staying = STAY_S)
-    // Each keeps to one side, as the street goes; and starts and ends at the door, not in the middle of the building.
+    // Each keeps to the side of the street away from its canal, whichever way they walk: the canals run on the other
+    // side of the streets as they leave the plaza, the church being in the middle of the map. They start and end at
+    // the door, not in the middle of the building.
     const side = points.map((point, nth) => {
       const ahead = (points[nth + 1] ?? point).clone().sub(points[nth - 1] ?? point)
+      if (ahead.dot(point) < 0) ahead.negate()
       return point.clone().add(new THREE.Vector3(ahead.z, 0, -ahead.x).normalize().multiplyScalar(KERB))
     })
     side[0].lerp(side[1], 0.6)

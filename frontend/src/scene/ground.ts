@@ -15,6 +15,13 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
+/** The side of a road hexagon its lantern stands on, if it has one: one road hexagon out of two, on a side where there
+ * is only grass, never in a doorway. Nothing else is put there. */
+export function lanternSideOf(land: Land, hex: Hex): number | undefined {
+  if (noise(hex, 7) >= LANTERNS) return undefined
+  return [1, 4, 2, 5, 0, 3].find((direction) => (land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) ?? 'grass') === 'grass')
+}
+
 /** Whether a straight reach of river winds in its bed, on this hexagon. */
 export const isWinding = (hex: Hex) => noise(hex, 11) < 0.5
 /** The share of the village's grass that holds a clump of trees instead. */
@@ -98,9 +105,8 @@ export function layLand(world: World, land: Land, within: number, places: Place[
       // The road goes on to the doors that open on it, in the one shape that leads to them all.
       const { name, turn } = roadFor([...new Set([...(land.roads.get(key) ?? []), ...(doors.get(key) ?? [])])])
       ground.add(name, at, turn)
-      // A lantern on one road hexagon out of two, on a side where there is only grass: never in a doorway.
-      const side = [1, 4, 2, 5, 0, 3].find((direction) => land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) === 'grass')
-      if (side !== undefined && noise(hex, 7) < LANTERNS) {
+      const side = lanternSideOf(land, hex)
+      if (side !== undefined) {
         const post = towards(at, side, 0.8)
         things.add('lantern', post)
         lamps.push(post.setY(LANTERN_HEIGHT))

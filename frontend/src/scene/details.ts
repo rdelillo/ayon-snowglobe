@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
-import { isWinding, swaying } from './ground'
+import { isWinding, lanternSideOf, swaying } from './ground'
 import { glow } from './sky'
 import { morningMist } from '../model/weather'
 import { isStill } from './stillness'
@@ -21,8 +21,6 @@ const FLAGS = ['flag_blue', 'flag_green', 'flag_red', 'flag_yellow']
 const BUTTERFLIES = 10
 /** The water of the river runs this high: what floats on it floats there. */
 const WATER = -0.09
-/** The side of a road hexagon its lantern stands on, if it has one (see the ground): nothing else is put there. */
-const LANTERN_SIDES = [1, 4, 2, 5, 0, 3]
 /** On summer nights, this many fireflies over the river and the meadows by the village, from May to September. */
 const [FIREFLIES, FIREFLY_MONTHS] = [40, [4, 5, 6, 7, 8]]
 /** A fish jumps out of the river about this often, in seconds. */
@@ -71,7 +69,7 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
     if (toWorld(hex).length() >= within) continue
     if (ground === 'road' && distance(hex, village.church) <= village.reach) {
       // Beside a street, on its edge of grass: never in a doorway.
-      const lantern = LANTERN_SIDES.find((direction) => groundAt(step(hex, direction)) === 'grass')
+      const lantern = lanternSideOf(layout, hex)
       neighbours(hex).forEach((next, direction) => {
         if (groundAt(next) !== 'grass' || direction === lantern || noise(hex, 20 + direction) >= CLUTTERED) return
         const name = CLUTTER[Math.floor(noise(hex, 30 + direction) * CLUTTER.length)]
@@ -121,8 +119,9 @@ function mistOverTheRiver(world: World, { tiles }: VillageLayout, within: number
       const now = new Date()
       ;[thickness, hourAskedAt] = [morningMist(now.getHours() + now.getMinutes() / 60), seconds]
     }
-    mist.visible = thickness > 0
-    material.opacity = 0.85 * thickness
+    // Not over an hour replayed, whose light is not the clock's; and dimmed by the night, as all that is not lit.
+    mist.visible = thickness > 0 && !world.isLightHeld
+    material.opacity = 0.85 * thickness * (1 - 0.8 * world.darkness)
     mist.position.x = Math.sin(seconds * 0.05) * 0.4
   })
 }

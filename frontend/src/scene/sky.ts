@@ -46,6 +46,8 @@ export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture
 const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 190, 110', [0.8, 0.4]), size: 11, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })
 /** Rain: this many drops, falling this fast, in a box as wide and high as the snow's. */
 const [DROPS, RAIN_SPEED] = [1400, 14]
+/** Rain sets in, and stops, over this many seconds. */
+const RAIN_FADE_S = 4
 /** A drop is a streak: a thin upright stroke, fading at both ends. */
 const rainMaterial = new THREE.PointsMaterial({
   toneMapped: false,
@@ -162,8 +164,11 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     const wind = windAt(seconds)
     snow.visible = world.isSnowing && world.distance < SNOW_WITHIN
     if (running - askedAt > 10 || askedAt > running) [isRainy, askedAt] = [isRaining(new Date()), running]
-    world.isRaining = isRainy && !world.isSnowing
-    rain.visible = world.isRaining && world.distance < SNOW_WITHIN
+    // Rain comes and goes over a few seconds; never under snow, nor over an hour replayed, whose light is not the clock's.
+    const isWet = isRainy && !world.isSnowing && !world.isLightHeld
+    world.wetness = THREE.MathUtils.clamp(world.wetness + (isWet ? delta : -delta) / RAIN_FADE_S, 0, 1)
+    rainMaterial.opacity = world.wetness * (1 - 0.7 * world.darkness)
+    rain.visible = world.wetness > 0 && world.distance < SNOW_WITHIN
     if (rain.visible) rain.position.copy(world.lookedAt).setY(-((seconds * RAIN_SPEED) % SNOW_HEIGHT))
     snow.position.copy(world.lookedAt).setY(-((seconds * SNOW_SPEED) % SNOW_HEIGHT))
     leaves.visible = isAutumn && !world.isSnowing && world.distance < SNOW_WITHIN
@@ -178,7 +183,7 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     })
     // A cloud casts its shadow by day, and a darker one under rain.
     cloudShadow.visible = world.darkness < 0.5
-    cloudShadow.opacity = isRainy ? 0.2 : 0.12
+    cloudShadow.opacity = THREE.MathUtils.lerp(0.12, 0.2, world.wetness)
     // By day the lamps are not drawn at all.
     lampMaterial.visible = world.darkness > 0
     lampMaterial.opacity = 0.55 * world.darkness
