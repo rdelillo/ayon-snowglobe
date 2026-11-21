@@ -296,13 +296,16 @@ function layVillage(taskTypes: string[], seed: number): Laid {
 
   /**
    * Whether a street may go on from one hexagon to the next: onto free ground, never back towards the church,
-   * and touching no other street, so that there is room for buildings between two streets.
-   * Its first hexagon may touch the street it leaves, beside the corner it turns.
+   * and touching no other street, nor the way kept for the lane and the mill road, so that there is room for buildings
+   * between two streets. Its first hexagon may touch the street it leaves, beside the corner it turns; and the street it
+   * leaves must stay a shape the pack can draw.
    */
+  const isRoad = (hex: Hex) => land.roads.has(keyOf(hex)) || kept.has(keyOf(hex))
   const canGo = (from: Hex, to: Hex, isFirst: boolean) =>
     isFree(to) &&
     distance(to, church) >= Math.max(2, distance(from, church)) &&
-    neighbours(to).every((hex) => keyOf(hex) === keyOf(from) || !land.roads.has(keyOf(hex)) || (isFirst && distance(hex, from) === 1))
+    (!isFirst || land.tiles.get(keyOf(from)) === 'plaza' || isDrawable([...(land.roads.get(keyOf(from)) ?? []), towards(from, to)])) &&
+    neighbours(to).every((hex) => keyOf(hex) === keyOf(from) || !isRoad(hex) || (isFirst && distance(hex, from) === 1))
 
   /** A new street from a road hexagon: it winds a little, runs until it is blocked or long enough, and may end on a square. */
   const branch = (from: Hex, heading = pick(DIRECTIONS.map((_, direction) => direction).filter((each) => canGo(from, step(from, each), true)))) => {
