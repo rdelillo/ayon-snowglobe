@@ -10,6 +10,8 @@ const TILT = 0.75
 const JOURNEY_MS = 1800
 /** Arriving, the camera comes down over the village in this long, turning this much of a round as it comes. */
 const [ARRIVAL_MS, ARRIVAL_TURN] = [3200, 0.7]
+/** The arrival starts this share of the way from the usual view to the farthest one. */
+const ARRIVAL_HEIGHT = 0.55
 const UP = new THREE.Vector3(0, 1, 0)
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
@@ -373,8 +375,9 @@ export class World {
     this.frame(centre, width, room)
     if (isStill()) return
     const home = this.bearing.clone()
-    // From as far as the player may step back, never further: beyond, the edge of the map would show through the mist.
-    const [high, low] = [this.controls.maxDistance, this.distanceFor(width)]
+    // From well above, yet short of as far as the player may step back: there the edge of the mist shows all round.
+    const low = this.distanceFor(width)
+    const high = THREE.MathUtils.lerp(low, this.controls.maxDistance, ARRIVAL_HEIGHT)
     this.controls.enabled = false
     let start: number | undefined
     const land = () => {
