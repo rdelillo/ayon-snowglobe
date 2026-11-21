@@ -1043,7 +1043,7 @@ export class VillageLife {
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
-      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, publish.name)
+      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish) })
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
       // A status the project gives no colour raises none.
       const color = this.project.statusColors.get(publish.status)
@@ -1400,7 +1400,7 @@ export class VillageLife {
     if (!isSeen) return arrive(false)
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {
-      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed))
+      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed), this.showing(publish))
     } catch (error) {
       console.error(error)
       arrive(false)

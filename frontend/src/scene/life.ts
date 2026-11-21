@@ -9,7 +9,7 @@ import type { Harbour } from './harbour'
 import { beltOf, convey, flyDrone, zipline } from './transports'
 import { floatDown } from './canals'
 import type { Site } from './site'
-import type { World } from './world'
+import type { Traveller, World } from './world'
 
 // What happens to a box: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.
 
@@ -139,10 +139,10 @@ function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
  * A load rolls by itself on a little cart out of a building, along the roads, and into another.
  * Given a `name`, it can be pointed at and followed on its way.
  */
-function carry({ world, site: { land } }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, name?: string, speed = inHaste ? HASTE : STROLL) {
+function carry({ world, site: { land } }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, traveller?: Traveller, speed = inHaste ? HASTE : STROLL) {
   load.position.y = CART_TOP
   const cart = world.add(new THREE.Group().add(SHAPES.cart.clone(), load))
-  const untrack = name ? world.track(cart, name) : () => {}
+  const untrack = traveller ? world.track(cart, traveller) : () => {}
   // A smooth line through the middle of each hexagon of the way, a little to one side or the other.
   const hexes = [from.spot, ...route(land, from.gate, to.gate), to.spot].filter((hex, index, all) => index === 0 || keyOf(hex) !== keyOf(all[index - 1]))
   const way = hexes.map((hex) => toWorld(hex).add(new THREE.Vector3((Math.random() - 0.5) * 2 * STRAY, 0, (Math.random() - 0.5) * 2 * STRAY)))
@@ -183,13 +183,17 @@ export function bustle(world: World, roof: THREE.Vector3) {
  * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
-export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void) {
+export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void) {
   const { world, site, wrappingOf, roofs } = setting
   const { village } = site
   // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
   const door = placeOf(village.stock)
   const pileTop = () => toWorld(village.stock, PILE_TOP)
+  // The box answers the pointer all the way, whatever carries it: a click follows it and opens its version.
+  let untrack = () => {}
+  const tracked = (load: THREE.Object3D) => ((untrack = world.track(load, { name, onOpen })), load)
   const bounce = () => {
+    untrack()
     onArrival()
     if (!inHaste) bustle(world, pileTop())
   }
@@ -198,8 +202,8 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   if (arrival === 'parachute' || !department) {
     // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
     // and a cart brings it in to the pile.
-    const load = box(wrappingOf(taskType))
-    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, name, EXPRESS))
+    const load = tracked(box(wrappingOf(taskType)))
+    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, undefined, EXPRESS))
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
@@ -208,7 +212,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   let awaited = suppliers.length
   const send = () => {
     // A render from the farm flies in under a drone.
-    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), box(GOLD, HARVEST_RIBBON), inHaste, bounce)
+    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), tracked(box(GOLD, HARVEST_RIBBON)), inHaste, bounce)
     const roof = roofs.get(taskType!)!
     if (!inHaste) bustle(world, roof)
     // Each workshop has its own way to the pile, always the same: on a cart, or down a zipline from its roof.
@@ -216,12 +220,12 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     const canal = village.canals.find((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     if (canal) {
       const at = canal.findIndex((hex) => keyOf(hex) === keyOf(department.gate))
-      const load = box(wrappingOf(taskType))
-      return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce, name))
+      const load = tracked(box(wrappingOf(taskType)))
+      return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
     }
     const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
-    if (way === 'zipline') return zipline(world, roof, pileTop(), box(wrappingOf(taskType)), inHaste, bounce)
-    carry(setting, department, door, box(wrappingOf(taskType)), inHaste, bounce, name)
+    if (way === 'zipline') return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType))), inHaste, bounce)
+    carry(setting, department, door, tracked(box(wrappingOf(taskType))), inHaste, bounce)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.
   for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
@@ -262,16 +266,16 @@ export function cartOff(setting: Setting) {
 
 /**
  * A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red.
- * `name`, the version's, is what its box answers when pointed at on its way, as any box on a cart does.
+ * `traveller`, the version, is what its box answers when pointed at on its way, as any box does.
  */
-export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour, name?: string) {
+export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour, traveller?: Traveller) {
   const { village } = setting.site
   const warehouse = placeOf(village.warehouse)
   const department = village.departments.get(taskType ?? '')
   if (fate === 'delivered') {
     // The box leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
-    carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)), name)
+    carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)), traveller)
   } else if (fate === 'sentBack' && department) {
-    carry(setting, warehouse, department, box(SENT_BACK_RED), false, undefined, name)
+    carry(setting, warehouse, department, box(SENT_BACK_RED), false, undefined, traveller)
   }
 }

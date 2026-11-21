@@ -73,6 +73,11 @@ const GLOW = new THREE.MeshBasicMaterial({ color: 0xffd75e, side: THREE.BackSide
 const GLOW_GROWTH = 1.08
 /** A travelling thing this close to the pointer, on screen, can be pointed at and followed. */
 const FOLLOW_PX = 28
+/** What travels on the map: its name, and what a click on it opens, as the card of its version. */
+export interface Traveller {
+  name: string
+  onOpen?: () => void
+}
 /** A link of the chain: a thin golden arc over the roofs, with beads of light running along it towards what it feeds. */
 const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
 const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
@@ -394,13 +399,13 @@ export class World {
   outline: (shapes: Shape[]) => void = () => {}
 
   /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
-  private readonly travelling = new Map<THREE.Object3D, string>()
+  private readonly travelling = new Map<THREE.Object3D, Traveller>()
   /** The thing the camera follows, if any: the player takes the camera back by pressing on the map. */
   private followed?: THREE.Object3D
 
   /** Say that `thing` travels, named `name`, until it is told to stop: it can then be pointed at and followed. */
-  track(thing: THREE.Object3D, name: string): () => void {
-    this.travelling.set(thing, name)
+  track(thing: THREE.Object3D, traveller: Traveller): () => void {
+    this.travelling.set(thing, traveller)
     return () => this.travelling.delete(thing)
   }
 
@@ -409,7 +414,7 @@ export class World {
     this.followed = thing
     // Its name rides above it all the way, so that the eye knows which one it follows.
     const over = new THREE.Vector3()
-    const name = this.label(this.travelling.get(thing) ?? '', over)
+    const name = this.label(this.travelling.get(thing)?.name ?? '', over)
     const stop = this.onFrame(() => {
       if (this.followed !== thing || !thing.parent) {
         if (this.followed === thing) this.followed = undefined
@@ -589,12 +594,12 @@ export class World {
     const targetAt = (event: PointerEvent): Target | undefined => {
       if (!this.controls.enabled) return undefined
       const { left, top, width, height } = canvas.getBoundingClientRect()
-      // Something travelling close to the pointer comes first: a click follows it.
-      for (const [thing, name] of this.travelling) {
+      // Something travelling close to the pointer comes first: a click follows it, and opens what it carries.
+      for (const [thing, { name, onOpen }] of this.travelling) {
         if (!thing.parent) continue
         const on = thing.getWorldPosition(new THREE.Vector3()).project(this.camera)
         const [x, y] = [left + ((on.x + 1) / 2) * width, top + ((1 - on.y) / 2) * height]
-        if (Math.hypot(x - event.clientX, y - event.clientY) < FOLLOW_PX) return { hint: `${name} · click to follow`, onClick: () => this.follow(thing) }
+        if (Math.hypot(x - event.clientX, y - event.clientY) < FOLLOW_PX) return { hint: `${name} · click to ${onOpen ? 'see it' : 'follow'}`, onClick: () => (this.follow(thing), onOpen?.()) }
       }
       ray.setFromCamera(new THREE.Vector2(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2), this.camera)
       for (const plane of CLICK_HEIGHTS) {
