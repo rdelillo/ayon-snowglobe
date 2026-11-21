@@ -22,7 +22,7 @@ export function windAt(seconds: number): number {
 }
 
 /** A soft round glow of a colour ('red, green, blue'), gone at its edge; this bright in the middle, and a third of the way out. */
-function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture {
+export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 64
   const context = canvas.getContext('2d')!

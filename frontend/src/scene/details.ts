@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
 import { swaying } from './ground'
+import { glow } from './sky'
 import type { World } from './world'
 
 // What makes the village lived in and the land alive: the small things of the streets and the river, birds, butterflies,
@@ -16,6 +17,8 @@ const [LILIES, REEDS, BANK_ROCKS] = [0.35, 0.45, 0.12]
 const FLAGS = ['flag_blue', 'flag_green', 'flag_red', 'flag_yellow']
 /** A flock flies round the village this high, this many birds; this many butterflies over its grass, by day, without snow. */
 const [FLIGHT_HEIGHT, BIRDS, BUTTERFLIES] = [6.5, 7, 14]
+/** On summer nights, this many fireflies over the river and the meadows by the village, from May to September. */
+const [FIREFLIES, FIREFLY_MONTHS] = [40, [4, 5, 6, 7, 8]]
 /** A fish jumps out of the river about this often, in seconds. */
 const FISH_EVERY = 5
 /** The cascade's rock is drawn this much smaller than the pack's mountain. */
@@ -89,6 +92,38 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
   flock(world, village.reach)
   flutter(world, layout)
   jumpingFish(world, layout, within)
+  fireflies(world, layout, within)
+}
+
+/** Fireflies blink over the river and the grass near the village, on summer nights. */
+function fireflies(world: World, { tiles, village }: VillageLayout, within: number) {
+  if (!FIREFLY_MONTHS.includes(new Date().getMonth())) return
+  const near = [...tiles]
+    .filter(([key, ground]) => (ground === 'river' || ground === 'grass') && toWorld(hexOf(key)).length() < within && distance(hexOf(key), village.church) <= village.reach + 3)
+    .map(([key]) => toWorld(hexOf(key)))
+  if (!near.length) return
+  const homes = Array.from({ length: FIREFLIES }, (_, nth) => near[Math.floor(noise({ q: nth, r: 11 }) * near.length)])
+  const geometry = new THREE.BufferGeometry()
+  const positions = new Float32Array(FIREFLIES * 3)
+  const colors = new Float32Array(FIREFLIES * 3)
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  // Additive: a firefly with its light off is not there at all.
+  const material = new THREE.PointsMaterial({ map: glow('210, 255, 120'), size: 0.7, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  const swarm = world.add(new THREE.Points(geometry, material))
+  swarm.frustumCulled = false
+  world.onFrame((seconds) => {
+    swarm.visible = world.darkness > 0.45 && snowfall.value === 0
+    if (!swarm.visible) return
+    homes.forEach((home, nth) => {
+      const t = seconds * 0.35 + nth * 2.1
+      positions.set([home.x + Math.sin(t) * 0.8, 0.3 + 0.25 * Math.sin(t * 1.7), home.z + Math.cos(t * 0.8) * 0.8], nth * 3)
+      // Each lights up now and then, for a moment.
+      const light = Math.max(0, Math.sin(seconds * 1.3 + nth * 4.7)) ** 3
+      colors.set([light, light, light], nth * 3)
+    })
+    geometry.attributes.position.needsUpdate = geometry.attributes.color.needsUpdate = true
+  })
 }
 
 /** The cascade: a ribbon of water running down from the rock into the river, froth and spray at its foot. */
