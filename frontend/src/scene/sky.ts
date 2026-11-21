@@ -149,7 +149,8 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
 }
 
 /** A sea of mist lies this high: over the roofs and the trees. Its inner edge thins out over this distance. */
-const [MIST_HEIGHT, MIST_EDGE, MIST_REACH] = [3.6, 7, 4000]
+const MIST_HEIGHT = 3.6
+export const [MIST_EDGE, MIST_REACH] = [7, 4000]
 
 /**
  * A sea of mist around a clearing: from the village, the edge of the map is out of sight.

@@ -445,8 +445,8 @@ export interface VillageLayout extends Land {
   village: VillagePlan
 }
 
-/** Hexagons of forest around the village. */
-const FOREST = 6
+/** Hexagons of forest around the village: deep enough for the mist to close over it before the edge of the map. */
+const FOREST = 10
 /** The river goes two hexagons east, the first being straight enough for a bridge, then winds south and back. */
 const RIVERWARDS = [EAST, EAST, SOUTH_EAST, EAST, NORTH_EAST]
 /** How far east the river is after each round of its pattern. */

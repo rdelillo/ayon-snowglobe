@@ -5,17 +5,18 @@ import { store, stored } from '../memory'
 import { fileName } from '../model/time'
 import { isModified, isTyping } from './keys'
 
-// The tools, round buttons in the top right corner: replay the day, the snow, the sound, a photo.
+// The tools, round buttons in the top right corner: replay the day, the news, the snow, the sound, a photo.
 // The project and the folders are AYON's own, around the tab: nothing here repeats them.
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the replay button is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I info · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I info · N news · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
   replay: '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>',
   photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  news: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
 }
 /** A round tool showing a picture. */
 function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
@@ -29,12 +30,27 @@ photo.title = 'Save a picture of the village, without the signs (P)'
 photo.setAttribute('aria-label', photo.title)
 const sound = document.createElement('button')
 const snow = document.createElement('button')
+// The news of the village, in bubbles in the bottom left corner: shown until hidden, and remembered by this browser.
+const news = iconButton('news')
+const NEWS_KEY = 'village-news-hidden'
+const showNews = (isShown: boolean) => {
+  document.body.classList.toggle('quiet', !isShown)
+  news.setAttribute('aria-pressed', String(isShown))
+  news.title = `News: ${isShown ? 'shown' : 'hidden'} (N)`
+  news.setAttribute('aria-label', news.title)
+}
+showNews(stored(NEWS_KEY) !== 'true')
+news.onclick = () => {
+  const isShown = document.body.classList.contains('quiet')
+  showNews(isShown)
+  store(NEWS_KEY, String(!isShown))
+}
 replay.hidden = true
 // The replay menu opens under its button: today live, the last day, the last week.
 const spans = document.createElement('div')
 spans.className = 'spans'
 spans.hidden = true
-tools.append(spans, replay, snow, sound, photo)
+tools.append(spans, replay, news, snow, sound, photo)
 // What opens at the top of the screen (the ledger, the card of the day) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
@@ -57,12 +73,12 @@ addEventListener('keydown', (event) => {
   spans.hidden = true
 })
 
-// I shows the info view; P, M and S press the tools, as in a game: the photo, the sound, the snow. Not while something is typed.
+// I shows the info view; N, P, M and S press the tools, as in a game: the news, the photo, the sound, the snow. Not while something is typed.
 addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
   const key = event.key.toLowerCase()
   if (key === 'i') return toggleInfo()
-  const tool = { p: photo, m: sound, s: snow }[key]
+  const tool = { n: news, p: photo, m: sound, s: snow }[key]
   if (tool && !tool.hidden) tool.click()
 })
 

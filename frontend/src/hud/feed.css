@@ -41,3 +41,8 @@
 #feed p:first-child {
   animation: none;
 }
+
+/* Hidden with the news button: the bubbles no longer show. */
+.quiet #feed {
+  display: none;
+}

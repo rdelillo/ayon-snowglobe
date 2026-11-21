@@ -8,7 +8,7 @@ import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf } from '../model/quarters'
 import { flame, flags } from './trimmings'
-import { addGarlands, addLamps, addSky, windAt } from './sky'
+import { addGarlands, addLamps, addSky, MIST_EDGE, windAt } from './sky'
 import type { Workshop } from './growth'
 import { beltOf } from './transports'
 import type { World } from './world'
@@ -40,7 +40,7 @@ export interface Site {
   canoe: THREE.Object3D
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
-  /** How far the village reaches from its church, mill and bridge included: beyond, a sea of mist. */
+  /** How far from its church the mist begins: past the village, mill and bridge included, and thick before the edge of the map. */
   radius: number
 }
 
@@ -50,6 +50,8 @@ export function buildSite(world: World, project: Project): Site {
   const layout = layoutVillage(project.departments.map((department) => department.taskType), seedOf(project.name))
   const all = boundsOf([...layout.tiles.keys()].map(hexOf))
   let site!: Site
+  /** How far a point is from the nearest edge of the map. */
+  const edgeFrom = (at: THREE.Vector3) => Math.min(at.x - all.min.x, all.max.x - at.x, at.z - all.min.z, all.max.z - at.z)
 
   world.keep(() => {
     const lanterns = layLand(world, layout)
@@ -157,7 +159,7 @@ export function buildSite(world: World, project: Project): Site {
       const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: (village.reach + 3.5) * 2, workshops, church, canoe: boat }
+      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: Math.min((village.reach + 3.5) * 2, edgeFrom(toWorld(village.church)) - MIST_EDGE - 2), workshops, church, canoe: boat }
     }
     world.add(buildings.build())
     world.add(flags(colours))

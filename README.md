@@ -38,7 +38,7 @@ again, or the last 24 hours, or the last 7 days, each replayed whole. Each brows
 coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
-Four round buttons in the top right corner replay, turn the snow and the sound on (both off until you do), and take a photo.
+Five round buttons in the top right corner replay, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
 
 Click a building to read its ledger: the versions it published today, latest first. The camera comes
 a little closer to it. Point at a workshop to light up its buildings and see, as golden arcs over
@@ -54,7 +54,7 @@ pause, run it two or four times faster, or skip to the end; over several days, e
 while you watch is announced. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. At the end of a replay, a
 card sums up the day (never naming a person); it also comes by itself at
 the end of the working day, each line opens its ledger, **Save** keeps it as a text file and **Copy** copies it, to paste in a chat. The photo button saves a picture of
-the view, stamped with the village and the time. Keys: R replays, the space bar shows the whole village, I shows the counts, P, M and S press the photo,
+the view, stamped with the village and the time. Keys: R replays, the space bar shows the whole village, I shows the counts, N, P, M and S press the news, the photo,
 the sound and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
 day replayed, until anything is touched), Escape closes the ledger; Tab goes from one workshop's sign to the next, and Enter opens its ledger.
 A ledger opens from a workshop or its sign (a drag that starts on a sign still moves the view).
