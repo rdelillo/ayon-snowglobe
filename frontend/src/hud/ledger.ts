@@ -74,6 +74,9 @@ const note = document.createElement('p')
 // The picture of the place, or of the version picked.
 const picture = document.createElement('canvas')
 picture.className = 'picture'
+/** The thumbnail of a version picked is asked for once the choice rests this long. */
+const THUMBNAIL_AFTER_MS = 250
+let thumbnailDue = 0
 /** The picture of the place the ledger is open on. */
 let place: HTMLCanvasElement | undefined
 /** Draw a picture at the head of the ledger, cut to its shape. */
@@ -278,7 +281,10 @@ function pick(version?: Publish) {
   // The head of the ledger shows the place again, until the thumbnail of the version picked comes, if AYON has one.
   if (place) showPicture(place)
   if (!version || !actions) return
-  actions.thumbnailOf(version).then((image) => image && picked?.id === version.id && showPicture(image))
+  // Asked once the choice rests a moment: the arrows held down through a list ask AYON for nothing on the way.
+  clearTimeout(thumbnailDue)
+  const { thumbnailOf } = actions
+  thumbnailDue = window.setTimeout(() => thumbnailOf(version).then((image) => image && picked?.id === version.id && showPicture(image)), THUMBNAIL_AFTER_MS)
   text.placeholder = `A comment on ${version.name}`
 }
 

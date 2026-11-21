@@ -34,7 +34,16 @@ export function courseOf(replayed: number[], now: number): Course {
 }
 
 /** The last moment of a course that lies at or before `where`: `where` is a time of day, or a mark along the replay. */
-const reached = (moments: number[], where: number) => Math.max(0, moments.filter((moment) => moment <= where).length - 1)
+function reached(moments: number[], where: number): number {
+  // The moments are in order: found by halves.
+  let [low, high] = [0, moments.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (moments[middle] <= where) low = middle + 1
+    else high = middle
+  }
+  return Math.max(0, low - 1)
+}
 
 /**
  * How long to wait before showing each publish, given when it was made.

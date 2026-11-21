@@ -92,12 +92,14 @@ with the connected user's own session, so everyone sees only the projects they m
   each workshop published before the day, without reading any (about 0.1 s for 1200 versions); a day or
   week too long to be told whole asks for that count once more.
 - Live: two or three small requests per batch of publishes, at most every two seconds per open tab.
-- In a village: 1 small request a minute for the 200 workfiles saved last (who works where), and
-  1 small image for each version shown on the review screen, once.
-- Replaying the last day or week: the same request as for the day, with an earlier start.
-- When AYON does not answer: one request every five seconds per open tab, until it does.
+- In a village: 1 small request every five minutes for the 200 workfiles saved last (who works where), and
+  the picture of each version shown on the review screen, once: its thumbnail, else its reviewable's (1 to 3 requests),
+  else its folder's, asked once per folder.
+- Replaying the last day or week: the versions of that span and their links, and the count to date; the project's rules are
+  asked once per page.
+- When AYON does not answer: one request per open tab after five seconds, then twice as long after each failure, up to a minute.
 - A showcase: nothing more than the tab open.
-- Reading a ledger: nothing; the thumbnail of the version picked, once. Sending a comment: 1 request.
+- Reading a ledger: nothing; the picture of the version picked, once, when the choice rests a quarter of a second. Sending a comment: 1 request.
 
 A village shows at most the 1000 latest publishes of the day.
 

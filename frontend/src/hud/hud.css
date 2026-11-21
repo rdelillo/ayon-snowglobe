@@ -6,8 +6,8 @@
   --muted: #f6efe099;
   --accent: #ffd75e;
   --on-accent: #2a1d12;
-  --glass: #1c1612b3;
-  --glass-strong: #1c1612e0;
+  --glass: #1c1612c7;
+  --glass-strong: #1c1612eb;
   --field: #ffffff12;
   --hover: #ffffff14;
   --picked: #ffd75e1f;
@@ -166,7 +166,6 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
   user-select: none;
 }
 
@@ -417,7 +416,6 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
   animation: panel-in 0.15s ease-out;
 }
 
@@ -663,7 +661,6 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 50%;
   box-shadow: none;
-  backdrop-filter: blur(8px);
 }
 
 #tools > button svg {

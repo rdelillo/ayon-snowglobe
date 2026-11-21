@@ -70,6 +70,10 @@ const FOLLOW_PX = 28
 const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
 const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
 const BEADS_PER_LINK = 3
+/** Where a name's point lands on the screen, worked out in this one vector for all names. */
+const PROJECTED = new THREE.Vector3()
+/** The shadows are drawn again each frame while the camera moves, else one frame in this many: little else moves. */
+const SHADOW_EVERY = 3
 /** The camera is close once it is nearer than this share of the distance of the view first framed. */
 const CLOSE_SHARE = 0.85
 /** A portrait of a place is this many units of the map high, and this many pixels wide. */
@@ -173,6 +177,10 @@ export class World {
 
     let last = 0
     let frames: number[] = []
+    // The shadows are drawn by hand: when the camera moves, else now and then (see SHADOW_EVERY).
+    renderer.shadowMap.autoUpdate = false
+    const [lastSeenFrom, lastLookedAt] = [new THREE.Vector3(), new THREE.Vector3()]
+    let shadowFrame = 0
     const sharpest = renderer.getPixelRatio()
     // F shows how fast the screen draws, as many games do: frames a second, and how sharp the picture is drawn.
     const meter = document.createElement('div')
@@ -211,6 +219,10 @@ export class World {
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
       if (this.controls.enabled) this.controls.update(delta)
       this.light()
+      const hasMoved = !lastSeenFrom.equals(camera.position) || !lastLookedAt.equals(this.controls.target)
+      renderer.shadowMap.needsUpdate = hasMoved || ++shadowFrame % SHADOW_EVERY === 0
+      lastSeenFrom.copy(camera.position)
+      lastLookedAt.copy(this.controls.target)
       renderer.render(scene, camera)
       this.placeLabels()
     })
@@ -295,6 +307,8 @@ export class World {
 
   /** Take away everything that was added without being kept. */
   clear() {
+    // What could be pointed at was the life's.
+    this.pick = () => undefined
     // Only the crowds drawn for this view are freed with it: models and shapes are shared, and stay.
     this.view.group.traverse((object) => {
       if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose()
@@ -660,13 +674,14 @@ export class World {
     const byRank = ranked.sort((a, b) => b.rank - a.rank)
     const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
     const haze = (this.scene.fog as THREE.Fog).far
-    for (const { tag, rank } of byRank) {
+    // All the sizes are read first, then all the places written: the page is laid out once, not once per name.
+    const sizes = byRank.map(({ tag }) => (tag.element.hidden ? [0, 0] : [tag.element.offsetWidth / 2, tag.element.offsetHeight]))
+    byRank.forEach(({ tag, rank }, nth) => {
       const { element, position, kind } = tag
-      if (element.hidden) continue
-      const point = position.clone().project(this.camera)
+      if (element.hidden) return
+      const point = PROJECTED.copy(position).project(this.camera)
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
-      // Reading their sizes is cheap: moving a name does not lay the page out again.
-      const [halfWidth, height] = [element.offsetWidth / 2, element.offsetHeight]
+      const [halfWidth, height] = sizes[nth]
       // Beyond the far plane means behind the camera: the name would show mirrored, in the sky.
       const isBehind = point.z > 1
       // Nor does a name float over the haze.
@@ -679,10 +694,10 @@ export class World {
       const place = kind === 'reward' ? over : (tag.isUnder && !rank ? [under, over] : [over, under]).find(isFree)
       const isHidden = isBehind || isInHaze || place === undefined
       element.style.visibility = isHidden ? 'hidden' : ''
-      if (isHidden) continue
+      if (isHidden) return
       tag.isUnder = place === under
       if (kind !== 'reward') shown.push({ x, y: place, halfWidth, height })
       element.style.transform = `translate(-50%, -100%) translate(${x}px, ${place}px)`
-    }
+    })
   }
 }

@@ -162,22 +162,25 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
 }
 
 /** A version's thumbnail, if it has one: one small image, asked once per version shown on the review screen. */
-export async function fetchThumbnail(session: Session, project: string, { id, folderId }: Pick<Publish, 'id' | 'folderId'>): Promise<ImageBitmap | null> {
-  const headers = { Authorization: `Bearer ${session.accessToken}` }
-  const image = async (path: string) => {
-    const response = await fetch(`/api/projects/${project}/${path}`, { headers })
-    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null
-    return createImageBitmap(await response.blob())
-  }
-  // Its own thumbnail first; else the picture of what was put up for review, its first reviewable; else its shot's or asset's.
-  const own = await image(`versions/${id}/thumbnail?placeholder=none`)
+/** An image AYON keeps, at a path of the project, or none. */
+async function imageAt(session: Session, project: string, path: string): Promise<ImageBitmap | null> {
+  const response = await fetch(`/api/projects/${project}/${path}`, { headers: { Authorization: `Bearer ${session.accessToken}` } })
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null
+  return createImageBitmap(await response.blob())
+}
+
+/** A version's own thumbnail; else the picture of what was put up for review, its first reviewable; else none. */
+export async function fetchThumbnail(session: Session, project: string, id: string): Promise<ImageBitmap | null> {
+  const own = await imageAt(session, project, `versions/${id}/thumbnail?placeholder=none`)
   if (own) return own
-  const reviewables = await fetch(`/api/projects/${project}/versions/${id}/reviewables`, { headers })
+  const reviewables = await fetch(`/api/projects/${project}/versions/${id}/reviewables`, { headers: { Authorization: `Bearer ${session.accessToken}` } })
     .then((response) => (response.ok ? response.json() : { reviewables: [] }))
     .then((answer: { reviewables?: { fileId: string }[] }) => answer.reviewables ?? [])
-  const reviewed = reviewables[0] && (await image(`files/${reviewables[0].fileId}/thumbnail`))
-  return reviewed || (folderId ? image(`folders/${folderId}/thumbnail?placeholder=none`) : null)
+  return reviewables[0] ? imageAt(session, project, `files/${reviewables[0].fileId}/thumbnail`) : null
 }
+
+/** A folder's thumbnail, a shot's or an asset's: what stands for its versions that have none. */
+export const fetchFolderThumbnail = (session: Session, project: string, folderId: string) => imageAt(session, project, `folders/${folderId}/thumbnail?placeholder=none`)
 
 /** The address of a version's page in AYON: the project overview, with the version's panel open. */
 export function versionPage(project: string, versionId: string): string {

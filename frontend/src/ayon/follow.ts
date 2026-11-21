@@ -19,7 +19,7 @@ const BATCH_MS = 1500
 /** ...but during a burst, a tab asks the server at most once per this delay. */
 const COOLDOWN_MS = 2000
 /** After a failed request, a tab leaves the server alone for this long, then asks once for the whole day. */
-const RETRY_MS = 5000
+const [RETRY_MS, MOST_RETRY_MS] = [5000, 60_000]
 
 /**
  * Something to show about a version.
@@ -41,6 +41,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
   const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
   let lastFetch = 0
+  let failures = 0
   let retry: ReturnType<typeof setTimeout> | undefined
   let stopped = false
 
@@ -58,14 +59,19 @@ export function followVillage(session: Session, village: Village, onChange: (cha
         if (stopped || retry) return
         lastFetch = Date.now()
         const changes = await fetchChanges()
+        failures = 0
         // The whole day is told even when empty: it says that AYON has answered.
         if (!stopped && (changes.length || isWholeDay)) onChange(changes)
       })
       .catch(() => {
-        retry ??= setTimeout(() => {
-          retry = undefined
-          catchUp()
-        }, RETRY_MS)
+        // Each failure in a row waits twice as long, up to a minute: a server in trouble is left alone.
+        retry ??= setTimeout(
+          () => {
+            retry = undefined
+            catchUp()
+          },
+          Math.min(MOST_RETRY_MS, RETRY_MS * 2 ** failures++),
+        )
       })
   }
 

@@ -37,9 +37,9 @@ async function start() {
   const world = new World(document.getElementById('game')!)
   const site = buildSite(world, project)
   world.frame(site.stage.centre, site.stage.width, site.width)
+  // Around the village, a sea of mist: the edge of the map is out of sight. Laid once, as the map is.
+  world.keep(() => addMist(world, toWorld(site.village.church), site.radius))
   const show = (span: Span) => {
-    // Around the village, a sea of mist: the edge of the map is out of sight. It goes with the life of the village.
-    addMist(world, toWorld(site.village.church), site.radius)
     // Another span: the same village, over another stretch of time.
     new VillageLife(world, session, project, site, span, (next) => {
       world.clear()

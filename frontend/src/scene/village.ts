@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -57,8 +57,8 @@ const THICKEST_SMOKE = 5
 const REVIEW_QUIET_MS = 10 * 60_000
 /** Villagers, smoke and the review tent also change as time passes, without any event. */
 const REFRESH_MS = 60_000
-/** The workfiles saved lately are read again this often, while the village is open: one small request. */
-const SESSIONS_MS = 60_000
+/** The workfiles saved lately are read again this often, while the village is open: one small request, for a light of half an hour. */
+const SESSIONS_MS = 5 * 60_000
 /** The ledger is this wide, with its margin, on the right: what it lists is brought to the middle of the rest of the screen. */
 const LEDGER_PX = 452
 const ledgerShare = () => Math.min(0.6, LEDGER_PX / Math.max(1, innerWidth))
@@ -124,6 +124,12 @@ interface Milestone {
 /** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
 const NAMES_MS = 10_000
 
+/** The project's rules, and the dates of the first versions of its workshops, asked once per page: a span changed asks them no more. */
+let rulesAsked: Promise<Rules> | undefined
+let firstsAsked: Promise<Map<string, number[]>> | undefined
+/** Should the project's rules not come, they are asked again after this long. */
+const OPEN_RETRY_MS = 30_000
+
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
 /** The folders last picked in AYON's tree, and their paths: kept from one span to the next. */
@@ -174,6 +180,8 @@ export class VillageLife {
   private projection!: Projection
   private onScreen?: string
   private readonly thumbnails = new Map<string, ImageBitmap | null>()
+  /** The pictures of folders asked for, once each: what stands for their versions that have none. */
+  private readonly folderPictures = new Map<string, Promise<ImageBitmap | null>>()
   /** The thumbnails asked for, each asked once: answered by the image, or none. */
   private readonly thumbnailAsks = new Map<string, Promise<ImageBitmap | null>>()
   /** Whether AYON told only the latest part of the span, as it tells at most so many at once: then every count is at least so many. */
@@ -268,7 +276,12 @@ export class VillageLife {
   private async open() {
     const { session, village } = this
     try {
-      this.rules = await fetchRules(session, village.project)
+      // Asked once per page; a failure is forgotten, to be asked again.
+      rulesAsked ??= fetchRules(session, village.project).catch((error) => {
+        rulesAsked = undefined
+        throw error
+      })
+      this.rules = await rulesAsked
       if (this.hasLeft) return
       // How many versions each workshop made up to the span, those the span lists after it: its size is all it ever made.
       void this.countUpTo('lte', village.since)
@@ -319,7 +332,10 @@ export class VillageLife {
       for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, stir)
       this.undo.push(() => ['pointerdown', 'keydown', 'wheel'].forEach((doing) => window.removeEventListener(doing, stir)))
     } catch (error) {
-      if (!this.hasLeft) warn(`${village.project} could not load: ${(error as Error).message}`)
+      if (this.hasLeft) return
+      warn(`${village.project} could not load: ${(error as Error).message}. Trying again in half a minute.`)
+      const again = window.setTimeout(() => !this.hasLeft && void this.open(), OPEN_RETRY_MS)
+      this.undo.push(() => clearTimeout(again))
     }
   }
 
@@ -358,7 +374,8 @@ export class VillageLife {
 
   /** The span shown, in words: 'today', 'in the last 7 days'. */
   private get words(): string {
-    return SPANS[this.span].words
+    // The last day or week runs from when it was opened, and the tab may stay open for hours: said from its true start.
+    return this.span === 'live' ? SPANS.live.words : `since ${clockIn('week', this.village.since)}`
   }
 
   /**
@@ -425,15 +442,23 @@ export class VillageLife {
   private updateHud() {
     // A village that was left shows nothing any more.
     if (this.hasLeft) return
-    const { publishes } = this.inView
     if (this.timelapse) {
       this.shownClock = ''
       this.showClock()
     }
     // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.shownSpan, this.replaying > 0 || !!this.history)
+    if (this.ledger) this.refillLedger()
+  }
+
+  /** When the open ledger was last filled. */
+  private ledgerFilledAt = 0
+
+  /** Fill the open ledger with what it holds: by the hour replayed, during a replay, as the signs count. */
+  private refillLedger() {
     if (this.ledger) {
-      const listed = publishes.filter(this.ledger.holds).reverse()
+      this.ledgerFilledAt = Date.now()
+      const listed = this.inView.publishes.filter((publish) => this.ledger!.holds(publish) && publish.publishedAt < this.upTo).reverse()
       const { title, isPlace, isWorkshop } = this.ledger
       // What became of the versions sorts them, once it is told: not during a replay, which would spoil its end.
       const sorts = !this.areFatesTold
@@ -495,7 +520,8 @@ export class VillageLife {
     // Rounded: a day of the calendar is 23 or 25 hours long when the clocks change.
     const nth = (time: number) => Math.round((startOf(time) - first) / (isByDay ? 86_400_000 : 3_600_000))
     const values = Array<number>(nth(now) + 1).fill(0)
-    for (const { publishedAt } of listed) values[nth(publishedAt)]++
+    // A version stamped by a clock ahead of this one counts in the last bar.
+    for (const { publishedAt } of listed) values[Math.min(values.length - 1, nth(publishedAt))]++
     const weekday = (time: number) => new Date(time).toLocaleDateString('en', { weekday: 'short' })
     return isByDay
       ? { values, from: weekday(first), to: weekday(now), label: 'Versions by day' }
@@ -525,11 +551,17 @@ export class VillageLife {
    * its thumbnail, else its reviewable's, else its shot's; none if AYON has none of them. An ask that fails is forgotten: the next one asks again.
    */
   private thumbnailOf(publish: Publish): Promise<ImageBitmap | null> {
-    const { id } = publish
+    const { id, folderId } = publish
     // The ask itself is kept: whoever asks second waits for the same answer, the ledger or the screen.
     let ask = this.thumbnailAsks.get(id)
     if (!ask) {
-      ask = fetchThumbnail(this.session, this.village.project, publish)
+      // Without a picture of its own, the picture of its folder, asked once for all its versions.
+      const ofFolder = () => {
+        if (!this.folderPictures.has(folderId)) this.folderPictures.set(folderId, fetchFolderThumbnail(this.session, this.village.project, folderId).catch(() => null))
+        return this.folderPictures.get(folderId)!
+      }
+      ask = fetchThumbnail(this.session, this.village.project, id)
+        .then((image) => image ?? ofFolder())
         .then((image) => {
           if (this.hasLeft) {
             image?.close()
@@ -779,8 +811,6 @@ export class VillageLife {
     this.undo.push(stopShowcase)
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
-    // The campfire lights the plaza.
-    world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
@@ -870,7 +900,7 @@ export class VillageLife {
     if (publish) this.stocked.add(publish.id)
     const { publishes } = this.inView
     const stocked = publishes.filter(({ id }) => this.stocked.has(id))
-    this.stock?.show(stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)))
+    this.stock?.show(this.history ? [] : stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)))
     // The version seen arriving that fills the pile is told: the cartload is full. Not while the day is replayed,
     // when the pile is behind the day; nor for a version of another folder than the one in view.
     const { full, loose } = cartloads(stocked.length)
@@ -897,7 +927,8 @@ export class VillageLife {
       writePlate(this.reviewPlate, 'Review · live', 1)
       this.reviewPlate.hidden = !(isOver && isLive)
       // What is in review is told at the end of a replay: until then, the screen shows what it showed.
-      if (isOver) this.showScreen(inReview, isLive)
+      if (isOver && !this.history) this.showScreen(inReview, isLive)
+      else if (this.history) this.projection.show(undefined)
     }
     // The sessions are of now: none is shown while the clock of a replay runs.
     const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
@@ -975,11 +1006,11 @@ export class VillageLife {
   private showLife() {
     const now = Date.now()
     const village = this.inView
-    // People wear their name only: colleagues are not ranked.
-    this.villagers.update(whereabouts(village, now, IDLE_AFTER_MS))
+    // People wear their name only: colleagues are not ranked. While the history plays, nobody of today is there, nor today's smoke.
+    this.villagers.update(this.history ? new Map() : whereabouts(village, now, IDLE_AFTER_MS))
     this.showSigns()
     this.stockUp()
-    const counts = publishCounts(village, now, SMOKE_WINDOW_MS)
+    const counts = this.history ? new Map<string, number>() : publishCounts(village, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
@@ -1049,7 +1080,9 @@ export class VillageLife {
     if (hour === this.shownClock) return
     this.shownClock = hour
     const published = this.inView.publishes.filter((publish) => publish.publishedAt < this.upTo).length
-    showReplayClock(hour, `${versions(published)} published by ${hour}${this.where()}`)
+    // An open ledger counts by the hour replayed too, twice a second at most: its list is rebuilt each time.
+    if (this.ledger && Date.now() - this.ledgerFilledAt > 500) this.refillLedger()
+    showReplayClock(hour, `${this.counted(published)} published by ${hour}${this.where()}`)
     this.showSigns()
   }
 
@@ -1194,7 +1227,12 @@ export class VillageLife {
    */
   private async playHistory() {
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
-    const firsts = await fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch(() => undefined)
+    // The first versions of a workshop do not change: asked once per page.
+    firstsAsked ??= fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch((error) => {
+      firstsAsked = undefined
+      throw error
+    })
+    const firsts = await firstsAsked.catch(() => undefined)
     // Left meanwhile, or the day replayed instead (as from the showcase): no history over it.
     if (this.hasLeft || this.timelapse) return
     if (!firsts) return warn('The history of the village could not be read.')
@@ -1253,6 +1291,7 @@ export class VillageLife {
   /** The history has played: the village is today's, live. */
   private endHistory() {
     if (!this.history) return
+    // Today comes back: its people, its smoke, its pile.
     // Without the count to date from AYON, the village stays as its history left it, every workshop built.
     if (!this.madeBefore) this.growth.show(this.history.counts)
     this.history = undefined
@@ -1261,7 +1300,7 @@ export class VillageLife {
     offerTimeline()
     this.world.outline([])
     this.updateHud()
-    this.showSigns()
+    this.showLife()
   }
 
   /**
@@ -1333,7 +1372,8 @@ export class VillageLife {
       this.stockUp(publish, isSeen)
       if (round !== undefined && --this.replaying === 0) this.endReplay()
     }
-    const isSeen = isWalked && !document.hidden && inFolder(publish, this.folders)
+    // While the history plays, today's versions go straight to the pile: their workshops are not built yet.
+    const isSeen = isWalked && !document.hidden && inFolder(publish, this.folders) && !this.history
     if (!isSeen) return arrive(false)
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {

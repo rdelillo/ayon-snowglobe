@@ -152,6 +152,8 @@ export function buildSite(world: World, project: Project): Site {
       const review = toWorld(village.tent)
       buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
+      // The campfire lights the plaza: for good, so that the light of the scene, and its shaders, never change.
+      world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(village.fire, 0.5))
       digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))

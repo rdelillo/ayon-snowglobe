@@ -1,6 +1,6 @@
 import type { Session } from './session'
 
-const RETRY_MS = 3000
+const [RETRY_MS, MOST_RETRY_MS] = [3000, 60_000]
 /** AYON sends a heartbeat every 5 s: a longer silence means the connection is dead. */
 const SILENCE_MS = 15_000
 
@@ -42,10 +42,13 @@ export function listen(session: Session, project: string | undefined, topics: st
     socket.close()
   }
 
-  // The random part keeps every open tab from coming back at the same instant.
+  // The random part keeps every open tab from coming back at the same instant; each failure in a row waits twice as long,
+  // up to a minute: a server in trouble is left alone.
+  let failures = 0
   const reconnect = () => {
     disconnect()
-    setTimeout(connect, RETRY_MS + Math.random() * RETRY_MS)
+    const pause = Math.min(MOST_RETRY_MS, RETRY_MS * 2 ** failures++)
+    setTimeout(connect, pause + Math.random() * pause)
   }
 
   const expectMessage = () => {
@@ -58,6 +61,7 @@ export function listen(session: Session, project: string | undefined, topics: st
     socket = new WebSocket(`${window.location.origin.replace(/^http/, 'ws')}/ws`)
     socket.onclose = reconnect
     socket.onopen = () => {
+      failures = 0
       socket.send(JSON.stringify({ topic: 'auth', token: session.accessToken, subscribe: topics, project }))
       expectMessage()
       handlers.onOpen()

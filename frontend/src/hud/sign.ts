@@ -31,6 +31,10 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
 
 /** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there; a bubble for what was sent back. */
 export function writeSign(sign: HTMLElement, { name, color, made, value, isBusy, sentBack, isCut }: Standing) {
+  // Written again only when what it says changes: it is laid out again each time.
+  const key = [name, color, made, value, isBusy, sentBack, isCut].join('|')
+  if (sign.dataset.key === key) return
+  sign.dataset.key = key
   const dot = document.createElement('i')
   dot.style.background = color
   writePlate(sign, name, made)
