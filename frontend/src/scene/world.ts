@@ -410,10 +410,14 @@ export class World {
     this.travelTo(centre.clone().addScaledVector(right, (width * aside) / 2), width, this.room, true)
   }
 
-  /** The player can come close, and step back a little further than the framed view: also after a resize. */
+  /**
+   * The player can come close, and step back until `room` fills the longer side of the screen, no further: on a tall
+   * screen, beyond its width, there would be only mist. Also after a resize.
+   */
   private limitZoom() {
     this.controls.minDistance = Math.min(12, this.distanceFor(this.framedWidth))
-    this.controls.maxDistance = this.distanceFor(this.room) * 1.6
+    const roomDistance = this.distanceFor(this.room) * Math.min(1, this.camera.aspect)
+    this.controls.maxDistance = Math.max(this.distanceFor(this.framedWidth), roomDistance)
   }
 
   private distanceFor(width: number): number {

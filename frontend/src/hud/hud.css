@@ -133,21 +133,6 @@
   cursor: pointer;
 }
 
-/* The tools themselves are round, a picture in each; the replay menu keeps its wooden buttons. */
-#tools > button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-}
-
-#tools > button svg {
-  width: 22px;
-  height: 22px;
-}
-
 /* The bar of a replay, in the bottom left corner under the news: a wooden strip with the hours at its ends. */
 #timeline {
   position: absolute;
@@ -514,4 +499,46 @@ textarea:focus-visible {
   min-width: 3.2em;
   font-size: 15px;
   color: #ffd75e;
+}
+
+/*
+ * The tools themselves: small, quiet rounds of dark glass with a pale picture, which stand out only when pointed at
+ * or while on. Last in the file, over the wooden buttons above; the replay menu keeps those.
+ */
+#tools {
+  gap: 6px;
+}
+
+#tools > button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: #fff6dccc;
+  background: #3d2a1a66;
+  border: 1px solid #fff6dc40;
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+#tools > button svg {
+  width: 17px;
+  height: 17px;
+}
+
+#tools > button:hover {
+  color: #fff6dc;
+  background: #3d2a1acc;
+}
+
+#tools > button[aria-pressed='true'] {
+  transform: none;
+  color: #3d2a1a;
+  background: #ffd75ecc;
+  box-shadow: none;
+}
+
+#tools > button:disabled {
+  color: #fff6dc66;
 }

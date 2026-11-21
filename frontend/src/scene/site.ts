@@ -31,7 +31,7 @@ export interface Site {
   /** The whole map: the village, its forest and its river. */
   land: VillageLayout
   village: VillagePlan
-  /** Where to look to see the whole village, and how much of the map that takes. */
+  /** The middle of the village; how much of the map can be seen at most: the clear ground, and a little of the mist around it. */
   centre: THREE.Vector3
   width: number
   /** Where the work is done, seen from close: the workshops around the church, without the mill and its fields. */
@@ -40,7 +40,7 @@ export interface Site {
   canoe: THREE.Object3D
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
-  /** How far from its church the mist begins: past the village, mill and bridge included, and thick before the edge of the map. */
+  /** How far from its church the mist begins: over the forest, thick just before the edge of the map. */
   radius: number
 }
 
@@ -159,7 +159,9 @@ export function buildSite(world: World, project: Project): Site {
       const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: places.max.x - places.min.x + 2 * AROUND, stage, radius: Math.min((village.reach + 3.5) * 2, edgeFrom(toWorld(village.church)) - MIST_EDGE - 2), workshops, church, canoe: boat }
+      // The mist closes over the forest just before the edge of the map; zoomed out as far as can be, a little of it shows all round.
+      const radius = edgeFrom(toWorld(village.church)) - MIST_EDGE - 1
+      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: 2 * radius + MIST_EDGE, stage, radius, workshops, church, canoe: boat }
     }
     world.add(buildings.build())
     world.add(flags(colours))
