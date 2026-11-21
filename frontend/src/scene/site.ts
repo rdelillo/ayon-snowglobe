@@ -39,7 +39,6 @@ export interface Site {
   width: number
   /** Where the work is done, seen from close: the workshops around the church, without the mill and its fields. */
   stage: { centre: THREE.Vector3; width: number }
-  church: THREE.Object3D
   canoe: THREE.Object3D
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
@@ -170,7 +169,7 @@ export function buildSite(world: World, project: Project): Site {
       const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: 2 * radius + MIST_EDGE, stage, radius, workshops, church, canoe: boat }
+      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: 2 * radius + MIST_EDGE, stage, radius, workshops, canoe: boat }
     }
     world.add(buildings.build())
     world.add(flags(colours))

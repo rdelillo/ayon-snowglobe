@@ -216,7 +216,7 @@ export class VillageLife {
   private shownClock = ''
   /** Whether what became of the day's versions is still to be shown, once the replay ends. */
   private isVerdictDue = false
-  /** The open ledger, if any: its title (a building, a land, a counter, a line of the day's card, a version) and the versions it lists. */
+  /** The open ledger, if any: its title (a building, a land, a counter, a version) and the versions it lists. */
   private ledger?: { title: string; holds: (publish: Publish) => boolean; isPlace: boolean; isWorkshop: boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [closeLedger, clearFeed, () => offerReplay(), () => offerTimeline()]

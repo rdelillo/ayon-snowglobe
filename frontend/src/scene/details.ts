@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
-import { swaying } from './ground'
+import { isWinding, swaying } from './ground'
 import { glow } from './sky'
 import type { World } from './world'
 
-// What makes the village lived in and the land alive: the small things of the streets and the river, birds, butterflies,
+// What makes the village lived in and the land alive: the small things of the streets and the river, butterflies, fireflies,
 // a fish now and then, a cascade. All drawn in two crowds and a handful of meshes, moved by a few cheap lines a frame.
 
 /** What lies about beside a street: one of these on a side of grass, now and then. */
@@ -15,8 +15,12 @@ const CLUTTERED = 0.2
 /** On a hexagon of river: the share with water lilies, with reeds by a bank; on its banks, the share with a rock. */
 const [LILIES, REEDS, BANK_ROCKS] = [0.35, 0.45, 0.12]
 const FLAGS = ['flag_blue', 'flag_green', 'flag_red', 'flag_yellow']
-/** A flock flies round the village this high, this many birds; this many butterflies over its grass, by day, without snow. */
-const [FLIGHT_HEIGHT, BIRDS, BUTTERFLIES] = [6.5, 7, 14]
+/** This many butterflies over the village's grass, by day, without snow. */
+const BUTTERFLIES = 10
+/** The water of the river runs this high: what floats on it floats there. */
+const WATER = -0.09
+/** The side of a road hexagon its lantern stands on, if it has one (see the ground): nothing else is put there. */
+const LANTERN_SIDES = [1, 4, 2, 5, 0, 3]
 /** On summer nights, this many fireflies over the river and the meadows by the village, from May to September. */
 const [FIREFLIES, FIREFLY_MONTHS] = [40, [4, 5, 6, 7, 8]]
 /** A fish jumps out of the river about this often, in seconds. */
@@ -43,7 +47,7 @@ function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.V
  */
 export function cascadeOf({ tiles, rivers, village }: VillageLayout, within: number): Cascade | undefined {
   const reaches = [...rivers]
-    .filter(([key, ways]) => tiles.get(key) === 'river' && ways.length === 2 && (ways[0] + 3) % 6 === ways[1])
+    .filter(([key, ways]) => tiles.get(key) === 'river' && ways.length === 2 && (ways[0] + 3) % 6 === ways[1] && !isWinding(hexOf(key)))
     .map(([key]) => hexOf(key))
     .filter((hex) => toWorld(hex).length() < within && distance(hex, village.bridge) >= 3 && distance(hex, village.church) > village.reach)
     .sort((one, other) => distance(one, village.church) - distance(other, village.church))
@@ -65,13 +69,14 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
     if (toWorld(hex).length() >= within) continue
     if (ground === 'road' && distance(hex, village.church) <= village.reach) {
       // Beside a street, on its edge of grass: never in a doorway.
+      const lantern = LANTERN_SIDES.find((direction) => groundAt(step(hex, direction)) === 'grass')
       neighbours(hex).forEach((next, direction) => {
-        if (groundAt(next) !== 'grass' || noise(hex, 20 + direction) >= CLUTTERED) return
+        if (groundAt(next) !== 'grass' || direction === lantern || noise(hex, 20 + direction) >= CLUTTERED) return
         const name = CLUTTER[Math.floor(noise(hex, 30 + direction) * CLUTTER.length)]
         things.add(name, towards(hex, direction, 0.42, (noise(hex, 40 + direction) - 0.5) * 0.6), noise(hex, 50 + direction) * 6, 0.9)
       })
     } else if (ground === 'river') {
-      if (noise(hex, 21) < LILIES) things.add(noise(hex, 22) < 0.5 ? 'waterlily_A' : 'waterlily_B', toWorld(hex).add(new THREE.Vector3(noise(hex, 23) - 0.5, 0, noise(hex, 24) - 0.5)), noise(hex, 25) * 6, 1.5)
+      if (noise(hex, 21) < LILIES) things.add(noise(hex, 22) < 0.5 ? 'waterlily_A' : 'waterlily_B', toWorld(hex, WATER).add(new THREE.Vector3((noise(hex, 23) - 0.5) * 0.5, 0, (noise(hex, 24) - 0.5) * 0.5)), noise(hex, 25) * 6, 1.5)
       const banks = neighbours(hex).flatMap((next, direction) => (groundAt(next) === 'grass' ? [direction] : []))
       if (banks.length && noise(hex, 26) < REEDS) {
         const bank = banks[Math.floor(noise(hex, 27) * banks.length)]
@@ -82,14 +87,16 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
       }
     }
   }
-  // A flag on each small square, at its edge.
-  village.squares.forEach((square, nth) => swayers.add(FLAGS[nth % FLAGS.length], towards(square, Math.floor(noise(square, 31) * 6), 0.35), noise(square, 32) * 6))
+  // A flag on each small square, at an edge of grass: never in the way of a street or a door.
+  village.squares.forEach((square, nth) => {
+    const sides = neighbours(square).flatMap((next, direction) => (groundAt(next) === 'grass' ? [direction] : []))
+    if (sides.length) swayers.add(FLAGS[nth % FLAGS.length], towards(square, sides[Math.floor(noise(square, 31) * sides.length)], 0.35), noise(square, 32) * 6)
+  })
   if (cascade) things.add('mountain_A_grass', toWorld(cascade.bank), noise(cascade.bank, 33) * 6, CASCADE_ROCK)
   world.add(things.build())
   world.add(swayers.build())
 
   if (cascade) pourCascade(world, cascade)
-  flock(world, village.reach)
   flutter(world, layout)
   jumpingFish(world, layout, within)
   fireflies(world, layout, within)
@@ -129,7 +136,7 @@ function fireflies(world: World, { tiles, village }: VillageLayout, within: numb
 /** The cascade: a ribbon of water running down from the rock into the river, froth and spray at its foot. */
 function pourCascade(world: World, { bank, river }: Cascade) {
   const top = toWorld(bank).lerp(toWorld(river), 0.2).setY(heightOf('mountain_A_grass') * CASCADE_ROCK * 0.62)
-  const foot = toWorld(bank).lerp(toWorld(river), 0.5).setY(0.04)
+  const foot = toWorld(bank).lerp(toWorld(river), 0.8).setY(WATER)
   const across = new THREE.Vector3(foot.z - top.z, 0, top.x - foot.x).normalize().multiplyScalar(0.24)
   const wider = across.clone().multiplyScalar(1.4)
   const ribbon = new THREE.BufferGeometry().setFromPoints([top.clone().add(across), top.clone().sub(across), foot.clone().add(wider), foot.clone().sub(wider)])
@@ -149,7 +156,7 @@ function pourCascade(world: World, { bank, river }: Cascade) {
   world.add(new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ map: water, transparent: true, opacity: 0.92, side: THREE.DoubleSide })))
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
   const froth = world.add(new THREE.Mesh(new THREE.CircleGeometry(0.32, 14).rotateX(-Math.PI / 2), white))
-  froth.position.copy(foot).setY(0.05)
+  froth.position.copy(foot).setY(WATER + 0.01)
   const drops = Array.from({ length: 6 }, (_, nth) => world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.05 + 0.02 * (nth % 3)), white)))
   world.onFrame((seconds, delta) => {
     water.offset.y += delta * 1.6
@@ -157,48 +164,25 @@ function pourCascade(world: World, { bank, river }: Cascade) {
     drops.forEach((drop, nth) => {
       const age = (seconds * 1.3 + nth / drops.length) % 1
       const angle = nth * 1.05
-      drop.position.set(foot.x + Math.cos(angle) * 0.3 * age, 0.05 + Math.sin(age * Math.PI) * 0.28, foot.z + Math.sin(angle) * 0.3 * age)
+      drop.position.set(foot.x + Math.cos(angle) * 0.3 * age, WATER + Math.sin(age * Math.PI) * 0.28, foot.z + Math.sin(angle) * 0.3 * age)
     })
   })
 }
 
-/** A small body with two wings that beat about its middle: a bird, or a butterfly. */
-function winged(color: number, span: number): { body: THREE.Group; wings: THREE.Mesh[] } {
-  const shape = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -span * 0.3), new THREE.Vector3(0, 0, span * 0.3), new THREE.Vector3(span, 0, 0)])
-  const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+/** A small body with two wings that beat about its middle, of a shape and colour shared by all of its kind. */
+function winged(shape: THREE.BufferGeometry, material: THREE.Material): { body: THREE.Group; wings: THREE.Mesh[] } {
   const wings = [new THREE.Mesh(shape, material), new THREE.Mesh(shape, material)]
   wings[1].rotation.y = Math.PI
   return { body: new THREE.Group().add(...wings), wings }
-}
-
-/** A flock of birds wheels round the village, high above its roofs, by day. */
-function flock(world: World, reach: number) {
-  const birds = Array.from({ length: BIRDS }, (_, nth) => ({ ...winged(0x3a3a46, 0.22), lag: nth * 0.09, height: (nth % 3) * 0.35, wide: (nth % 2) * 0.6 }))
-  for (const { body } of birds) world.add(body)
-  const radius = Math.max(5, reach * 2)
-  world.onFrame((seconds) => {
-    const isDay = world.darkness < 0.6
-    for (const { body, wings, lag, height, wide } of birds) {
-      body.visible = isDay
-      if (!isDay) continue
-      // A slow loop round the church, drifting in and out, each bird a little behind the one before.
-      const angle = seconds * 0.12 - lag
-      const round = radius + wide + Math.sin(seconds * 0.05) * 3
-      body.position.set(Math.cos(angle) * round, FLIGHT_HEIGHT + height + Math.sin(seconds * 0.7 + lag * 9) * 0.25, Math.sin(angle) * round)
-      body.rotation.y = -angle
-      const beat = Math.sin(seconds * 9 + lag * 20) * 0.6
-      wings[0].rotation.z = beat
-      wings[1].rotation.z = -beat
-    }
-  })
 }
 
 /** Butterflies flit over the grass of the village, by day and when there is no snow. */
 function flutter(world: World, { tiles, village }: VillageLayout) {
   const meadows = [...tiles].filter(([key, ground]) => ground === 'grass' && distance(hexOf(key), village.church) <= village.reach).map(([key]) => toWorld(hexOf(key)))
   if (!meadows.length) return
-  const colors = [0xffd75e, 0xffffff, 0xff9cc2, 0x9fd8ff, 0xffa04a]
-  const butterflies = Array.from({ length: BUTTERFLIES }, (_, nth) => ({ ...winged(colors[nth % colors.length], 0.07), home: meadows[Math.floor(noise({ q: nth, r: 7 }) * meadows.length)], phase: nth * 1.7 }))
+  const wing = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -0.03), new THREE.Vector3(0, 0, 0.03), new THREE.Vector3(0.09, 0, 0)])
+  const colors = [0xffd75e, 0xffffff, 0xff9cc2, 0x9fd8ff, 0xffa04a].map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
+  const butterflies = Array.from({ length: BUTTERFLIES }, (_, nth) => ({ ...winged(wing, colors[nth % colors.length]), home: meadows[Math.floor(noise({ q: nth, r: 7 }) * meadows.length)], phase: nth * 1.7 }))
   for (const { body } of butterflies) world.add(body)
   world.onFrame((seconds) => {
     const isOut = world.darkness < 0.5 && snowfall.value === 0
@@ -241,9 +225,9 @@ function jumpingFish(world: World, { tiles, village }: VillageLayout, within: nu
       if (age >= 1) {
         ;[leap, landed, next] = [-1, seconds, seconds + FISH_EVERY * (0.5 + Math.random())]
         fish.visible = false
-        ring.position.copy(to).setY(0.06)
+        ring.position.copy(to).setY(WATER + 0.01)
       } else {
-        fish.position.lerpVectors(from, to, age).setY(0.02 + Math.sin(age * Math.PI) * 0.4)
+        fish.position.lerpVectors(from, to, age).setY(WATER + Math.sin(age * Math.PI) * 0.4)
         fish.lookAt(to.x, fish.position.y + Math.cos(age * Math.PI) * 0.4, to.z)
       }
     }

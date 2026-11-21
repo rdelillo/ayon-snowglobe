@@ -15,6 +15,8 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
+/** Whether a straight reach of river winds in its bed, on this hexagon. */
+export const isWinding = (hex: Hex) => noise(hex, 11) < 0.5
 /** The share of the village's grass that holds a clump of trees instead. */
 const CLUMPS = 0.35
 /** Trees cast shadows only with the camera closer than this to the point it looks at. */
@@ -104,10 +106,9 @@ export function layLand(world: World, land: Land, within: number, places: Place[
         lamps.push(post.setY(LANTERN_HEIGHT))
       }
     } else if (kind === 'river') {
-      // A straight reach of river winds in its bed one time in two, one way or the other.
+      // A straight reach of river winds in its bed one time in two.
       const { name, turn } = riverFor(land.rivers.get(key) ?? [])
-      const isWinding = name === 'hex_river_A' && noise(hex, 11) < 0.5
-      ground.add(isWinding ? 'hex_river_A_curvy' : name, at, turn + (isWinding && noise(hex, 12) < 0.5 ? 3 : 0))
+      ground.add(name === 'hex_river_A' && isWinding(hex) ? 'hex_river_A_curvy' : name, at, turn)
     } else if (kind === 'bridge') {
       // The river runs west to east under the road, which crosses from north-east to south-west.
       ground.add('hex_river_crossing_B', at)

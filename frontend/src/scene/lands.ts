@@ -125,6 +125,8 @@ export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number)
     const bird = world.add(new THREE.Mesh(BIRD, DARK))
     const [round, height, speed] = [radius * (0.4 + 0.12 * nth), 5 + nth * 0.6, 0.18 + 0.04 * nth]
     world.onFrame((seconds) => {
+      // Birds sleep at night.
+      bird.visible = world.darkness < 0.6
       const angle = seconds * speed + nth * 1.3
       bird.position.set(centre.x + Math.cos(angle) * round, height + Math.sin(seconds + nth) * 0.3, centre.z + Math.sin(angle) * round)
       bird.rotation.set(0, -angle, 0)
