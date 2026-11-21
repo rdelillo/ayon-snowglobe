@@ -11,11 +11,13 @@ const CHEER_S = 1.2
 
 /** The artists who published lately, each standing in front of their department. */
 export class Villagers {
-  private readonly people = new Map<string, { body: THREE.Object3D; facing: number; phase: number }>()
+  private readonly people = new Map<string, { body: THREE.Object3D; facing: number; phase: number; floor: number }>()
 
+  /** `floorAt` says how high the ground is where someone stands: on a stage, they stand on it. */
   constructor(
     private readonly world: World,
     private readonly placeOf: (taskType: string) => Place | undefined,
+    private readonly floorAt: (at: THREE.Vector3) => number = () => 0,
   ) {
     // Nobody stands like a statue: each looks about, in their own time.
     world.onFrame((seconds) => {
@@ -57,7 +59,7 @@ export class Villagers {
     let age = 0
     const stop = this.world.onFrame((_, delta) => {
       age = Math.min(CHEER_S, age + delta)
-      person.body.position.y = Math.abs(Math.sin((age / CHEER_S) * 3 * Math.PI)) * 0.18
+      person.body.position.y = person.floor + Math.abs(Math.sin((age / CHEER_S) * 3 * Math.PI)) * 0.18
       if (age === CHEER_S) stop()
     })
   }
@@ -66,12 +68,14 @@ export class Villagers {
     const person = this.people.get(name)
     // Wherever they stand, people look down the street.
     const facing = Math.atan2(towards.x, towards.z)
-    if (person) person.facing = facing
+    const floor = this.floorAt(spot)
+    spot.y = floor
+    if (person) Object.assign(person, { facing, floor })
     if (!person) {
       // The pack has no people: a trapper.
       const body = this.world.add(TRAPPER.clone())
       body.position.copy(spot)
-      this.people.set(name, { body, facing, phase: Math.random() * Math.PI * 2 })
+      this.people.set(name, { body, facing, phase: Math.random() * Math.PI * 2, floor })
     } else if (person.body.position.distanceTo(spot) > 0.01) {
       const from = person.body.position.clone()
       let age = 0
@@ -79,7 +83,7 @@ export class Villagers {
         age += delta
         person.body.position.lerpVectors(from, spot, Math.min(1, age / WALK_S))
         // They hop over.
-        person.body.position.y = age < WALK_S ? Math.abs(Math.sin(seconds * 6)) * 0.05 : 0
+        person.body.position.y += age < WALK_S ? Math.abs(Math.sin(seconds * 6)) * 0.05 : 0
         if (age >= WALK_S) stop()
       })
     }

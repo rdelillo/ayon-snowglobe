@@ -19,7 +19,7 @@ const HEXAGON = new THREE.CircleGeometry(CORNER, 6, Math.PI / 6).rotateX(-Math.P
  * A lit parcel, for a layer of the map: its ground glows over the paving, edged in white, a little wider than the parcel
  * so that the colour shows around its buildings.
  */
-const [TINT_HEIGHT, TINT_OPACITY, TINT_WIDER] = [0.1, 0.8, 1.25]
+const [TINT_HEIGHT, TINT_OPACITY, TINT_WIDER] = [0.1, 0.8, 1.12]
 const TINT_EDGE = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
 const tints = new Map<number, THREE.Material>()
 const tintOf = (color: number) => {
@@ -193,7 +193,9 @@ export class Growth {
     const middles = this.hexesOf(taskType).map((hex) => toWorld(hex))
     const ground = new THREE.Group()
     for (const middle of middles) ground.add(new THREE.Mesh(HEXAGON, tintOf(color)).translateX(middle.x).translateZ(middle.z))
-    ground.add(new THREE.Mesh(outline(middles), TINT_EDGE))
+    // The edge is drawn after the plates, whichever is nearer the camera.
+    const edge = ground.add(new THREE.Mesh(outline(middles), TINT_EDGE)).children.at(-1)!
+    edge.renderOrder = 1
     // Wider than the parcel, around its middle: the colour shows on the grass around it as well.
     const middle = middles.reduce((sum, at) => sum.add(at), new THREE.Vector3()).divideScalar(middles.length)
     ground.position.copy(middle).multiplyScalar(1 - TINT_WIDER)

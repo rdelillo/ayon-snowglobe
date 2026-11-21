@@ -30,9 +30,9 @@ import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { play, setAmbience, type Ambience } from '../sound'
 import { seasonOf } from '../model/season'
-import type { Site } from './site'
+import { REVIEW_SCALE, type Site } from './site'
 import type { Target, World } from './world'
-import { GOLD } from '../art/figures'
+import { GOLD, STAGE } from '../art/figures'
 import { isTyping } from '../hud/keys'
 
 /** The day so far is replayed in at most this many milliseconds: when entering a village, or on request. */
@@ -108,7 +108,7 @@ const AMBIENCES: Record<Quarter, Ambience> = { assets: 'fire', shots: 'hum', oth
 const HEARD_WITHIN = 9
 
 /** The colours a layer of the map lights the ground in: the activity from quiet to busy, what was sent back, what is in review. */
-const HEAT_COLORS = [0x5fb84a, 0xf0a83a, 0xe8452f]
+const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]
 const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xe8452f, 0xffd75e]
 
 /** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
@@ -780,11 +780,19 @@ export class VillageLife {
     )
     // Who is in review stands between the plaza and the screen, facing it.
     const atReview = { spot: neighbours(place.tent).sort((one, other) => distance(one, place.church) - distance(other, place.church))[0], gate: place.tent }
-    this.villagers = new Villagers(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)))
+    // The reviewers stand on the review's stage, where they are over it: its place in the review's own space, at its scale.
+    const [tent, towardsChurch] = [toWorld(place.tent), toWorld(place.church).sub(toWorld(place.tent)).normalize()]
+    const onStage = (at: THREE.Vector3) => {
+      const offset = at.clone().sub(tent)
+      const [along, across] = [offset.dot(towardsChurch), Math.abs(offset.x * towardsChurch.z - offset.z * towardsChurch.x)]
+      const isOn = Math.abs(along - STAGE.z * REVIEW_SCALE) <= (STAGE.depth * REVIEW_SCALE) / 2 && across <= (STAGE.width * REVIEW_SCALE) / 2
+      return isOn ? STAGE.height * REVIEW_SCALE : 0
+    }
+    this.villagers = new Villagers(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)), onStage)
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
-    // The names of the workshops show for a while, then only from close (or in the info view): the map speaks by itself.
+    // The names of the workshops show for a while, then only from close (or with a layer of the map): the map speaks by itself.
     document.body.classList.add('named')
     const unname = window.setTimeout(() => document.body.classList.remove('named'), NAMES_MS)
     let isClose = false
@@ -875,7 +883,6 @@ export class VillageLife {
     const cut = this.isCut ? '+' : ''
     const { layer } = this
     // What each workshop counts for the layer shown, and the colour its ground is lit in, if any.
-    let total = 0
     for (const [taskType, sign] of this.signs) {
       const ofIt = publishes.filter((publish) => publish.taskType === taskType)
       const made = ofIt.length
@@ -883,7 +890,6 @@ export class VillageLife {
       const sentBack = isOver ? ofIt.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack').length : 0
       const inReview = isOver ? ofIt.filter((publish) => publish.inReview).length : 0
       const value = layer === 'sentBack' ? sentBack : layer === 'review' ? inReview : made
-      total += value
       const heat = heatFor(made, SPANS[this.span].days)
       const color = !value ? undefined : layer === 'activity' ? HEAT_COLORS[heat - 1] : layer === 'sentBack' ? SENT_BACK_COLOR : layer === 'review' ? REVIEW_COLOR : undefined
       this.growth.light(taskType, color)
@@ -892,14 +898,16 @@ export class VillageLife {
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !!sessions.get(taskType)?.length)
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut })
     }
-    const counted = `${total}${cut}`
+    // The whole count, also of versions of no workshop; what became of the versions is told at the end of a replay.
+    const tally = tallyOf(publishes, this.rules)
+    const fate = (count: number) => (isOver ? ` · ${count}${cut}` : ' · told at the end of the replay')
     showLegend(
       layer === 'activity'
         ? `Activity · versions ${this.words}${this.where()}`
         : layer === 'sentBack'
-          ? `Sent back ${this.words}${this.where()} · ${counted}`
+          ? `Sent back ${this.words}${this.where()}${fate(tally.sentBack)}`
           : layer === 'review'
-            ? `In review${this.where()} · ${counted}`
+            ? `In review, of the versions published ${this.words}${this.where()}${fate(tally.inReview)}`
             : '',
     )
   }

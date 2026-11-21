@@ -56,7 +56,10 @@ const layers = iconButton('layers')
 const layerMenu = document.createElement('div')
 layerMenu.className = 'spans'
 layerMenu.hidden = true
-layers.onclick = () => (layerMenu.hidden = !layerMenu.hidden)
+layers.onclick = () => {
+  layerMenu.hidden = !layerMenu.hidden
+  layers.setAttribute('aria-expanded', String(!layerMenu.hidden))
+}
 // What the layer shown is, in a word, under the tools.
 const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
 document.body.append(legend)
@@ -67,7 +70,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--under-too
 /** A layer of the map: none, the activity of each workshop, what was sent back, what is in review. */
 export type Layer = '' | 'activity' | 'sentBack' | 'review'
 const LAYERS: { layer: Layer; label: string; swatch: string }[] = [
-  { layer: 'activity', label: 'Activity', swatch: 'linear-gradient(90deg, #5fb84a, #f0a83a, #e8452f)' },
+  { layer: 'activity', label: 'Activity', swatch: 'linear-gradient(90deg, #5fb84a, #e8c23a, #f0802a)' },
   { layer: 'sentBack', label: 'Sent back', swatch: '#e8452f' },
   { layer: 'review', label: 'In review', swatch: '#ffd75e' },
   { layer: '', label: 'None', swatch: 'transparent' },
@@ -95,7 +98,10 @@ function showLayer(next: Layer) {
       choice.setAttribute('aria-pressed', String(each.layer === layer))
       choice.onclick = () => {
         layerMenu.hidden = true
+        layers.setAttribute('aria-expanded', 'false')
         showLayer(each.layer)
+        // The choice is gone with its menu: the keyboard comes back to the button.
+        layers.focus()
       }
       return choice
     }),
