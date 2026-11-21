@@ -21,7 +21,7 @@ import { heatFor } from '../model/growth'
 export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
 
 /**
- * Write a wooden plate over a place: what it says, and the count it stands for.
+ * Write a small sign over a place: what it says, and the count it stands for.
  * Where plates would cover one another, the larger count shows; a place that counts nothing is discreet.
  */
 export function writePlate(sign: HTMLElement, text: string, count: number) {

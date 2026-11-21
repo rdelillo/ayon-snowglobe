@@ -1,18 +1,19 @@
-/* The card of the day: a wooden board in the middle of the top of the screen, under the tools. */
+/* The card of the day: a panel of dark glass in the middle of the top of the screen, under the tools. */
 #recap {
   position: absolute;
   top: var(--under-tools, 64px);
   left: 50%;
   transform: translateX(-50%);
   min-width: 240px;
-  padding: 10px 22px 12px;
-  color: #3d2a1a;
-  background: #f1e2b8;
-  border: 3px solid #3d2a1a;
-  border-radius: 12px;
-  box-shadow: 0 4px 0 #3d2a1a;
+  padding: 14px 20px 16px;
+  color: var(--text);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
   cursor: pointer;
-  animation: recap-in 0.4s ease-out;
+  animation: recap-in 0.3s ease-out;
 }
 
 #recap[hidden] {
@@ -20,51 +21,62 @@
 }
 
 #recap h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
   text-align: center;
+  color: var(--muted);
 }
 
 #recap p {
-  margin: 2px 0;
-  font-size: 14px;
+  margin: 0;
+  padding: 3px 6px;
+  font-size: 13px;
+  border-radius: 8px;
 }
 
+/* Each count, large and golden, before what it counts. */
 #recap b {
   display: inline-block;
-  min-width: 34px;
+  min-width: 40px;
+  margin-right: 6px;
+  font-size: 16px;
   text-align: right;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes recap-in {
   from {
-    transform: translateX(-50%) translateY(-12px);
+    transform: translateX(-50%) translateY(-8px);
     opacity: 0;
   }
 }
 
-/* A line that opens its ledger: underlined when pointed at. */
+/* A line that opens its ledger answers the pointer. */
 #recap p.clickable:hover {
-  text-decoration: underline;
+  background: var(--hover);
 }
 
-/* Saving the card: a small wooden button under its lines. */
 #recap .buttons {
   display: flex;
   justify-content: center;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 #recap button {
-  display: block;
-  padding: 2px 12px;
+  padding: 5px 14px;
   font: inherit;
-  font-size: 13px;
-  color: #3d2a1a;
-  background: #e8c97a;
-  border: 2px solid #3d2a1a;
-  border-radius: 6px;
-  box-shadow: 0 2px 0 #3d2a1a;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 999px;
   cursor: pointer;
+}
+
+#recap button:hover {
+  background: var(--hover);
+  border-color: var(--accent);
 }

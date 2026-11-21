@@ -127,7 +127,7 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
 export function offerPhoto(take: () => string, name: () => string) {
   photo.onclick = () => {
     const [shot, title, now] = [new Image(), name(), new Date()]
-    // Stamped in its corner with where and when, on a wooden plate, as a postcard of the village.
+    // Stamped in its corner with where and when, on a pill of dark glass, as the rest of the game.
     shot.onload = () => {
       const canvas = document.createElement('canvas')
       ;[canvas.width, canvas.height] = [shot.width, shot.height]
@@ -135,18 +135,15 @@ export function offerPhoto(take: () => string, name: () => string) {
       pen.drawImage(shot, 0, 0)
       const size = Math.round(Math.max(14, shot.height / 40))
       const stamp = `${title} · ${now.toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-      pen.font = `bold ${size}px Georgia, serif`
-      const [width, margin] = [pen.measureText(stamp).width + size * 1.4, size]
-      pen.fillStyle = '#6b4a2f'
-      pen.strokeStyle = '#3d2a1a'
-      pen.lineWidth = Math.max(2, size / 6)
+      pen.font = `600 ${size}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`
+      const [width, margin] = [pen.measureText(stamp).width + size * 1.6, size]
+      pen.fillStyle = '#1c1612e0'
       pen.beginPath()
-      pen.roundRect(canvas.width - width - margin, canvas.height - size * 2.2 - margin, width, size * 2.2, size / 2)
+      pen.roundRect(canvas.width - width - margin, canvas.height - size * 2.2 - margin, width, size * 2.2, size * 1.1)
       pen.fill()
-      pen.stroke()
-      pen.fillStyle = '#fff6dc'
+      pen.fillStyle = '#f6efe0'
       pen.textBaseline = 'middle'
-      pen.fillText(stamp, canvas.width - width - margin + size * 0.7, canvas.height - size * 1.1 - margin)
+      pen.fillText(stamp, canvas.width - width - margin + size * 0.8, canvas.height - size * 1.1 - margin)
       // Handed over as a file, not as a long text of the picture: a large screen makes a large picture.
       canvas.toBlob((picture) => {
         if (!picture) return

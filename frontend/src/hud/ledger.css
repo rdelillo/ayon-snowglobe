@@ -1,20 +1,29 @@
-/* A sheet of parchment on the right of the screen. */
+/* A panel of dark glass on the right of the screen. */
 #ledger {
   position: absolute;
   top: var(--under-tools, 64px);
   right: 12px;
   bottom: 12px;
-  width: min(440px, calc(100vw - 24px));
+  width: min(420px, calc(100vw - 24px));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  color: #3d2a1a;
-  background: #f1e2b8;
-  border: 3px solid #3d2a1a;
-  border-radius: 10px;
-  box-shadow: 0 4px 0 #3d2a1a;
+  padding: 16px;
+  color: var(--text);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  animation: panel-in 0.2s ease-out;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 
 #ledger[hidden],
@@ -24,29 +33,53 @@
 
 #ledger h2 {
   /* Clear of the button that closes. */
-  margin: 0 96px 0 0;
-  font-size: 20px;
+  margin: 0 40px 0 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 
-/* The search of a long ledger: a strip of parchment to write on. */
+/* A word under the title: what the list is for. */
+#ledger > p {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The button that closes: a small round cross in the corner. */
+#ledger > button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  border-radius: 50%;
+}
+
 #ledger input[type='search'] {
   box-sizing: border-box;
   width: 100%;
-  padding: 4px 10px;
+  padding: 7px 12px;
   font: inherit;
-  font-size: 14px;
-  color: #3d2a1a;
-  background: #fbf3dc;
-  border: 2px solid #a88a55;
-  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+#ledger input[type='search']::placeholder {
+  color: var(--muted);
 }
 
 #ledger input[type='search']:focus {
-  border-color: #3d2a1a;
+  border-color: var(--accent);
   outline: none;
 }
 
-/* The tabs of the ledger: small wooden buttons, the one picked pressed in. */
+/* The tabs: a row of pills, the one picked lit. */
 #ledger .tabs {
   display: flex;
   flex-wrap: wrap;
@@ -59,14 +92,15 @@
 }
 
 #ledger .tabs button {
-  padding: 2px 10px;
-  font-size: 13px;
-  box-shadow: 0 2px 0 #3d2a1a;
+  padding: 4px 12px;
+  font-size: 12px;
+  border-radius: 999px;
 }
 
 #ledger .tabs button[aria-pressed='true'] {
-  background: #ffd75e;
-  box-shadow: inset 0 2px 0 #b08a2e;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /* The list takes the room left and scrolls. */
@@ -74,33 +108,45 @@
   /* What the arrows measure its rows against. */
   position: relative;
   flex: 1;
-  margin: 0;
+  /* However much the picked version takes below, a few rows stay in view. */
+  min-height: 140px;
+  margin: 0 -8px;
   padding: 0;
   overflow-y: auto;
   list-style: none;
 }
 
 #ledger ol:empty::after {
-  content: "Nothing was published here today.";
-  font-style: italic;
+  content: 'Nothing was published here today.';
+  padding: 0 8px;
+  color: var(--muted);
 }
 
 /* A version: when, what and its status on a first line; where and by whom below. */
 #ledger li {
   display: grid;
   grid-template-columns: 3.2em 1fr auto;
-  gap: 0 8px;
-  padding: 6px 8px;
-  border-bottom: 1px dashed #a88a55;
-  border-radius: 6px;
+  gap: 2px 8px;
+  padding: 8px;
+  font-size: 13px;
+  border-radius: 10px;
   cursor: pointer;
+}
+
+#ledger li + li {
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+#ledger li span:first-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The last line of a long list: what it leaves out, and a click away. Not a version. */
 #ledger li.rest,
 #ledger li.none {
   display: block;
-  font-style: italic;
+  color: var(--muted);
 }
 
 /* Only a word: nothing to click. */
@@ -115,8 +161,8 @@
 }
 
 #ledger li span:nth-child(n + 4) {
-  font-size: 14px;
-  opacity: 0.75;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 #ledger li span {
@@ -126,7 +172,7 @@
 }
 
 #ledger li span:nth-child(2) {
-  font-weight: bold;
+  font-weight: 600;
   /* A long name folds: its version number is what the reader looks for. */
   white-space: normal;
   overflow-wrap: anywhere;
@@ -135,87 +181,90 @@
 #ledger li span:nth-child(2)::before {
   content: '';
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 6px;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
   vertical-align: 1px;
   background: var(--tint, #e9e2d0);
-  border: 1px solid #3d2a1a;
   border-radius: 50%;
-}
-
-#ledger li:hover,
-#ledger li.picked {
-  background: #e3cc8e;
-}
-
-#ledger form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-#ledger a {
-  color: #7d3528;
-  font-weight: bold;
-}
-
-#ledger textarea {
-  height: 44px;
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 16px;
-  color: inherit;
-  background: #fbf3d9;
-  border: 2px solid #3d2a1a;
-  border-radius: 8px;
-  resize: none;
-}
-
-#ledger p {
-  margin: 0;
-  min-height: 1.2em;
-  font-size: 14px;
-}
-
-/* Buttons are wooden, as in the rest of the game: see `#ledger button` in hud.css. */
-#ledger button:disabled {
-  opacity: 0.5;
-}
-
-#ledger > button {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-}
-
-/* A word under the title: what the list is for. */
-#ledger > p {
-  margin: 0 0 6px;
-  font-size: 13px;
-  opacity: 0.75;
-}
-
-/* The picked version's thumbnail: as wide as the ledger, no taller than a third of it. */
-#ledger .thumb {
-  display: block;
-  max-width: 100%;
-  max-height: 160px;
-  margin: 0 auto 4px;
-  border: 2px solid #3d2a1a;
-  border-radius: 6px;
 }
 
 /* Its status wears a dot of the colour the project gives it in AYON. */
 #ledger li[style*='--status'] span:nth-child(3)::before {
   content: '';
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   margin-right: 5px;
   vertical-align: 1px;
   background: var(--status, transparent);
   border-radius: 50%;
+}
+
+#ledger li:hover {
+  background: var(--hover);
+}
+
+#ledger li.picked {
+  background: var(--picked);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* The picked version: its thumbnail, its link, a comment to write. */
+#ledger form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* As wide as the ledger, and small: the list above stays the main thing. */
+#ledger .thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 120px;
+  margin: 0 auto 2px;
+  border-radius: 10px;
+}
+
+#ledger a {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+#ledger a:hover {
+  text-decoration: underline;
+}
+
+#ledger textarea {
+  height: 44px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: none;
+}
+
+#ledger textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+#ledger p {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#ledger button:disabled {
+  opacity: 0.5;
 }
 
 /* On a phone, a version's name has the whole width: its status goes under it, with where and by whom. */

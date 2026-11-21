@@ -46,7 +46,9 @@ const text = document.createElement('textarea')
 const send = document.createElement('button')
 const note = document.createElement('p')
 
-close.textContent = '× Close'
+close.textContent = '×'
+close.title = 'Close (Esc)'
+close.setAttribute('aria-label', close.title)
 const help = document.createElement('p')
 help.textContent = 'Click a version to open it in AYON or comment on it.'
 link.target = '_blank'
