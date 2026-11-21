@@ -1,4 +1,5 @@
 import { loadKit, setSnow, toWorld } from './art/kit'
+import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
 import { waitForSession } from './ayon/session'
 import { offerSnow } from './hud/hud'
@@ -33,7 +34,8 @@ function followDaylight(world: World) {
 /** The tab of a project shows its village. */
 async function start() {
   const session = await waitForSession()
-  const [project] = await Promise.all([fetchProject(session, session.projectName), loadKit()])
+  // The pack first, then our own pieces, some of which take the place of the pack's.
+  const [project] = await Promise.all([fetchProject(session, session.projectName), loadKit().then(loadRodin)])
   const world = new World(document.getElementById('game')!)
   const site = buildSite(world, project)
   // Around the village, a sea of mist: the edge of the map is out of sight. Laid once, as the map is.

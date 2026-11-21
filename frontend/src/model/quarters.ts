@@ -28,12 +28,13 @@ export interface Land {
 }
 
 /**
- * Each quarter is a land with its own theme: the makers of assets work in red forges and sawmills on sawdust,
- * the shots are made in blue halls on grey paving among tents, the rest is a yellow market on pale flagstones.
+ * Each quarter is a land with its own theme: the makers of assets work in a steam sawmill and a forge on sawdust,
+ * the shots are made in a tower, a glasshouse and a projection hall on grey paving among tents, the rest keep a clock
+ * market, cottages and an observatory on pale flagstones.
  */
 export const LANDS: Record<Quarter, Land> = {
-  assets: { buildings: ['blacksmith', 'lumbermill'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'barrel', 'sack', 'pallet'] },
-  shots: { buildings: ['tavern', 'barracks', 'archeryrange'], roof: 'blue', ground: 0x9a9aa6, props: ['tent', 'crate_B_small', 'bucket_water', 'tent'] },
-  others: { buildings: ['market', 'home_A', 'home_B'], roof: 'yellow', ground: 0xe6d6a8, props: ['wheelbarrow', 'crate_B_small', 'barrel', 'sack'] },
+  assets: { buildings: ['forge', 'sawmill'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'steam_cart', 'brass_owl', 'barrel'] },
+  shots: { buildings: ['tower', 'glasshouse', 'projector'], roof: 'blue', ground: 0x9a9aa6, props: ['tent', 'pump', 'crate_B_small', 'market_tent'] },
+  others: { buildings: ['clockmarket', 'windcottage', 'observatory'], roof: 'yellow', ground: 0xe6d6a8, props: ['market_tent', 'cat_on_barrels', 'wheelbarrow', 'pump'] },
 }
 

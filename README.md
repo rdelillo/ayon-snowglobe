@@ -159,6 +159,11 @@ by Kay Lousberg (CC0). `tools/pack_kit.py` packs the ones the game uses into a s
 `frontend/src/art/kit.glb`. To change the look, pack other models under the same names; the
 header of `frontend/src/art/kit.ts` states the rules they must follow.
 
+The workshops, the chapel, the warehouse, the windmill, some props and trees, the airship and the balloon
+were made with [Hyper3D Rodin](https://hyper3d.ai) (`frontend/src/art/rodin/`, one light GLB each);
+`frontend/src/art/rodin.ts` draws them at the village's sizes, in place of the pack's models of the same
+names. Check that the terms of the Rodin account they came from allow sharing them before publishing them.
+
 ## Develop
 
 Against a local [ayon-docker](https://github.com/ynput/ayon-docker) server, with a service

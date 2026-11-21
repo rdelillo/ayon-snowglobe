@@ -43,6 +43,11 @@ export async function loadKit() {
   models.set('screen', SCREEN)
 }
 
+/** Add a model of our own under a name, or put it in place of the pack's model of that name. */
+export function register(name: string, model: THREE.Object3D) {
+  models.set(name, model)
+}
+
 /** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */
 export function copyOf(name: string): THREE.Object3D {
   const copy = models.get(name)!.clone()

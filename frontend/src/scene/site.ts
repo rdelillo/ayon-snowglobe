@@ -13,6 +13,7 @@ import { addGarlands, addLamps, addSky, MIST_EDGE, windAt } from './sky'
 import type { Workshop } from './growth'
 import { warehouseAt } from './pile'
 import type { World } from './world'
+import { isStill } from './stillness'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
@@ -21,31 +22,9 @@ const CANOE_SCALE = 2
 const SEEN_THROUGH = 4
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
-/** The church is drawn this much larger than the pack's, and wears this star. */
+/** The chapel is drawn this much larger than a workshop, and wears this star on its spire. */
 const CHURCH_SCALE = 1.4
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
-
-/** The pack's church wears a cross on its spire, above this height; the village's church does not: only the star. */
-const SPIRE_TOP = 1.41
-
-/** The church without the cross on its spire: the triangles above the top of the spire are left out. */
-function withoutCross(church: THREE.Object3D): THREE.Object3D {
-  church.traverse((part) => {
-    const mesh = part as THREE.Mesh
-    if (!mesh.isMesh) return
-    const shape = mesh.geometry.clone()
-    const position = shape.getAttribute('position')
-    const index = shape.index ? Array.from(shape.index.array) : Array.from({ length: position.count }, (_, nth) => nth)
-    const kept: number[] = []
-    for (let corner = 0; corner < index.length; corner += 3) {
-      const corners = index.slice(corner, corner + 3)
-      if (!corners.every((nth) => position.getY(nth) > SPIRE_TOP)) kept.push(...corners)
-    }
-    shape.setIndex(kept)
-    mesh.geometry = shape
-  })
-  return church
-}
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
@@ -134,9 +113,9 @@ export function buildSite(world: World, project: Project): Site {
 
       // The church is the landmark: larger than the workshops, a golden star turning on its spire.
       // It stands inside what enlarges it, so that it can spring at its own scale when a version comes in.
-      const church = withoutCross(copyOf('building_church_blue'))
+      const church = copyOf('chapel')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
-      star.position.y = SPIRE_TOP + 0.12
+      star.position.y = heightOf('chapel') + 0.1
       stars.push(star)
       // The star is the church's own: it springs with it.
       church.add(star)
@@ -146,11 +125,11 @@ export function buildSite(world: World, project: Project): Site {
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
       buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
-      // Each small square has its tree, a bench of barrels and a lamp.
+      // Each small square has its tree, an oak or a maple, barrels, one time in two with a cat asleep on them, and a lamp.
       village.squares.forEach((square, nth) => {
         const at = toWorld(square)
-        buildings.add('tree_single_A', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
-        buildings.add('barrel', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, 1.2)
+        buildings.add(nth % 2 ? 'maple' : 'oak', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
+        buildings.add(nth % 2 ? 'barrel' : 'cat_on_barrels', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, nth % 2 ? 1.2 : 1.5)
         lamps.push(toWorld(square, 0.6))
       })
       // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.
@@ -172,6 +151,16 @@ export function buildSite(world: World, project: Project): Site {
       const review = toWorld(village.tent)
       buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
+      // A little steam robot sweeps round the campfire, all day long; kept still, it stands where it was.
+      const robot = world.add(copyOf('robot'))
+      const fire = toWorld(village.fire)
+      world.onFrame((running) => {
+        const seconds = isStill() ? 0 : running
+        const round = seconds * 0.25
+        robot.position.set(fire.x + Math.cos(round) * 0.9, 0, fire.z + Math.sin(round) * 0.9)
+        // It heads along its round, a little wobbly.
+        robot.rotation.y = -round + Math.sin(seconds * 6) * 0.15
+      })
       // The campfire lights the plaza: for good, so that the light of the scene, and its shaders, never change.
       world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(village.fire, 0.5))
       digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])

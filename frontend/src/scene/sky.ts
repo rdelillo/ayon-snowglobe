@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { isRaining } from '../model/weather'
 import { isStill } from './stillness'
 import { copyOf } from '../art/kit'
+import { windowsLit } from '../art/rodin'
 import { seasonOf } from '../model/season'
 import { sway } from './ground'
 import type { World } from './world'
@@ -10,6 +11,30 @@ import type { World } from './world'
 const [CLOUD_HEIGHT, GROUND_PER_CLOUD, FEWEST_CLOUDS, MOST_CLOUDS] = [6.5, 700, 2, 12]
 /** Clouds are kept small and flat: they are there for their shadows, not to hide the map. */
 const [CLOUD_SIZE, CLOUD_FLATNESS] = [0.8, 0.6]
+/** A cloud is a ring of soft round puffs, white, warmed a little from within: greyer under rain, dim at night. */
+const PUFF = new THREE.IcosahedronGeometry(1, 2)
+const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe3d0, emissiveIntensity: 0.3, roughness: 1, transparent: true, opacity: 0.92 })
+const [CLEAR_CLOUD, RAIN_CLOUD] = [new THREE.Color(0xffffff), new THREE.Color(0x9aa0a8)]
+
+/** A soft cloud: a few puffs around its middle, the largest in the middle of the ring, sitting on a flattish bottom. */
+function softCloud(index: number): THREE.Object3D {
+  const cloud = new THREE.Group()
+  const puffs = 5 + (index % 3) * 2
+  for (let nth = 0; nth < puffs; nth++) {
+    const bearing = (nth / puffs) * Math.PI * 2
+    const size = 0.55 + 0.45 * Math.abs(Math.sin(nth * 2.1 + index))
+    const puff = new THREE.Mesh(PUFF, cloudMaterial)
+    puff.scale.set(size, size * 0.8, size)
+    puff.position.set(Math.cos(bearing) * (0.9 + size * 0.4), size * 0.35, Math.sin(bearing) * 0.5)
+    cloud.add(puff)
+  }
+  return cloud
+}
+
+/** One airship tours the map this high, this far out from its middle, taking this many seconds a round. */
+const [AIRSHIP_HEIGHT, AIRSHIP_REACH, AIRSHIP_ROUND_S] = [5.5, 0.32, 80]
+/** A balloon is tied above the map, bobbing this high. */
+const BALLOON_HEIGHT = 2.6
 /** There is one firefly for this much ground, up to this many. */
 
 /** Snow falls around where the player looks: this many flakes, in a box this wide and this high, at this speed. */
@@ -122,12 +147,19 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
 
   const count = THREE.MathUtils.clamp(Math.round((wide * deep) / GROUND_PER_CLOUD), FEWEST_CLOUDS, MOST_CLOUDS)
   const clouds = Array.from({ length: count }, (_, index) => {
-    const cloud = world.add(copyOf(index % 2 ? 'cloud_small' : 'cloud_big'))
+    const cloud = world.add(softCloud(index))
     cloud.position.copy(spread(index, CLOUD_HEIGHT + (index % 3) * 0.5))
-    // Wide and flat, as seen from above.
-    cloud.scale.set(CLOUD_SIZE, CLOUD_SIZE * CLOUD_FLATNESS, CLOUD_SIZE)
+    // Wide and flat, as seen from above; the small ones smaller.
+    const size = CLOUD_SIZE * (index % 2 ? 0.6 : 0.85)
+    cloud.scale.set(size, size * CLOUD_FLATNESS * 1.4, size)
     return cloud
   })
+  // An airship tours the map, a balloon bobs above it: they come from the same workshops as the village.
+  const middle = new THREE.Vector3((min.x + max.x) / 2, 0, (min.z + max.z) / 2)
+  const reach = AIRSHIP_REACH * Math.min(wide, deep)
+  const airship = world.add(copyOf('airship'))
+  const balloon = world.add(copyOf('balloon'))
+  balloon.position.copy(spread(7, BALLOON_HEIGHT))
   const shadows = clouds.map((_, index) => {
     const shadow = world.add(new THREE.Mesh(new THREE.CircleGeometry(index % 2 ? SMALL_SHADOW : BIG_SHADOW, 20).rotateX(-Math.PI / 2), cloudShadow))
     shadow.scale.z = 0.7
@@ -181,6 +213,19 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
       if (cloud.position.x > max.x + 3) cloud.position.x = min.x - 3
       shadows[index].position.set(cloud.position.x, 0.04, cloud.position.z)
     })
+    // Kept still, they hang where they were at the start.
+    {
+      const round = (seconds / AIRSHIP_ROUND_S) * Math.PI * 2
+      airship.position.set(middle.x + Math.cos(round) * reach, AIRSHIP_HEIGHT + Math.sin(seconds * 0.5) * 0.2, middle.z + Math.sin(round) * reach)
+      // It heads along its round: the model faces +z, the round turns anticlockwise seen from above.
+      airship.rotation.y = -round
+      balloon.position.y = BALLOON_HEIGHT + Math.sin(seconds * 0.8) * 0.25
+      balloon.rotation.y = Math.sin(seconds * 0.3) * 0.3
+    }
+    // Clouds grey under rain and dim at night; windows light up as night falls.
+    cloudMaterial.color.copy(CLEAR_CLOUD).lerp(RAIN_CLOUD, world.wetness)
+    cloudMaterial.emissiveIntensity = 0.3 * (1 - world.darkness)
+    windowsLit.value = world.darkness
     // A cloud casts its shadow by day, and a darker one under rain.
     cloudShadow.visible = world.darkness < 0.5
     cloudShadow.opacity = THREE.MathUtils.lerp(0.12, 0.2, world.wetness)
