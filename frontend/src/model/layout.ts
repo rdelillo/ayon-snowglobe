@@ -23,7 +23,7 @@ export const DIRECTIONS: Hex[] = [
 const [EAST, NORTH_EAST, NORTH_WEST, WEST, SOUTH_WEST, SOUTH_EAST] = [0, 1, 2, 3, 4, 5]
 
 /** What a hexagon is made of. 'built' is grass with something standing on it. */
-export type Ground = 'grass' | 'road' | 'plaza' | 'river' | 'bridge' | 'field' | 'built'
+export type Ground = 'grass' | 'lawn' | 'road' | 'plaza' | 'river' | 'bridge' | 'field' | 'built'
 
 /** A map: every hexagon it is made of, and where its roads and rivers lead. */
 export interface Land {
@@ -250,8 +250,9 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const plaza = ringOf(church, 1)
   // The open-air review stands back from the church, one hexagon beyond the plaza, at the end of its own path.
   const review = step(plaza[reviewSide], reviewSide)
-  // Around the review, a clearing of beaten earth: no workshop, lot or street comes close, so that it stands out.
-  for (const hex of [church, ...plaza, review, ...neighbours(review)]) land.tiles.set(keyOf(hex), 'plaza')
+  for (const hex of [church, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
+  // Around the review, a lawn: no workshop, lot, street nor tree comes close, so that it stands out.
+  for (const hex of neighbours(review)) if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
   trace(land, 'road', plaza[reviewSide], [reviewSide])
   // Every side of the plaza leads to the church, and to the sides next to it: one walks round the church, not through it.
   plaza.forEach((hex, side) => {
