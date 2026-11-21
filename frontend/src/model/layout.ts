@@ -243,7 +243,9 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     facing: random() * 2 * Math.PI,
   }
   const reviewSide = pick(REVIEW_SIDES)
-  const [warehouseSide, fireSide, pileSide] = PLAZA_SIDES.filter((side) => side !== reviewSide).sort(() => random() - 0.5)
+  // Drawn one by one, never by a shuffling sort, whose order differs from one browser to another.
+  const free = PLAZA_SIDES.filter((side) => side !== reviewSide)
+  const [warehouseSide, fireSide, pileSide] = [0, 1, 2].map(() => free.splice(Math.floor(random() * free.length), 1)[0])
   const church = { q: 0, r: 0 }
   const plaza = ringOf(church, 1)
   // The open-air review stands back from the church, one hexagon beyond the plaza, at the end of its own path.
@@ -458,11 +460,9 @@ export function layoutVillage(taskTypes: string[], seed: number): VillageLayout 
   const village = bridgeOver(laid, laneOut(laid))
   const map: VillageLayout = { ...laid.land, village }
 
-  // The forest fills the rest: a rectangle around the village.
-  const built = [...map.tiles.keys()].map(hexOf)
-  const [easts, rows] = [built.map(eastOf), built.map((hex) => hex.r)]
-  const [west, east] = [Math.min(0, ...easts) - FOREST, Math.max(0, ...easts) + FOREST]
-  const [north, south] = [Math.min(0, ...rows) - FOREST, Math.max(0, ...rows) + FOREST]
+  // The forest fills the rest: a rectangle centred on the church, as the mist is, as deep beyond the farthest of the village on every side.
+  const around = Math.max(0, ...[...map.tiles.keys()].map((key) => distance(hexOf(key), village.church))) + FOREST
+  const [west, east, north, south] = [-around, around, -around, around]
   for (let r = north; r <= south; r++) {
     for (let q = Math.ceil(west - r / 2); eastOf({ q, r }) <= east; q++) {
       if (!map.tiles.has(keyOf({ q, r }))) map.tiles.set(keyOf({ q, r }), 'grass')

@@ -16,6 +16,8 @@ import type { World } from './world'
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
 const CANOE_SCALE = 2
+/** How much further out than the mist the eye sees the ground, through it, from the farthest the view steps back. */
+const SEEN_THROUGH = 4
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
 /** The church is drawn this much larger than the pack's, and wears this star. */
@@ -50,11 +52,14 @@ export function buildSite(world: World, project: Project): Site {
   const layout = layoutVillage(project.departments.map((department) => department.taskType), seedOf(project.name))
   const all = boundsOf([...layout.tiles.keys()].map(hexOf))
   let site!: Site
-  /** How far a point is from the nearest edge of the map. */
-  const edgeFrom = (at: THREE.Vector3) => Math.min(at.x - all.min.x, all.max.x - at.x, at.z - all.min.z, all.max.z - at.z)
+  // The map is centred on the church, and so is the mist: it closes over the forest before the nearest edge.
+  // Zoomed out as far as can be, a little of it shows all round. The mist floats over the roofs: seen aslant, the eye
+  // looks through it at ground a little further out, which is drawn up to the edge; beyond, under thick mist, nothing is.
+  const edge = Math.min(-all.min.x, all.max.x, -all.min.z, all.max.z)
+  const radius = edge - MIST_EDGE - SEEN_THROUGH
 
   world.keep(() => {
-    const lanterns = layLand(world, layout)
+    const lanterns = layLand(world, layout, edge)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
       for (const star of stars) star.rotation.y = seconds * 0.8
@@ -159,8 +164,6 @@ export function buildSite(world: World, project: Project): Site {
       const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
       const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      // The mist closes over the forest just before the edge of the map; zoomed out as far as can be, a little of it shows all round.
-      const radius = edgeFrom(toWorld(village.church)) - MIST_EDGE - 1
       site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: 2 * radius + MIST_EDGE, stage, radius, workshops, church, canoe: boat }
     }
     world.add(buildings.build())

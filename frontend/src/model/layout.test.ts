@@ -161,6 +161,18 @@ describe('the map', () => {
     expect([...land.tiles.values()].filter((ground) => ground === 'grass').length).toBeGreaterThan(land.tiles.size / 3)
   })
 
+  it.each([1, 10, 40])('lays the forest deep enough round %i departments for the mist to close before the edge of the map', (count) => {
+    // As the scene draws it: the mist begins 11 units short of the nearest edge, and every place stands clear of it.
+    const world = ({ q, r }: Hex) => ({ x: 2 * (q + r / 2), z: Math.sqrt(3) * r })
+    for (let seed = 0; seed < 30; seed++) {
+      const { land, village: plan } = village(count, seed)
+      const hexes = [...land.tiles.keys()].map(hexOf).map(world)
+      const edge = Math.min(...['x', 'z'].flatMap((axis) => [Math.max(...hexes.map((at) => at[axis as 'x' | 'z'])), -Math.min(...hexes.map((at) => at[axis as 'x' | 'z']))]))
+      const places = [plan.church, plan.mill.spot, plan.pad.spot, plan.bridge, plan.dock.spot, ...[...plan.departments.values()].map(({ spot }) => spot)]
+      for (const at of places.map(world)) expect(Math.hypot(at.x, at.z)).toBeLessThan(edge - 11)
+    }
+  })
+
   it('runs a winding river from one edge of the map to the other', () => {
     const { land } = village(8)
     const river = [...land.tiles].filter(([, ground]) => ground === 'river' || ground === 'bridge').map(([key]) => hexOf(key))

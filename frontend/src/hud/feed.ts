@@ -28,6 +28,12 @@ export function announce(news: string, onClick?: () => void, at = Date.now(), on
   while (feed.children.length > MOST_LINES) feed.lastElementChild!.remove()
 }
 
+/** Tell something the player must know, as a load that failed: shown even while the news is hidden. */
+export function warn(news: string) {
+  announce(news)
+  feed.firstElementChild!.classList.add('alert')
+}
+
 export function clearFeed() {
   feed.replaceChildren()
 }

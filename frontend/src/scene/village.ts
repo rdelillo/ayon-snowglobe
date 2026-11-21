@@ -5,7 +5,7 @@ import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import { followFolders, type Session } from '../ayon/session'
-import { announce, clearFeed } from '../hud/feed'
+import { announce, clearFeed, warn } from '../hud/feed'
 import { moveTimeline, offerReplay, offerTimeline, showReplayClock } from '../hud/hud'
 import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
@@ -108,6 +108,8 @@ const HEARD_WITHIN = 9
 
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
+/** The folders last picked in AYON's tree, and their paths: kept from one span to the next. */
+let picked = { ids: '', paths: [] as string[] }
 
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
@@ -281,7 +283,7 @@ export class VillageLife {
       for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, stir)
       this.undo.push(() => ['pointerdown', 'keydown', 'wheel'].forEach((doing) => window.removeEventListener(doing, stir)))
     } catch (error) {
-      if (!this.hasLeft) announce(`${village.project} could not load: ${(error as Error).message}`)
+      if (!this.hasLeft) warn(`${village.project} could not load: ${(error as Error).message}`)
     }
   }
 
@@ -306,7 +308,7 @@ export class VillageLife {
   private pickSpan(span: Span) {
     if (span !== this.span) return this.leave(() => this.onSpan(span))
     if (this.village.publishes.length > 1) return this.replayDay()
-    announce(`Not enough versions ${this.words} to replay.`)
+    warn(`Not enough versions ${this.words} to replay.`)
   }
 
   /** The span shown, in words: 'today', 'in the last 7 days'. */
@@ -346,20 +348,30 @@ export class VillageLife {
     return narrowTo(this.village, this.folders)
   }
 
-  /** Follow the folders picked in AYON's tree: the view narrows to them. A folder AYON cannot name leaves the view as it was. */
+  /**
+   * Follow the folders picked in AYON's tree: the view narrows to them. Their paths are kept for the page, so that
+   * another span starts narrowed at once, without asking again. A pick AYON cannot name leaves the view as it was, and says so.
+   */
   private followFolders() {
     let ask = 0
-    this.undo.push(
-      followFolders(async (ids) => {
-        const asked = ++ask
-        const paths = await fetchFolderPaths(this.session, this.village.project, ids).catch(() => undefined)
-        if (!paths || asked !== ask || this.hasLeft) return
-        this.folders = paths
+    const narrow = (paths: string[]) => {
+      if (paths.join() === this.folders.join()) return
+      this.folders = paths
         this.isGrowthTold = false
         // The review of other folders is not known to be live.
         this.reviewLiveUntil = 0
-        this.updateHud()
-        this.showLife()
+      this.updateHud()
+      this.showLife()
+    }
+    this.undo.push(
+      followFolders(async (ids) => {
+        const asked = ++ask
+        if (ids.join() === picked.ids) return narrow(picked.paths)
+        const paths = await fetchFolderPaths(this.session, this.village.project, ids).catch(() => undefined)
+        if (asked !== ask || this.hasLeft) return
+        if (!paths) return warn('The folders picked in AYON could not be read: the village shows what it showed.')
+        picked = { ids: ids.join(), paths }
+        narrow(paths)
       }),
     )
   }
@@ -822,7 +834,7 @@ export class VillageLife {
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
-    if (!this.isTold && this.isCut) announce(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
+    if (!this.isTold && this.isCut) warn(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     this.isTold = true
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folders))
     if (live.length) this.lastStirAt = Date.now()

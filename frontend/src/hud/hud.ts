@@ -41,9 +41,9 @@ const showNews = (isShown: boolean) => {
 }
 showNews(stored(NEWS_KEY) !== 'true')
 news.onclick = () => {
-  const isShown = document.body.classList.contains('quiet')
-  showNews(isShown)
-  store(NEWS_KEY, String(!isShown))
+  const wasHidden = document.body.classList.contains('quiet')
+  showNews(wasHidden)
+  store(NEWS_KEY, String(!wasHidden))
 }
 replay.hidden = true
 // The replay menu opens under its button: today live, the last day, the last week.
@@ -90,8 +90,7 @@ sound.onclick = () => {
   setSound(isSoundOn)
 }
 
-/** A tool is a small picture that looks pressed in while it is on; its name and state are said when pointed at. */
-/** The tools that are on or off: their picture, and the key that presses them. */
+/** The tools that are on or off: their picture, and the key that presses them. Pressed in while on; their name and state said when pointed at. */
 const TOGGLES: Record<string, { picture: string; key: string }> = { Sound: { picture: '♪', key: 'M' }, Snow: { picture: '❄', key: 'S' } }
 
 function press(tool: HTMLElement, name: string, isOn: boolean) {

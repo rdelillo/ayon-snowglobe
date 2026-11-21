@@ -67,7 +67,7 @@
   animation: feed-in 0.35s ease-out;
 }
 
-/* Hidden with the news button: the bubbles no longer show. */
-.quiet #feed {
+/* Hidden with the news button: the bubbles no longer show, except a warning. */
+.quiet #feed p:not(.alert) {
   display: none;
 }

@@ -108,13 +108,14 @@
   box-shadow: 0 1px 0 #3d2a1a;
 }
 
-/* The tools: a small row of round buttons in the top right corner, large enough for a finger. */
+/* The tools: a small row of round buttons in the top right corner, over the ledger and the card that open under them. */
 #tools {
   position: absolute;
+  z-index: 1;
   top: 12px;
   right: 12px;
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 #tools [hidden] {
@@ -421,10 +422,11 @@ body:has(#timeline:not([hidden])) #feed {
     width: auto;
     min-width: 0;
   }
+}
 
-  body:has(#timeline:not([hidden])) #ledger {
-    bottom: 68px;
-  }
+/* While the replay bar is shown, the ledger stops above it. */
+body:has(#timeline:not([hidden])) #ledger {
+  bottom: 68px;
 }
 
 /* How fast the screen draws, on F: a small plate in the top left corner. */
@@ -505,10 +507,6 @@ textarea:focus-visible {
  * The tools themselves: small, quiet rounds of dark glass with a pale picture, which stand out only when pointed at
  * or while on. Last in the file, over the wooden buttons above; the replay menu keeps those.
  */
-#tools {
-  gap: 6px;
-}
-
 #tools > button {
   display: grid;
   place-items: center;
@@ -541,4 +539,9 @@ textarea:focus-visible {
 
 #tools > button:disabled {
   color: #fff6dc66;
+}
+
+/* Replaying another span: pressed and waiting, its picture still readable on the gold. */
+#tools > button:disabled[aria-pressed='true'] {
+  color: #3d2a1a99;
 }

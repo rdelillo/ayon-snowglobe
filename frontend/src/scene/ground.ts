@@ -65,21 +65,22 @@ function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vec
 }
 
 /**
- * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass.
- * Returns where the lanterns of its roads shine.
+ * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass: only within `within` of the middle
+ * of the map, beyond which the mist is thick and nothing would be seen. Returns where the lanterns of its roads shine.
  */
-export function layLand(world: World, land: Land): THREE.Vector3[] {
+export function layLand(world: World, land: Land, within: number): THREE.Vector3[] {
   const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees.
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
   let [north, grass] = [Infinity, 0]
-  for (const [key, kind] of land.tiles) {
+  const seen = [...land.tiles].filter(([key]) => toWorld(hexOf(key)).length() <= within)
+  for (const [key, kind] of seen) {
     north = Math.min(north, hexOf(key).r)
     if (kind === 'grass') grass++
   }
   const treesPerHex = Math.min(TREES_PER_HEX, MOST_TREES / Math.max(1, grass))
 
-  for (const [key, kind] of land.tiles) {
+  for (const [key, kind] of seen) {
     const hex = hexOf(key)
     const at = toWorld(hex)
     if (kind === 'road') {

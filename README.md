@@ -74,7 +74,7 @@ you may not do.
 Nothing runs on the server: no service, no background task, no database. The page reads AYON
 with the connected user's own session, so everyone sees only the projects they may access.
 
-- Picking folders in AYON's tree: 1 small request for their paths.
+- Picking folders in AYON's tree (and opening the tab with some picked): 1 small request for their paths, once per pick.
 - Opening the tab: 1 request for the project, its task types and the colours of its
   statuses, and the 3D models
   in one file of 3.6 MB.
@@ -143,7 +143,7 @@ frontend/src/
   art/      the 3D models of a free pack, and the figures it lacks (people, boxes, a warehouse, the review, a belt, a canoe)
   hud/      the round tools, the replay bar, the signs, the news, the ledger, the card of the day
   sound.ts  the sounds, synthesised by the browser
-  memory.ts what this browser keeps: the last version seen today, the snow, the info view, the replay speed
+  memory.ts what this browser keeps: the last version seen today, the snow, the info view, the hidden news, the replay speed
 tools/simulate.py               a fake studio to develop against
 tools/pack_kit.py               packs the 3D models into one file
 ```
