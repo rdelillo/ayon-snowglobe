@@ -36,7 +36,6 @@ async function start() {
   const [project] = await Promise.all([fetchProject(session, session.projectName), loadKit()])
   const world = new World(document.getElementById('game')!)
   const site = buildSite(world, project)
-  world.frame(site.stage.centre, site.stage.width, site.width)
   // Around the village, a sea of mist: the edge of the map is out of sight. Laid once, as the map is.
   world.keep(() => addMist(world, toWorld(site.village.church), site.radius))
   const show = (span: Span) => {
@@ -56,6 +55,8 @@ async function start() {
   })
   // Only once everything is there: until then, this is also where a failure is told.
   document.getElementById('loading')!.remove()
+  // The village opens as a game does on its map: the camera comes down over it.
+  world.arrive(site.stage.centre, site.stage.width, site.width)
 }
 
 start().catch((error: Error) => {

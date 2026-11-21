@@ -2,11 +2,15 @@ import * as THREE from 'three'
 import { isModified, isTyping } from '../hud/keys'
 import { MapControls } from 'three/addons/controls/MapControls.js'
 import { copyOf, WATER } from '../art/kit'
+import { isStill } from './stillness'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
 /** A journey of the camera takes this long. */
 const JOURNEY_MS = 1800
+/** Arriving, the camera comes down over the village in this long, turning this much of a round as it comes. */
+const [ARRIVAL_MS, ARRIVAL_TURN] = [3200, 0.7]
+const UP = new THREE.Vector3(0, 1, 0)
 /** Nobody has touched the page for this long: the view starts turning, one round in about four minutes. */
 const ALONE_TURN_MS = 3 * 60_000
 const TURN_SPEED = 0.25
@@ -184,8 +188,6 @@ export class World {
 
     // Left alone a while, the view turns slowly, as a screen saver: the first touch hands it back.
     let stirredAt = performance.now()
-    // Someone who asked their system for less motion gets no view turning by itself.
-    const stillness = matchMedia('(prefers-reduced-motion: reduce)')
     for (const doing of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
     this.controls.autoRotateSpeed = TURN_SPEED
 
@@ -225,7 +227,7 @@ export class World {
         frames = []
       }
       // Not under someone reading a ledger.
-      this.controls.autoRotate = !stillness.matches && time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])')
+      this.controls.autoRotate = !isStill() && time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])')
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
@@ -358,6 +360,38 @@ export class World {
     this.room = room
     this.limitZoom()
     this.lookAt(centre, this.distanceFor(width))
+  }
+
+  /**
+   * Arrive over the village: from as high as the view goes, a little to one side, the camera comes down and round to
+   * `centre` with `width` in view, as a game opens on its map. A press, a key or the wheel lands at once; someone who
+   * asked their system for less motion lands there straight away.
+   */
+  arrive(centre: THREE.Vector3, width: number, room = width) {
+    this.frame(centre, width, room)
+    if (isStill()) return
+    const home = this.bearing.clone()
+    const [high, low] = [this.distanceFor(room), this.distanceFor(width)]
+    this.controls.enabled = false
+    let start: number | undefined
+    const land = () => {
+      stop()
+      for (const doing of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(doing, land, true)
+      this.journey = undefined
+      this.bearing.copy(home)
+      this.frame(centre, width, room)
+      this.controls.enabled = true
+    }
+    const stop = this.onFrame((seconds) => {
+      start ??= seconds
+      const progress = Math.min(1, ((seconds - start) * 1000) / ARRIVAL_MS)
+      const eased = progress * progress * (3 - 2 * progress)
+      this.bearing.copy(home).applyAxisAngle(UP, ARRIVAL_TURN * (1 - eased))
+      this.lookAt(centre, high * (low / high) ** eased)
+      if (progress >= 1) land()
+    })
+    this.journey = land
+    for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, land, true)
   }
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
