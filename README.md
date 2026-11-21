@@ -40,7 +40,7 @@ blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
 Five round buttons in the top right corner replay, hide or show the news bubbles, turn the snow and the sound on (both off until you do), and take a photo. A sea of mist hides the edges of the map.
 
-Click a building to read its ledger: the versions it published today, latest first. The camera comes
+Click a building to read its ledger: a picture of the place at its head, then the versions it published today, latest first. The camera comes
 a little closer to it. Point at a workshop to light up its buildings and see, as golden arcs over
 the roofs, its place in the chain: from the workshops whose work it used, to those that used its work, over the span shown.
 It also says how many versions it published to date, in the whole project. Click a box rolling on its cart to follow it: its name rides above it.
@@ -60,7 +60,7 @@ day replayed, until anything is touched), Escape closes the ledger; Tab goes fro
 A ledger opens from a workshop or its sign (a drag that starts on a sign still moves the view).
 A long ledger can be searched by version, folder, workshop, artist or status. The replay speed last chosen is kept.
 In a ledger, each status wears the colour the project gives it in AYON; the version picked shows its
-thumbnail, and Enter, or its link, opens it in AYON; **Copy link** copies that link, to paste in a chat. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
+thumbnail at the head of the ledger, when AYON has one; the arrow beside its name, or Enter, opens it in AYON. Live, a new status rises over its workshop as a small flag of its colour. Pointing at
 the replay button says which version of the addon is installed, and lists the keys. A workshop pointed at
 names its latest version and at most three of the artists there. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. With the sound on, each land has its own

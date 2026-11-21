@@ -32,8 +32,7 @@
 }
 
 #ledger h2 {
-  /* Clear of the button that closes. */
-  margin: 0 40px 0 0;
+  margin: -6px 0 0;
   font-size: 16px;
   font-weight: 600;
 }
@@ -45,17 +44,38 @@
   color: var(--muted);
 }
 
-/* The button that closes: a small round cross in the corner. */
+/* At the head, a picture of the place, or of the version picked: as wide as the panel, its corners round with it. */
+#ledger .picture {
+  display: block;
+  width: calc(100% + 32px);
+  aspect-ratio: 2;
+  margin: -16px -16px 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  /* Fading into the panel at its foot. */
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+
+/* The button that closes: a faint cross in the corner, over the picture, that shows itself only when pointed at. */
 #ledger > button {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 28px;
-  height: 28px;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
+  color: var(--text);
+  background: #00000033;
+  border: none;
   border-radius: 50%;
+  opacity: 0.55;
+}
+
+#ledger > button:hover {
+  background: #00000066;
+  border: none;
+  opacity: 1;
 }
 
 #ledger input[type='search'] {
@@ -210,7 +230,7 @@
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-/* The picked version: its thumbnail, its link, a comment to write. */
+/* The picked version: a comment to write. */
 #ledger form {
   display: flex;
   flex-direction: column;
@@ -219,24 +239,24 @@
   border-top: 1px solid var(--line);
 }
 
-/* As wide as the ledger, and small: the list above stays the main thing. */
-#ledger .thumb {
-  display: block;
-  max-width: 100%;
-  max-height: 120px;
-  margin: 0 auto 2px;
-  border-radius: 10px;
-}
-
-#ledger a {
-  font-size: 13px;
+/* Beside the name of a version, the arrow that opens it in AYON: faint, bright when pointed at. */
+#ledger a.open {
+  margin-left: 6px;
+  padding: 0 4px;
   font-weight: 600;
   color: var(--accent);
   text-decoration: none;
+  border-radius: 6px;
+  opacity: 0.6;
 }
 
-#ledger a:hover {
-  text-decoration: underline;
+#ledger li:hover a.open,
+#ledger li.picked a.open {
+  opacity: 1;
+}
+
+#ledger a.open:hover {
+  background: var(--picked);
 }
 
 #ledger textarea {

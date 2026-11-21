@@ -70,6 +70,8 @@ const FOLLOW_PX = 28
 const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
 const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
 const BEADS_PER_LINK = 3
+/** A portrait of a place is this many units of the map high, and this many pixels wide. */
+const [PORTRAIT_HEIGHT, PORTRAIT_WIDTH] = [4.5, 640]
 type Pick = (point: THREE.Vector3) => Target | undefined
 
 /**
@@ -392,6 +394,29 @@ export class World {
   }
 
   /** A picture of the map as it is now, without anything floating over it: a PNG, as a data URL. */
+  /**
+   * A picture of a place of the map seen from close, as the camera looks now, 2:1: what a ledger shows at its head.
+   * Taken between two pictures of the screen, which never shows it.
+   */
+  portrait(at: THREE.Vector3): string {
+    const { camera, renderer } = this
+    const [position, quaternion] = [camera.position.clone(), camera.quaternion.clone()]
+    const { width, height } = renderer.domElement
+    // The middle of the screen, cut to 2:1; close enough for the place, about 4 units high, to fill it.
+    const [cropWidth, cropHeight] = [Math.min(width, height * 2), Math.min(width, height * 2) / 2]
+    const seen = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (cropHeight / height)
+    camera.position.copy(at).addScaledVector(this.bearing, PORTRAIT_HEIGHT / seen)
+    camera.lookAt(at)
+    renderer.render(this.scene, camera)
+    const picture = document.createElement('canvas')
+    ;[picture.width, picture.height] = [PORTRAIT_WIDTH, PORTRAIT_WIDTH / 2]
+    picture.getContext('2d')!.drawImage(renderer.domElement, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, picture.width, picture.height)
+    camera.position.copy(position)
+    camera.quaternion.copy(quaternion)
+    renderer.render(this.scene, camera)
+    return picture.toDataURL('image/jpeg', 0.85)
+  }
+
   photo(): string {
     // Drawn again just before it is read: the picture on screen may already have been handed over.
     this.renderer.render(this.scene, this.camera)

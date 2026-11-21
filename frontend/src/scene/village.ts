@@ -457,17 +457,19 @@ export class VillageLife {
   }
 
   /** What a click on the news of a version does: open a ledger on it alone, if it is one of the day's versions. */
-  private showing({ id, name }: Publish): (() => void) | undefined {
+  private showing({ id, name, taskType }: Publish): (() => void) | undefined {
     const isThere = () => this.inView.publishes.some((publish) => publish.id === id)
-    // By the time of the click, it may be gone or out of the folder in view: then nothing opens.
-    return isThere() ? () => isThere() && this.openLedger(name, (publish) => publish.id === id) : undefined
+    // By the time of the click, it may be gone or out of the folder in view: then nothing opens. Its workshop heads the ledger.
+    const workshop = () => (taskType && this.roofs.has(taskType) ? this.growth.middleOf(taskType) : undefined)
+    return isThere() ? () => isThere() && this.openLedger(name, (publish) => publish.id === id, workshop()) : undefined
   }
 
-  /** Open a ledger under a title: those of the day's versions it holds, latest first. */
-  private openLedger(title: string, holds: (publish: Publish) => boolean) {
+  /** Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it, the church by default. */
+  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church)) {
     const { session, village } = this
     this.ledger = { title, holds }
     openLedger({
+      picture: this.world.portrait(at),
       pageOf: (publish) => versionPage(village.project, publish.id),
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
       onClose: () => (this.ledger = undefined),
@@ -501,7 +503,7 @@ export class VillageLife {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Nothing to list is not offered as a list.
-        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
+        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex)), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
       })
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`)
@@ -569,7 +571,7 @@ export class VillageLife {
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
       const sign = this.signs.get(taskType)!
       this.world.clickable(sign, () => {
-        this.openLedger(taskType, holds)
+        this.openLedger(taskType, holds, this.growth.middleOf(taskType))
         closer()
       })
       // Pointed at, or come to by the keyboard, it lights up its buildings, as they do themselves.

@@ -1,12 +1,13 @@
 import './ledger.css'
 import { hourAt } from '../model/time'
-import { copyText } from './clipboard'
 import type { Publish } from '../model/village'
 
 /** What the reader of a ledger can do with a version, as the connected user. */
 interface LedgerActions {
   /** The address of a version's page in AYON. */
   pageOf: (publish: Publish) => string
+  /** A picture of the place the ledger is of, at its head: a version picked shows its own thumbnail there, when AYON has one. */
+  picture: string
   /** Comment on a version; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
@@ -28,6 +29,8 @@ interface Tab {
 
 /** The latest versions are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
 const ROWS_AT_A_TIME = 100
+/** The picture at the head of the ledger is this many pixels wide, 2:1. */
+const PICTURE_WIDTH = 640
 
 // The ledger of a place, a land, a counter or a version: its versions of the day, and for the picked one, a link to AYON and a comment to write.
 const ledger = document.getElementById('ledger')!
@@ -41,37 +44,31 @@ const tabs = document.createElement('div')
 tabs.className = 'tabs'
 const rows = document.createElement('ol')
 const form = document.createElement('form')
-const link = document.createElement('a')
 const text = document.createElement('textarea')
 const send = document.createElement('button')
 const note = document.createElement('p')
 
+// The picture of the place, or of the version picked.
+const picture = document.createElement('canvas')
+picture.className = 'picture'
+const placeImage = new Image()
+placeImage.onload = () => showPicture(placeImage)
+/** Draw a picture at the head of the ledger, cut to its shape. */
+function showPicture(image: CanvasImageSource & { width: number; height: number }) {
+  const [width, height] = [image.width, image.height]
+  ;[picture.width, picture.height] = [PICTURE_WIDTH, PICTURE_WIDTH / 2]
+  // The middle of the picture, as wide as it can be at 2:1.
+  const [cutWidth, cutHeight] = [Math.min(width, height * 2), Math.min(width, height * 2) / 2]
+  picture.getContext('2d')!.drawImage(image, (width - cutWidth) / 2, (height - cutHeight) / 2, cutWidth, cutHeight, 0, 0, picture.width, picture.height)
+}
 close.textContent = '×'
 close.title = 'Close (Esc)'
 close.setAttribute('aria-label', close.title)
 const help = document.createElement('p')
-help.textContent = 'Click a version to open it in AYON or comment on it.'
-link.target = '_blank'
-link.rel = 'noopener'
+help.textContent = 'Click a version to comment on it; ↗ opens it in AYON.'
 text.required = true
 send.textContent = 'Send comment'
-// The picked version's thumbnail, when AYON has one: above its link.
-const thumb = document.createElement('canvas')
-thumb.className = 'thumb'
-thumb.hidden = true
-// Beside the link, a way to copy it: to paste in a chat with the team.
-const copy = document.createElement('button')
-copy.type = 'button'
-copy.textContent = 'Copy link'
-copy.onclick = () => {
-  // Said under the version copied only: not under another picked meanwhile.
-  const copied = picked?.id
-  const say = (text: string) => picked?.id === copied && (note.textContent = text)
-  copyText(link.href)
-    .then(() => say('Link copied.'))
-    .catch(() => say('The browser would not copy the link.'))
-}
-form.append(thumb, link, copy, text, send, note)
+form.append(text, send, note)
 // A long ledger can be searched: by the name of a version, its folder or its artist.
 const search = document.createElement('input')
 search.type = 'search'
@@ -83,7 +80,7 @@ search.oninput = () => {
 }
 /** A ledger longer than this offers the search. */
 const SEARCHED_FROM = 8
-ledger.append(close, heading, help, search, tabs, rows, form)
+ledger.append(picture, close, heading, help, search, tabs, rows, form)
 
 let actions: LedgerActions | undefined
 let picked: Publish | undefined
@@ -99,6 +96,9 @@ let tab = ''
 export function openLedger(forReader: LedgerActions) {
   closeLedger()
   actions = forReader
+  // The same picture again loads nothing: it is drawn at once.
+  if (placeImage.src === forReader.picture && placeImage.complete) showPicture(placeImage)
+  else placeImage.src = forReader.picture
   ledger.hidden = false
 }
 
@@ -180,29 +180,30 @@ function rowOf(version: Publish) {
   for (const value of [hourAt(version.publishedAt), version.name, version.status, where, version.author]) {
     row.appendChild(document.createElement('span')).textContent = value
   }
+  // Right after its name, a way to open it in AYON.
+  if (actions) {
+    const open = Object.assign(document.createElement('a'), { className: 'open', href: actions.pageOf(version), target: '_blank', rel: 'noopener', textContent: '↗', title: `Open ${version.name} in AYON` })
+    open.setAttribute('aria-label', open.title)
+    // Opening it picks nothing.
+    open.onclick = (event) => event.stopPropagation()
+    row.children[1].append(open)
+  }
   return row
 }
 
-/** The link and the comment are about one version: the one picked in the list. */
+/** The picture and the comment are about one version: the one picked in the list. */
 function pick(version?: Publish) {
   // A comment written for one version must never be sent on another.
   if (version?.id !== picked?.id) text.value = note.textContent = ''
+  const isAnother = version?.id !== picked?.id
   picked = version
   for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', !!version && row.dataset.id === version.id)
   form.hidden = !version
+  if (!isAnother) return
+  // The head of the ledger shows the place again, until the thumbnail of the version picked comes, if AYON has one.
+  if (placeImage.complete && placeImage.naturalWidth) showPicture(placeImage)
   if (!version || !actions) return
-  link.href = actions.pageOf(version)
-  // Its thumbnail comes when AYON sends it, if this version is still the one picked by then.
-  thumb.hidden = true
-  actions
-    .thumbnailOf(version)
-    .then((image) => {
-      if (!image || picked?.id !== version.id) return
-      ;[thumb.width, thumb.height] = [image.width, image.height]
-      thumb.getContext('2d')!.drawImage(image, 0, 0)
-      thumb.hidden = false
-    })
-  link.textContent = `Open ${version.name} in AYON ↗`
+  actions.thumbnailOf(version).then((image) => image && picked?.id === version.id && showPicture(image))
   text.placeholder = `A comment on ${version.name}`
 }
 
@@ -229,9 +230,9 @@ addEventListener('keydown', (event) => {
   if (from instanceof HTMLTextAreaElement || from instanceof HTMLButtonElement || from instanceof HTMLAnchorElement) return
   // In the search, Enter is the search's: only the arrows go through the list from there.
   if (from instanceof HTMLInputElement && !isArrow) return
-  // Enter opens the version picked in AYON, as its link does.
+  // Enter opens the version picked in AYON, as the arrow beside its name does.
   if (!isArrow) {
-    if (picked && !form.hidden) link.click()
+    if (picked && actions) window.open(actions.pageOf(picked), '_blank', 'noopener')
     return
   }
   event.preventDefault()
