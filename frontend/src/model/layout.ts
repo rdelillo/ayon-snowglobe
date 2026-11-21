@@ -314,10 +314,10 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   // Neither crosses the plaza, the review or its lawn. The lane leaves southwards at first, leaving the west to the mill road.
   const isLaid = (hex: Hex) => land.tiles.has(keyOf(hex))
   const lane = wayFrom(exit, SOUTHWARDS, random, (hex, nth) => !isLaid(hex) && (nth >= 2 || eastOf(hex) > eastOf(exit) - 1))
-  // The road to the mill never meets the lane, nor runs beside it once out of the plaza.
+  // The road to the mill never meets the lane, nor comes within two hexagons of it once out of the plaza: no two roads side by side.
   const laneKeys = new Set(lane.path.map(keyOf))
   const isOffLane = (hex: Hex) => !isLaid(hex) && !laneKeys.has(keyOf(hex))
-  const millRoad = wayFrom(exit, WESTWARDS, random, (hex, nth) => isOffLane(hex) && (nth < 2 || neighbours(hex).every((each) => !laneKeys.has(keyOf(each)))), isOffLane)
+  const millRoad = wayFrom(exit, WESTWARDS, random, (hex, nth) => isOffLane(hex) && (nth < 2 || [...laneKeys].every((key) => distance(hexOf(key), hex) > 2)), isOffLane)
   const kept = new Set([...lane.path, ...millRoad.path].map(keyOf))
   // Along which axis each hexagon of the lane and the mill road runs: a street keeps from running alongside them too.
   const keptAxes = new Map<string, number[]>()
@@ -363,10 +363,12 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const leaving = (from: Hex) => {
     const ways = DIRECTIONS.map((_, direction) => direction).filter((each) => canGo(from, step(from, each), true))
     const fewest = Math.min(...ways.map((each) => alongside(step(from, each), each, new Set([keyOf(from)]))))
-    return pick(ways.filter((each) => alongside(step(from, each), each, new Set([keyOf(from)])) === fewest))
+    // Where it could only leave alongside another road, no street starts.
+    return fewest > 0 ? undefined : pick(ways.filter((each) => alongside(step(from, each), each, new Set([keyOf(from)])) === fewest))
   }
-  const branch = (from: Hex, heading = leaving(from)) => {
-    if (heading === undefined) return false
+  const branch = (from: Hex, leaves = leaving(from)) => {
+    if (leaves === undefined) return false
+    let heading = leaves
     const length = 2 + Math.floor(random() * (character.longest - 1))
     let [here, laid] = [from, 0]
     const path = [from]
@@ -383,8 +385,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
         const score = (choice: number) => alongside(step(here, (heading + choice) % 6), (heading + choice) % 6, own)
         return score(each) < score(best) ? each : best
       }, undefined)
-      // A street that could only go on alongside another stops there.
-      if (turn === undefined || (laid > 0 && alongside(step(here, (heading + turn) % 6), (heading + turn) % 6, own) >= 2)) break
+      // A street that could only go on alongside another road stops there.
+      if (turn === undefined || (laid > 0 && alongside(step(here, (heading + turn) % 6), (heading + turn) % 6, own) >= 1)) break
       heading = (heading + turn) % 6
       const [next] = trace(land, 'road', here, [heading])
       streets.push((here = next))
