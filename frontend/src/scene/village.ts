@@ -462,14 +462,15 @@ export class VillageLife {
   }
 
   /**
-   * The thumbnail of a version, asked of AYON once per visit and kept, for the review's screen and the ledger alike;
-   * none if AYON has none. An ask that fails is forgotten: the next one asks again.
+   * The picture of a version, asked of AYON once per visit and kept, for the review's screen and the ledger alike:
+   * its thumbnail, else its reviewable's, else its shot's; none if AYON has none of them. An ask that fails is forgotten: the next one asks again.
    */
-  private thumbnailOf(id: string): Promise<ImageBitmap | null> {
+  private thumbnailOf(publish: Publish): Promise<ImageBitmap | null> {
+    const { id } = publish
     // The ask itself is kept: whoever asks second waits for the same answer, the ledger or the screen.
     let ask = this.thumbnailAsks.get(id)
     if (!ask) {
-      ask = fetchThumbnail(this.session, this.village.project, id)
+      ask = fetchThumbnail(this.session, this.village.project, publish)
         .then((image) => {
           if (this.hasLeft) {
             image?.close()
@@ -530,7 +531,7 @@ export class VillageLife {
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
       onClose: () => (this.ledger = undefined),
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
-      thumbnailOf: (publish) => this.thumbnailOf(publish.id),
+      thumbnailOf: (publish) => this.thumbnailOf(publish),
       statusColorOf: (status) => this.project.statusColors.get(status),
       // A version pointed at in the list lights up its workshop's buildings.
       onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
@@ -857,7 +858,7 @@ export class VillageLife {
     const publish = this.onTheScreen()
     if (!publish) return this.projection.show(undefined)
     // Asked once; until it comes, the screen shows the version's name on its colour.
-    void this.thumbnailOf(publish.id)
+    void this.thumbnailOf(publish)
     this.projection.show({
       heading: isLive ? `Review on now · ${this.counted(inReview)} in review` : `Last in review · ${this.counted(inReview)} ${this.words}`,
       title: publish.name,

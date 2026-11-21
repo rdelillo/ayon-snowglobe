@@ -9,6 +9,7 @@ function day(...taskTypes: (string | null)[]): Publish[] {
     name: `product v${nth}`,
     taskType,
     folderPath: '/sq01/sh010',
+    folderId: 'sh010',
     author: 'anna',
     status: 'Pending review',
     publishedAt: nth * 60_000,

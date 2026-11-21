@@ -26,6 +26,7 @@ function publish(overrides: Partial<Publish> = {}): Publish {
     name: 'animMain v001',
     taskType: 'Animation',
     folderPath: '/sq01/sh010',
+    folderId: 'sh010',
     author: 'anna',
     status: 'Pending review',
     publishedAt: 0,

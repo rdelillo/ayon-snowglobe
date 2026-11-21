@@ -20,6 +20,8 @@ export interface Publish {
   /** Null when the version was published outside any task. */
   taskType: string | null
   folderPath: string
+  /** Its folder in AYON: the shot or asset, whose thumbnail stands for the version when it has none of its own. */
+  folderId: string
   author: string
   status: string
   publishedAt: number

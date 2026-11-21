@@ -76,9 +76,10 @@ export const LOT = figure([[new THREE.RingGeometry(0.96, 1.08, 6, 1, Math.PI / 6
 export const PAVING = figure([[new THREE.CircleGeometry(0.96, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0xffffff, 0, 0.02]])
 
 /**
- * The open-air review: a screen on two posts at the back, a low stage before it where the version is presented,
- * two benches for the audience and the projector at the front. It faces south, as the pack's models do.
- * The canvas is at `CANVAS` (its middle, in the figure's own space) and `CANVAS_SIZE` wide and high.
+ * The open-air review: a screen on two posts at the back, standing on the ground; two benches for the audience before it;
+ * and at the front, facing the screen, a raised stage with the projector on it, where the reviewers sit.
+ * It faces south, as the pack's models do. The canvas is at `CANVAS` (its middle, in the figure's own space)
+ * and `CANVAS_SIZE` wide and high.
  */
 export const CANVAS = new THREE.Vector3(0, 0.98, -0.43)
 export const CANVAS_SIZE: [number, number] = [1.16, 0.66]
@@ -87,15 +88,16 @@ export const SCREEN = figure([
   [new THREE.BoxGeometry(0.06, 1.38, 0.06), LEATHER, 0.63, 0.69, -0.47],
   [new THREE.BoxGeometry(1.32, 0.06, 0.06), LEATHER, 0, 1.35, -0.47],
   [new THREE.BoxGeometry(1.22, 0.72, 0.03), CREAM, 0, 0.98, -0.47],
-  [new THREE.BoxGeometry(1.2, 0.14, 0.42), BARK, 0, 0.07, -0.18],
-  [new THREE.BoxGeometry(0.9, 0.07, 0.13), BARK, 0, 0.16, 0.3],
-  [new THREE.BoxGeometry(0.9, 0.07, 0.13), BARK, 0, 0.16, 0.55],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, -0.4, 0.06, 0.3],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, 0.4, 0.06, 0.3],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, -0.4, 0.06, 0.55],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, 0.4, 0.06, 0.55],
-  [new THREE.CylinderGeometry(0.025, 0.03, 0.5, 6), LEATHER, 0, 0.25, 0.8],
-  [new THREE.BoxGeometry(0.16, 0.12, 0.2), 0x3a3a44, 0, 0.56, 0.8],
+  [new THREE.BoxGeometry(0.9, 0.07, 0.13), BARK, 0, 0.16, 0],
+  [new THREE.BoxGeometry(0.9, 0.07, 0.13), BARK, 0, 0.16, 0.24],
+  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, -0.4, 0.06, 0],
+  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, 0.4, 0.06, 0],
+  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, -0.4, 0.06, 0.24],
+  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, 0.4, 0.06, 0.24],
+  [new THREE.BoxGeometry(1.2, 0.18, 0.4), BARK, 0, 0.09, 0.62],
+  [new THREE.BoxGeometry(0.9, 0.07, 0.13), LEATHER, 0, 0.27, 0.7],
+  [new THREE.CylinderGeometry(0.025, 0.03, 0.3, 6), LEATHER, 0, 0.33, 0.52],
+  [new THREE.BoxGeometry(0.16, 0.12, 0.2), 0x3a3a44, 0, 0.52, 0.52],
 ])
 
 /**

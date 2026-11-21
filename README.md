@@ -23,7 +23,7 @@ as a wrapped box: you watch it leave its workshop and reach the pile, live.
 | A version is sent back | A red box goes from the warehouse back to its department |
 | A department has published 25, then 200 versions to date | Its workshop grows, onto a second, then a third lot; one that never published is smaller |
 | A workfile was saved in the last half hour | A green light on the workshop's sign, and its door glows; pointed at, it says how many work there, in which application (Maya, Nuke, Houdini...) |
-| A version is in a review session | The open-air screen shows it: its thumbnail, or its name on its department's colour |
+| A version is in a review session | The open-air screen, faced by a stage where the projector stands, shows it: its thumbnail, else the picture of its reviewable, else its shot's or asset's thumbnail, or its name on its department's colour |
 | Someone comments or changes a status in a review session | The projector shines and the review's plate says "live" for ten minutes |
 | An artist published in the last four hours | They stand in front of that workshop, or at the review while their latest version is in review |
 | A department published in the last hour | Its chimney smokes |

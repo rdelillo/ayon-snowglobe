@@ -146,12 +146,21 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
 }
 
 /** A version's thumbnail, if it has one: one small image, asked once per version shown on the review screen. */
-export async function fetchThumbnail(session: Session, project: string, versionId: string): Promise<ImageBitmap | null> {
-  const response = await fetch(`/api/projects/${project}/versions/${versionId}/thumbnail?placeholder=none`, {
-    headers: { Authorization: `Bearer ${session.accessToken}` },
-  })
-  if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null
-  return createImageBitmap(await response.blob())
+export async function fetchThumbnail(session: Session, project: string, { id, folderId }: Pick<Publish, 'id' | 'folderId'>): Promise<ImageBitmap | null> {
+  const headers = { Authorization: `Bearer ${session.accessToken}` }
+  const image = async (path: string) => {
+    const response = await fetch(`/api/projects/${project}/${path}`, { headers })
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null
+    return createImageBitmap(await response.blob())
+  }
+  // Its own thumbnail first; else the picture of what was put up for review, its first reviewable; else its shot's or asset's.
+  const own = await image(`versions/${id}/thumbnail?placeholder=none`)
+  if (own) return own
+  const reviewables = await fetch(`/api/projects/${project}/versions/${id}/reviewables`, { headers })
+    .then((response) => (response.ok ? response.json() : { reviewables: [] }))
+    .then((answer: { reviewables?: { fileId: string }[] }) => answer.reviewables ?? [])
+  const reviewed = reviewables[0] && (await image(`files/${reviewables[0].fileId}/thumbnail`))
+  return reviewed || (folderId ? image(`folders/${folderId}/thumbnail?placeholder=none`) : null)
 }
 
 /** The address of a version's page in AYON: the project overview, with the version's panel open. */
@@ -176,7 +185,7 @@ interface VersionNode {
   /** The review sessions, still open, that the version is part of. */
   reviewSessions: { id: string }[]
   task: { taskType: string } | null
-  product: { name: string; folder: { path: string } }
+  product: { name: string; folder: { id: string; path: string } }
 }
 
 /**
@@ -193,7 +202,7 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
             id name version author status createdAt attrib
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
-            product { name folder { path } }
+            product { name folder { id path } }
           } }
         }
       }
@@ -209,6 +218,7 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
     name: `${node.product.name} ${node.name}`,
     taskType: node.task?.taskType ?? null,
     folderPath: node.product.folder.path,
+    folderId: node.product.folder.id,
     author: node.author,
     status: node.status,
     publishedAt: Date.parse(node.createdAt),

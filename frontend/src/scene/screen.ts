@@ -21,8 +21,8 @@ interface Showing {
 
 /** The picture is drawn this many pixels wide; its height follows the canvas. */
 const PICTURE_WIDTH = 512
-/** Where the projector's lens is, in the review's own space: the beam goes from there to the canvas. */
-const LENS = new THREE.Vector3(0, 0.56, 0.7)
+/** Where the projector's lens is, on the stage, in the review's own space: the beam goes from there to the canvas. */
+const LENS = new THREE.Vector3(0, 0.52, 0.42)
 
 /** The open-air review of a village, seen from close: a picture on its screen and the projector's beam. */
 export class Projection {
@@ -113,10 +113,9 @@ export class Projection {
   }
 }
 
-/** A line of text, centred on a point, cut short to fit the screen. */
 /** Write a line centred at x, cut with an ellipsis to fit; returns how wide it came out. */
 function write(paint: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): number {
-  paint.font = `bold ${size}px Georgia, serif`
+  paint.font = `600 ${size}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`
   paint.textAlign = 'center'
   paint.textBaseline = 'middle'
   paint.fillStyle = color
