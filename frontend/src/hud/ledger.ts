@@ -7,7 +7,7 @@ interface LedgerActions {
   /** The address of a version's page in AYON. */
   pageOf: (publish: Publish) => string
   /** A picture of the place the ledger is of, at its head: a version picked shows its own thumbnail there, when AYON has one. */
-  picture: string
+  picture: HTMLCanvasElement
   /** Comment on a version; rejects when AYON refuses. */
   comment: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
@@ -27,9 +27,11 @@ export interface Overview {
   /** The stretch of time shown, and the folders in view: 'Last 7 days · /sq01'. */
   period: string
   tiles: { value: string; label: string; tone?: 'gold' | 'red' }[]
-  /** How many versions each hour, or each day, of the stretch shown: the bars of a small chart, named at its ends. */
-  bars: { values: number[]; from: string; to: string; label: string }
+  /** How many versions each hour, or each day, of the stretch shown: the bars of a small chart, named at its ends. None when unknown. */
+  bars?: { values: number[]; from: string; to: string; label: string }
   lines: string[]
+  /** Whether AYON told only part of the span: every count is then at least so many. */
+  isAtLeast: boolean
 }
 
 /** A tab of the ledger: the versions it keeps, under a name. */
@@ -40,10 +42,10 @@ interface Tab {
 
 /** The latest versions are listed, this many at first: the reader asks for the earlier ones, as many again each time. */
 const ROWS_AT_A_TIME = 100
-/** The picture at the head of the ledger is this many pixels wide, 2:1. */
-const PICTURE_WIDTH = 640
+/** The picture at the head of the ledger is this many pixels wide, and this many times wider than high. */
+const [PICTURE_WIDTH, PICTURE_SHAPE] = [640, 2.4]
 
-// The ledger of a place, a land, a counter or a version: its versions of the day, and for the picked one, a link to AYON and a comment to write.
+// The ledger of a place, a counter or a version: a picture at its head, the overview of a place, its versions, and a comment to write on the one picked.
 const ledger = document.getElementById('ledger')!
 // For a screen reader, a panel named by its title.
 ledger.setAttribute('role', 'dialog')
@@ -72,14 +74,14 @@ const note = document.createElement('p')
 // The picture of the place, or of the version picked.
 const picture = document.createElement('canvas')
 picture.className = 'picture'
-const placeImage = new Image()
-placeImage.onload = () => showPicture(placeImage)
+/** The picture of the place the ledger is open on. */
+let place: HTMLCanvasElement | undefined
 /** Draw a picture at the head of the ledger, cut to its shape. */
 function showPicture(image: CanvasImageSource & { width: number; height: number }) {
   const [width, height] = [image.width, image.height]
-  ;[picture.width, picture.height] = [PICTURE_WIDTH, PICTURE_WIDTH / 2]
-  // The middle of the picture, as wide as it can be at 2:1.
-  const [cutWidth, cutHeight] = [Math.min(width, height * 2), Math.min(width, height * 2) / 2]
+  ;[picture.width, picture.height] = [PICTURE_WIDTH, Math.round(PICTURE_WIDTH / PICTURE_SHAPE)]
+  // The middle of the picture, as wide as it can be in that shape.
+  const [cutWidth, cutHeight] = [Math.min(width, height * PICTURE_SHAPE), Math.min(width, height * PICTURE_SHAPE) / PICTURE_SHAPE]
   picture.getContext('2d')!.drawImage(image, (width - cutWidth) / 2, (height - cutHeight) / 2, cutWidth, cutHeight, 0, 0, picture.width, picture.height)
 }
 close.textContent = '×'
@@ -97,7 +99,7 @@ search.placeholder = 'Search name, folder, artist, status'
 search.setAttribute('aria-label', search.placeholder)
 search.oninput = () => {
   listed = ROWS_AT_A_TIME
-  fillLedger(filled.title, filled.versions, filled.sorts)
+  refill()
 }
 /** A ledger longer than this offers the search. */
 const SEARCHED_FROM = 8
@@ -119,17 +121,18 @@ toOverview.onclick = () => showView(true)
 toVersions.onclick = () => showView(false)
 function showView(isShown: boolean) {
   isOverview = isShown
-  fillLedger(filled.title, filled.versions, filled.sorts, filled.overview)
+  refill()
 }
+/** Fill the ledger again with what it holds, as after a click on a tab or a search: its overview kept. */
+const refill = () => fillLedger(filled.title, filled.versions, filled.sorts, filled.overview)
 
 /** Open a ledger, empty until it is filled. */
 export function openLedger(forReader: LedgerActions) {
   closeLedger()
   isOverview = true
   actions = forReader
-  // The same picture again loads nothing: it is drawn at once.
-  if (placeImage.src === forReader.picture && placeImage.complete) showPicture(placeImage)
-  else placeImage.src = forReader.picture
+  place = forReader.picture
+  showPicture(place)
   ledger.hidden = false
 }
 
@@ -145,10 +148,10 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = [], abo
   const isShown = !!about && isOverview
   overview.hidden = !isShown
   listing.hidden = isShown
-  toVersions.textContent = `Versions · ${all.length}`
+  toVersions.textContent = `Versions · ${all.length}${about?.isAtLeast ? '+' : ''}`
   toOverview.setAttribute('aria-pressed', String(isShown))
   toVersions.setAttribute('aria-pressed', String(!isShown))
-  if (about) showOverview(about, all.length)
+  if (about) showOverview(about)
   const offered = [{ label: 'All', holds: () => true }, ...sorts.filter(({ holds }) => all.some(holds))]
   // A tab that keeps nothing any more gives way to all of them.
   if (!offered.some(({ label }) => label === tab)) tab = 'All'
@@ -161,7 +164,7 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = [], abo
       button.onclick = () => {
         tab = label
         listed = ROWS_AT_A_TIME
-        fillLedger(filled.title, filled.versions, filled.sorts)
+        refill()
       }
       return button
     }),
@@ -187,15 +190,15 @@ export function fillLedger(title: string, all: Publish[], sorts: Tab[] = [], abo
     rest.textContent = `… and ${unlisted} earlier version${unlisted === 1 ? '' : 's'}: show ${Math.min(unlisted, ROWS_AT_A_TIME)} more`
     rest.onclick = () => {
       listed += ROWS_AT_A_TIME
-      fillLedger(filled.title, filled.versions, filled.sorts)
+      refill()
     }
   }
   // A search that hides the picked version does not unpick it: a comment being written on it is kept.
   pick(all.find((version) => version.id === picked?.id))
 }
 
-/** Draw the overview of a place: its name, its counts as tiles, a chart of its versions, a few lines, and the way to them. */
-function showOverview({ name, period, tiles, bars, lines }: Overview, count: number) {
+/** Draw the overview of a place: its name, its counts as tiles, a chart of its versions if known, a few lines. */
+function showOverview({ name, period, tiles, bars, lines }: Overview) {
   const element = (tag: string, className: string, textContent = '') => Object.assign(document.createElement(tag), { className, textContent })
   const tileRow = element('div', 'tiles')
   tileRow.append(
@@ -205,24 +208,25 @@ function showOverview({ name, period, tiles, bars, lines }: Overview, count: num
       return tile
     }),
   )
-  const most = Math.max(1, ...bars.values)
-  const chart = element('div', 'chart')
-  chart.setAttribute('role', 'img')
-  chart.setAttribute('aria-label', `${bars.label}, from ${bars.from} to ${bars.to}: ${bars.values.join(', ')}`)
-  chart.append(
-    ...bars.values.map((value) => {
-      const bar = element('i', '')
-      bar.style.height = `${(100 * value) / most}%`
-      bar.title = String(value)
-      return bar
-    }),
-  )
-  const ends = element('div', 'ends')
-  ends.append(element('span', '', bars.from), element('span', '', bars.label), element('span', '', bars.to))
-  const toList = element('button', 'to-list', `See the ${count} version${count === 1 ? '' : 's'}`) as HTMLButtonElement
-  toList.onclick = () => showView(false)
-  toList.hidden = count === 0
-  overview.replaceChildren(element('h2', '', name), element('p', 'period', period), tileRow, chart, ends, ...lines.map((line) => element('p', 'line', line)), toList)
+  const chart: HTMLElement[] = []
+  if (bars) {
+    const most = Math.max(1, ...bars.values)
+    const strip = element('div', 'chart')
+    strip.setAttribute('role', 'img')
+    strip.setAttribute('aria-label', `${bars.label}, from ${bars.from} to ${bars.to}: ${bars.values.join(', ')}`)
+    strip.append(
+      ...bars.values.map((value) => {
+        const bar = element('i', '')
+        bar.style.height = `${(100 * value) / most}%`
+        bar.title = String(value)
+        return bar
+      }),
+    )
+    const ends = element('div', 'ends')
+    ends.append(element('span', '', bars.from), element('span', '', bars.label), element('span', '', bars.to))
+    chart.push(strip, ends)
+  }
+  overview.replaceChildren(element('h2', '', name), element('p', 'period', period), tileRow, ...chart, ...lines.map((line) => element('p', 'line', line)))
 }
 
 export function closeLedger() {
@@ -272,7 +276,7 @@ function pick(version?: Publish) {
   form.hidden = !version
   if (!isAnother) return
   // The head of the ledger shows the place again, until the thumbnail of the version picked comes, if AYON has one.
-  if (placeImage.complete && placeImage.naturalWidth) showPicture(placeImage)
+  if (place) showPicture(place)
   if (!version || !actions) return
   actions.thumbnailOf(version).then((image) => image && picked?.id === version.id && showPicture(image))
   text.placeholder = `A comment on ${version.name}`

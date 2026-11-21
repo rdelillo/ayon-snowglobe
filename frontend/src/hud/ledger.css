@@ -163,19 +163,6 @@
   font-size: 12px;
 }
 
-#ledger .overview .to-list {
-  margin-top: auto;
-  font-weight: 600;
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-#ledger .overview .to-list:hover {
-  color: var(--on-accent);
-  background: var(--accent);
-}
-
 /* A word under the title: what the list is for. */
 #ledger .listing > p:first-of-type {
   margin: -4px 0 0;
@@ -188,7 +175,6 @@
   display: block;
   width: calc(100% + 32px);
   aspect-ratio: 2.4;
-  object-fit: cover;
   margin: -16px -16px 0;
   border-radius: var(--radius) var(--radius) 0 0;
   /* Fading into the panel at its foot. */
@@ -274,12 +260,6 @@
   padding: 0;
   overflow-y: auto;
   list-style: none;
-}
-
-#ledger ol:empty::after {
-  content: 'Nothing was published here today.';
-  padding: 0 8px;
-  color: var(--muted);
 }
 
 /* A version: when, what and its status on a first line; where and by whom below. */

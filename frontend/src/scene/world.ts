@@ -71,7 +71,7 @@ const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, tr
 const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
 const BEADS_PER_LINK = 3
 /** The camera is close once it is nearer than this share of the distance of the view first framed. */
-const CLOSE_SHARE = 0.8
+const CLOSE_SHARE = 0.85
 /** A portrait of a place is this many units of the map high, and this many pixels wide. */
 const [PORTRAIT_HEIGHT, PORTRAIT_WIDTH] = [4.5, 640]
 type Pick = (point: THREE.Vector3) => Target | undefined
@@ -365,6 +365,8 @@ export class World {
 
   /** The width of the view framed last, before any glance closer. */
   private homeWidth = 1
+  /** What the pointer lights up: outlines and moving lines. */
+  private glow!: THREE.Group
   /** How to stop the journey under way, if any. */
   private journey?: () => void
   /** Outline buildings in gold, as when pointed at, from outside the map: a line of a ledger pointed at. None takes it away. */
@@ -400,30 +402,38 @@ export class World {
     })
   }
 
-  /** A picture of the map as it is now, without anything floating over it: a PNG, as a data URL. */
   /**
-   * A picture of a place of the map seen from close, as the camera looks now, 2:1: what a ledger shows at its head.
-   * Taken between two pictures of the screen, which never shows it.
+   * A picture of a place of the map seen from close, from the side the camera looks from now, 2:1: what a ledger shows
+   * at its head, cut to its shape there. Taken between two pictures of the screen, which never shows it; its shadows
+   * are those of the place, and what the pointer lights up is left out.
    */
-  portrait(at: THREE.Vector3): string {
-    const { camera, renderer } = this
-    const [position, quaternion] = [camera.position.clone(), camera.quaternion.clone()]
+  portrait(at: THREE.Vector3): HTMLCanvasElement {
+    const { camera, renderer, controls } = this
+    const [position, quaternion, target] = [camera.position.clone(), camera.quaternion.clone(), controls.target.clone()]
     const { width, height } = renderer.domElement
     // The middle of the screen, cut to 2:1; close enough for the place, about 4 units high, to fill it.
     const [cropWidth, cropHeight] = [Math.min(width, height * 2), Math.min(width, height * 2) / 2]
     const seen = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (cropHeight / height)
-    camera.position.copy(at).addScaledVector(this.bearing, PORTRAIT_HEIGHT / seen)
+    const from = position.clone().sub(target).normalize()
+    controls.target.copy(at)
+    camera.position.copy(at).addScaledVector(from, PORTRAIT_HEIGHT / seen)
     camera.lookAt(at)
+    this.light()
+    this.glow.visible = false
     renderer.render(this.scene, camera)
     const picture = document.createElement('canvas')
     ;[picture.width, picture.height] = [PORTRAIT_WIDTH, PORTRAIT_WIDTH / 2]
     picture.getContext('2d')!.drawImage(renderer.domElement, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, picture.width, picture.height)
+    this.glow.visible = true
+    controls.target.copy(target)
     camera.position.copy(position)
     camera.quaternion.copy(quaternion)
+    this.light()
     renderer.render(this.scene, camera)
-    return picture.toDataURL('image/jpeg', 0.85)
+    return picture
   }
 
+  /** A picture of the map as it is now, without anything floating over it: a PNG, as a data URL. */
   photo(): string {
     // Drawn again just before it is read: the picture on screen may already have been handed over.
     this.renderer.render(this.scene, this.camera)
@@ -517,7 +527,7 @@ export class World {
     ring.renderOrder = 1
     this.scene.add(ring)
     // The buildings pointed at, outlined: drawn again only when what is pointed at changes.
-    const glow = new THREE.Group()
+    const glow = (this.glow = new THREE.Group())
     let glowing = ''
     this.scene.add(glow)
     // The beads run along the links shown. Kept for good, as the pointer is: not cleared with a view.

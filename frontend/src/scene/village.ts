@@ -66,7 +66,7 @@ const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackSt
 /** The end of the minute a moment lies in: what a clock showing that minute has seen. */
 const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
-/** A workshop pointed at names this many of the artists before it, then says how many more: a long list would hide the rest. */
+/** A workshop's overview names this many of the artists there, then says how many more: a long list would hide the rest. */
 const MOST_NAMED = 3
 /** In the showcase, the eye stays this long on each land, and on the whole village. */
 const SHOWCASE_STEP_MS = 12_000
@@ -196,7 +196,7 @@ export class VillageLife {
   /** Whether what became of the day's versions is still to be shown, once the replay ends. */
   private isVerdictDue = false
   /** The open ledger, if any: its title (a building, a land, a counter, a line of the day's card, a version) and the versions it lists. */
-  private ledger?: { title: string; holds: (publish: Publish) => boolean; isPlace: boolean }
+  private ledger?: { title: string; holds: (publish: Publish) => boolean; isPlace: boolean; isWorkshop: boolean }
   /** What to undo when the player leaves. */
   private readonly undo: (() => void)[] = [closeLedger, hideRecap, clearFeed, () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
@@ -392,7 +392,7 @@ export class VillageLife {
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
     if (this.ledger) {
       const listed = publishes.filter(this.ledger.holds).reverse()
-      const { title, isPlace } = this.ledger
+      const { title, isPlace, isWorkshop } = this.ledger
       // What became of the versions sorts them, once it is told: not during a replay, which would spoil its end.
       const sorts = !this.areFatesTold
         ? []
@@ -401,7 +401,7 @@ export class VillageLife {
             { label: 'Sent back', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
-      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? this.overviewOf(title, listed) : undefined)
+      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? this.overviewOf(title, listed, isWorkshop) : undefined)
     }
   }
 
@@ -409,9 +409,10 @@ export class VillageLife {
    * The overview of a place: its counts as tiles, its versions by hour (by day over a week), its latest version,
    * and for a workshop, who is there now. Never a ranking of people: artists are named only as being there.
    */
-  private overviewOf(name: string, listed: Publish[]): Overview {
+  private overviewOf(name: string, all: Publish[], isWorkshop: boolean): Overview {
     const plus = this.isCut ? '+' : ''
-    const isWorkshop = this.roofs.has(name)
+    // While the day is replayed, what was published by the hour replayed, as the signs count.
+    const listed = all.filter((publish) => publish.publishedAt < this.upTo)
     const toDate = isWorkshop ? this.madeToDate(name) : undefined
     const count = (holds: (publish: Publish) => boolean) => `${listed.filter(holds).length}${plus}`
     const tiles: Overview['tiles'] = [
@@ -425,22 +426,38 @@ export class VillageLife {
           ]
         : []),
     ]
-    // Hour by hour from the start of the span, or over a week, day by day.
-    const isByDay = SPANS[this.span].days > 1
-    const [since, unit] = [this.village.since, isByDay ? 86_400_000 : 3_600_000]
-    const values = Array<number>(isByDay ? SPANS[this.span].days : 24).fill(0)
-    for (const { publishedAt } of listed) values[Math.min(values.length - 1, Math.max(0, Math.floor((publishedAt - since) / unit)))]++
-    const weekday = (time: number) => new Date(time).toLocaleDateString('en', { weekday: 'short' })
-    const bars = isByDay
-      ? { values, from: weekday(since), to: weekday(Date.now()), label: 'Versions by day' }
-      : { values, from: hourAt(since), to: this.span === 'live' ? '23:00' : hourAt(Date.now()), label: 'Versions by hour' }
     const latest = listed[0]
     const lines = [
       ...(latest ? [`Latest: ${latest.name} at ${clockIn(this.span, latest.publishedAt)}`] : []),
       ...(isWorkshop && !this.timelapse ? this.presence(name) : []),
     ]
     const period = `${this.span === 'live' ? 'Today' : SPANS[this.span].label}${this.where()}`
-    return { name, period, tiles, bars, lines }
+    // A span AYON cut short has no chart: its first hours would show nothing where there was something.
+    return { name, period, tiles, bars: this.isCut ? undefined : this.barsOf(listed), lines, isAtLeast: this.isCut }
+  }
+
+  /**
+   * The versions by the clock: today, hour by hour of the day; over the last day, hour by hour up to now;
+   * over a week, day by day of the calendar. Each version in the bar of its own hour or day, by this computer's clock.
+   */
+  private barsOf(listed: Publish[]): Overview['bars'] {
+    const now = Date.now()
+    if (this.span === 'live') {
+      const values = Array<number>(24).fill(0)
+      for (const { publishedAt } of listed) values[new Date(publishedAt).getHours()]++
+      return { values, from: '00:00', to: '23:00', label: 'Versions by hour' }
+    }
+    const isByDay = this.span === 'week'
+    const startOf = (time: number) => (isByDay ? new Date(time).setHours(0, 0, 0, 0) : new Date(time).setMinutes(0, 0, 0))
+    const first = startOf(this.village.since)
+    // Rounded: a day of the calendar is 23 or 25 hours long when the clocks change.
+    const nth = (time: number) => Math.round((startOf(time) - first) / (isByDay ? 86_400_000 : 3_600_000))
+    const values = Array<number>(nth(now) + 1).fill(0)
+    for (const { publishedAt } of listed) values[nth(publishedAt)]++
+    const weekday = (time: number) => new Date(time).toLocaleDateString('en', { weekday: 'short' })
+    return isByDay
+      ? { values, from: weekday(first), to: weekday(now), label: 'Versions by day' }
+      : { values, from: hourAt(first), to: hourAt(startOf(now)), label: 'Versions by hour' }
   }
 
   /** Who is at a workshop now: at most a few names, then how many more; and the applications open there, counted. */
@@ -522,9 +539,9 @@ export class VillageLife {
    * Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it,
    * the church by default. The ledger of a place opens on its overview.
    */
-  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church), isPlace = false) {
+  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church), isPlace = false, isWorkshop = false) {
     const { session, village } = this
-    this.ledger = { title, holds, isPlace }
+    this.ledger = { title, holds, isPlace, isWorkshop }
     openLedger({
       picture: this.world.portrait(at),
       pageOf: (publish) => versionPage(village.project, publish.id),
@@ -555,12 +572,12 @@ export class VillageLife {
      * Something at `hex` that holds some of the day's versions: `say` tells how many, a click lists them.
      * `isThere` tells whether it stands there now: a lot answers only once its workshop has spread onto it.
      */
-    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links'> => ({})) => {
+    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links'> => ({}), isWorkshop = false) => {
       targets.set(keyOf(hex), () => {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Nothing to list is not offered as a list.
-        return count ? { hint: `${say(count)} · click to list`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
+        return count ? { hint: `${say(count)} · click to open`, at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() } : { hint: say(count), at: toWorld(hex), ...more() }
       })
     }
     offer(place.church, 'Church', () => true, (count) => `Church · all ${this.words}${this.where()}: ${this.counted(count)}`)
@@ -597,6 +614,8 @@ export class VillageLife {
       this.roofs.set(taskType, roof)
       const above = roof.clone().setY(roof.y + 0.4)
       this.signs.set(taskType, world.label(taskType, above))
+      // Its name said when pointed at, also while the sign shows only an icon.
+      this.signs.get(taskType)!.title = taskType
       this.signSpots.set(taskType, above)
       const holds = (publish: Publish) => publish.taskType === taskType
       // Pointed at, a workshop says its name and one number; the rest is in its ledger.
@@ -616,11 +635,11 @@ export class VillageLife {
         const link = (from: string, to: string) => ({ from: this.roofs.get(from)!, to: this.roofs.get(to)! })
         return { shapes: this.growth.shapesOf(taskType), links: [...others(suppliers).map((input) => link(input, taskType)), ...others(users).map((user) => link(taskType, user))] }
       }
-      offer(spot, taskType, holds, say, undefined, closer, shapes)
+      offer(spot, taskType, holds, say, undefined, closer, shapes, true)
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
       const sign = this.signs.get(taskType)!
       this.world.clickable(sign, () => {
-        this.openLedger(taskType, holds, this.growth.middleOf(taskType), true)
+        this.openLedger(taskType, holds, this.growth.middleOf(taskType), true, true)
         closer()
       })
       // Pointed at, or come to by the keyboard, it lights up its buildings, as they do themselves.
@@ -629,7 +648,7 @@ export class VillageLife {
       sign.onpointerleave = () => document.activeElement !== sign && this.world.outline([])
       sign.onblur = () => !sign.matches(':hover') && this.world.outline([])
       // The lots it spread onto answer as its own does.
-      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes))
+      place.yards.get(taskType)?.forEach((hex, lot) => offer(hex, taskType, holds, say, () => this.growth.spread(taskType) > lot, closer, shapes, true))
     })
     // What the pointer is over is worked out again only when it moves onto another hexagon, or the day changes.
     world.pick = (point) => {
