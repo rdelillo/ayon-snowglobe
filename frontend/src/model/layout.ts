@@ -215,6 +215,8 @@ const SIDES = [
   [NORTH_WEST, NORTH_EAST],
   [SOUTH_WEST, SOUTH_EAST],
 ]
+/** The mill stands this many hexagons of road beyond the landing pad: each apart from the other. */
+const PAD_TO_MILL = 3
 /** A workshop stands on one lot, and spreads onto at most this many in all. */
 const MOST_LOTS = 3
 /** How far the lane and the road to the mill could ever have to go: their way is kept free that far. */
@@ -489,20 +491,22 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     .filter((canal) => canal.length >= 3)
   const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), church)))
 
-  // The road to the mill goes on until it is out of the village; the mill and its wheat fields close it.
-  while (distance(millRoad.path[millRoad.laid - 1], church) <= reach) lengthen(millRoad)
-  const end = millRoad.path[millRoad.laid - 1]
-  /** Take the first free hexagon on a side of a road hexagon, if any. */
+  /** Take the first free hexagon on a side of a road hexagon, if any: never on the way the road will go on. */
   const settle = (gate: Hex, side: number[]): Place | undefined => {
-    const spot = side.map((direction) => step(gate, direction)).find((hex) => !land.tiles.has(keyOf(hex)))
+    const spot = side.map((direction) => step(gate, direction)).find((hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex)))
     if (spot) land.tiles.set(keyOf(spot), 'built')
     return spot && { spot, gate }
   }
+  // The road to the mill goes on out of the village, a hexagon clear of it. There the landing pad stands apart, as the
+  // review does: on a lawn of its own, nothing beside it.
+  while (distance(millRoad.path[millRoad.laid - 1], church) <= reach + 1) lengthen(millRoad)
+  const padGate = millRoad.path[millRoad.laid - 1]
+  const pad = settle(padGate, SIDES[0]) ?? settle(padGate, SIDES[1])!
+  for (const hex of neighbours(pad.spot)) if (!land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
+  // Then on, a few hexagons further, to the mill and its wheat fields, which close it.
+  for (let more = 0; more < PAD_TO_MILL; more++) lengthen(millRoad)
+  const end = millRoad.path[millRoad.laid - 1]
   const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
-  // Across the road from the mill, or by the hexagon of road before; the mill's own place if there is no room at all.
-  const before = millRoad.path[millRoad.laid - 2] ?? end
-  const [across, beside] = SIDES[0].some((direction) => keyOf(step(end, direction)) === keyOf(mill.spot)) ? [SIDES[1], SIDES[0]] : SIDES
-  const pad = settle(end, across) ?? settle(end, beside) ?? settle(before, across) ?? settle(before, beside) ?? mill
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
