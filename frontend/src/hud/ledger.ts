@@ -269,7 +269,7 @@ function rowOf(version: Publish) {
   }
   // Right after its name, a way to open it in AYON.
   if (actions) {
-    const open = Object.assign(document.createElement('a'), { className: 'open', href: actions.pageOf(version), target: '_blank', rel: 'noopener', textContent: '↗', title: `Open ${version.name} in AYON` })
+    const open = Object.assign(document.createElement('a'), { className: 'open', href: actions.pageOf(version), target: '_blank', rel: 'noopener', textContent: '↗', title: 'Open in AYON' })
     open.setAttribute('aria-label', open.title)
     // Opening it picks nothing.
     open.onclick = (event) => event.stopPropagation()

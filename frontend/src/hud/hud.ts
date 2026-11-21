@@ -10,7 +10,7 @@ import { isModified, isTyping } from './keys'
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I activity layer · N news · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
@@ -30,7 +30,7 @@ const NEWS_KEY = 'village-news-hidden'
 const showNews = (isShown: boolean) => {
   document.body.classList.toggle('quiet', !isShown)
   news.setAttribute('aria-pressed', String(isShown))
-  news.title = `News: ${isShown ? 'shown' : 'hidden'} (N)`
+  news.title = 'News (N)'
   news.setAttribute('aria-label', news.title)
 }
 showNews(stored(NEWS_KEY) !== 'true')
@@ -75,8 +75,9 @@ function showLayer(next: Layer) {
   else delete document.body.dataset.layer
   const { label } = LAYERS.find((each) => each.layer === layer)!
   layers.setAttribute('aria-pressed', String(!!layer))
-  layers.title = `Layers of the map: ${layer ? label : 'none'} (I for the activity)`
-  layers.setAttribute('aria-label', layers.title)
+  layers.title = 'Layers (I)'
+  // Said in full to whoever cannot see which layer is shown.
+  layers.setAttribute('aria-label', `Layers: ${layer ? label : 'none'}`)
   layerMenu.replaceChildren(
     ...LAYERS.map((each) => {
       const choice = document.createElement('button')
@@ -137,7 +138,7 @@ addEventListener('keydown', (event) => {
 /** The snow tool: pressed in while it snows; its state said when pointed at. */
 function press(tool: HTMLElement, isOn: boolean) {
   tool.textContent = '❄'
-  tool.title = `Snow: ${isOn ? 'on' : 'off'} (S)`
+  tool.title = 'Snow (S)'
   tool.setAttribute('aria-label', tool.title)
   tool.setAttribute('aria-pressed', String(isOn))
 }
@@ -190,7 +191,7 @@ const SPEEDS = [1, 2, 4]
 const SPEED_KEY = 'village-replay-speed'
 const playButton = element('button', 'play')
 const speed = element('button', 'speed')
-speed.title = 'Speed of the replay: press for faster'
+speed.title = 'Speed'
 const period = element('button', 'period')
 const periods = element('div', 'spans')
 periods.hidden = true
@@ -234,7 +235,7 @@ let replayShown = () => {}
 function showSpeeds() {
   const isPlaying = !!current && !isPaused
   playButton.textContent = isPlaying ? '⏸' : '▶'
-  playButton.title = !current ? 'Replay (R)' : isPlaying ? 'Pause the replay' : 'Play the replay on'
+  playButton.title = !current ? 'Replay (R)' : isPlaying ? 'Pause' : 'Play'
   playButton.setAttribute('aria-label', playButton.title)
   speed.hidden = !current
   speed.textContent = `×${SPEEDS[pace]}`
@@ -328,7 +329,7 @@ export function moveTimeline(fraction: number) {
 /** The moment a replay has reached, and what was published by then, on the clock of the bar. */
 export function showReplayClock(moment: string, published: string) {
   clock.textContent = moment
-  clock.title = `${published}\n\n${ABOUT}`
+  clock.title = published
 }
 
 /**
@@ -342,12 +343,12 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
   // LIVE glows while today is shown as it goes; pressed, it goes back to it, or to the end of today's replay.
   const isLive = shown === 'live' && !isReplaying
   live.classList.toggle('on', isLive)
-  live.title = isLive ? 'Live: today as it goes' : shown === 'live' ? 'Back to live: the end of the replay' : 'Back to live: today as it goes'
+  live.title = isLive ? 'Live' : 'Back to live'
   live.setAttribute('aria-label', live.title)
   live.onclick = () => (shown !== 'live' ? onPick?.('live') : current?.onSeek(1, false))
   replayShown = () => onPick?.(shown)
   period.textContent = `${nameOf(shown)} ▾`
-  period.title = 'The stretch of time shown'
+  period.title = 'Period'
   periods.replaceChildren(
     ...(Object.keys(SPANS) as Span[]).map((span) => {
       const choice = document.createElement('button')
