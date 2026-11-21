@@ -39,10 +39,10 @@ describe('a village', () => {
     for (const step of DIRECTIONS) expect(['lawn', 'plaza']).toContain(groundAt(land, { q: plan.tent.q + step.q, r: plan.tent.r + step.r }))
   })
 
-  it.each([8, 16, 30])('lines %i departments along winding streets, with dead ends and squares', (count) => {
+  it.each([8, 16, 30])('lines %i departments along winding streets, ending at doors and squares', (count) => {
     const { land, village: { church, departments, squares, reach } } = village(count)
     const roads = [...land.roads.keys()].map(hexOf).filter((hex) => distance(hex, church) > 1 && distance(hex, church) <= reach)
-    // A dead end: a street hexagon that leads to only one other.
+    // A street's end: a hexagon that leads to only one other, at a door.
     expect(roads.some((hex) => land.roads.get(keyOf(hex))!.length === 1)).toBe(true)
     for (const square of squares) expect(groundAt(land, square)).toBe('plaza')
     for (const { spot } of departments.values()) expect(distance(spot, church)).toBeLessThanOrEqual(reach)

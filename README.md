@@ -3,8 +3,9 @@
 An AYON addon that adds a **Village** tab to each project.
 
 The project is a village, in 3D, in a forest by a winding river. Its church stands in the middle of a plaza with the warehouse, the open-air review, the
-pile of the day and the campfire. Streets wind out from the plaza, branch, end in dead ends and
-open on small squares. Each department (a task type the project is set up with) has a workshop
+pile of the day and the campfire. Streets wind out from the plaza, branch, and each leads to a door
+or a small square: none leads nowhere, and each reaches the door of the workshop it serves. Canals run along the streets that leave
+the plaza, with a footbridge wherever a street or a door crosses them. Each department (a task type the project is set up with) has a workshop
 on its own lot, edged and flagged in its AYON colour; the workshops stand in quarters: those
 working on assets, on shots, and the others, each quarter in the project's order, with its own buildings,
 ground and gate. Each project's village is its own: how long and winding its streets are, how many

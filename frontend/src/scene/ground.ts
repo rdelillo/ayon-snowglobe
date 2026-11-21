@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { seasonOf } from '../model/season'
-import { Crowd, kitMaterial, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
+import { Crowd, kitMaterial, riverFor, ROAD_HUB, roadFor, snowCapped, toWorld } from '../art/kit'
 import { LANTERN_HEIGHT } from '../art/figures'
-import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land } from '../model/layout'
+import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land, type Place } from '../model/layout'
 import type { World } from './world'
 
 /** Trees are planted one by one: this many on a wild hexagon, fewer when the whole map would hold more than the limit. */
@@ -55,6 +55,21 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
   return new THREE.Box3().setFromPoints(hexes.map((hex) => toWorld(hex)))
 }
 
+/** A path to a door the pack's road hexagons cannot lead to: beaten earth as the roads', from the middle of the hexagon to its side. */
+const PATH_EARTH = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: 1, flatShading: true })
+const [PATH_WIDTH, PATH_HEIGHT] = [0.42, 0.012]
+const PATH = new THREE.PlaneGeometry(PATH_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, PATH_HEIGHT, 0.5)
+function pathTo(at: THREE.Vector3, way: number): THREE.Object3D {
+  const path = new THREE.Mesh(PATH, PATH_EARTH)
+  path.position.copy(at)
+  // From the middle of the hexagon to the middle of its side towards the door.
+  const side = towards(at, way, 1).sub(at)
+  path.rotation.y = Math.atan2(side.x, side.z)
+  path.scale.z = side.length()
+  path.receiveShadow = true
+  return path
+}
+
 /** Share of the road hexagons that have a lantern. */
 const LANTERNS = 0.5
 
@@ -66,12 +81,20 @@ function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vec
 
 /**
  * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass: only within `within` of the middle
- * of the map, beyond which the mist is thick and nothing would be seen. Returns where the lanterns of its roads shine.
+ * of the map, beyond which the mist is thick and nothing would be seen. A road leads on to the door of each of `places`
+ * that opens on it, when the pack has the shape. Returns where the lanterns of its roads shine.
  */
-export function layLand(world: World, land: Land, within: number): THREE.Vector3[] {
+export function layLand(world: World, land: Land, within: number, places: Place[] = []): THREE.Vector3[] {
+  // Which way each door lies from the road it opens on.
+  const doors = new Map<string, number[]>()
+  for (const { spot, gate } of places) {
+    const way = DIRECTIONS.findIndex(({ q, r }) => gate.q + q === spot.q && gate.r + r === spot.r)
+    if (way >= 0) doors.set(keyOf(gate), [...(doors.get(keyOf(gate)) ?? []), way])
+  }
   const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees.
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
+  const paths: THREE.Object3D[] = []
   let [north, grass] = [Infinity, 0]
   const seen = [...land.tiles].filter(([key]) => toWorld(hexOf(key)).length() <= within)
   for (const [key, kind] of seen) {
@@ -84,8 +107,13 @@ export function layLand(world: World, land: Land, within: number): THREE.Vector3
     const hex = hexOf(key)
     const at = toWorld(hex)
     if (kind === 'road') {
-      const { name, turn } = roadFor(land.roads.get(key) ?? [])
+      // The road goes on to the doors that open on it. Where the pack lacks the shape, the street is drawn alone,
+      // and a path of beaten earth leads from its middle to each door.
+      const exits = land.roads.get(key) ?? []
+      const toDoors = roadFor([...new Set([...exits, ...(doors.get(key) ?? [])])])
+      const { name, turn } = toDoors.name === ROAD_HUB ? roadFor(exits) : toDoors
       ground.add(name, at, turn)
+      if (toDoors.name === ROAD_HUB) for (const way of doors.get(key) ?? []) paths.push(pathTo(at, way))
       // A lantern on one road hexagon out of two, on a side where there is only grass: never in a doorway.
       const side = [1, 4, 2, 5, 0, 3].find((direction) => land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) === 'grass')
       if (side !== undefined && noise(hex, 7) < LANTERNS) {
@@ -126,6 +154,7 @@ export function layLand(world: World, land: Land, within: number): THREE.Vector3
     }
   }
   world.add(ground.build())
+  if (paths.length) world.add(new THREE.Group().add(...paths))
   world.add(things.build())
   const forest = world.add(trees.build())
   // Seen from high above, the shadows of the trees cannot be told apart, and would cost as much again to draw:

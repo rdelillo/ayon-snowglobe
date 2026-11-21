@@ -59,7 +59,7 @@ export function buildSite(world: World, project: Project): Site {
   const radius = edge - MIST_EDGE - SEEN_THROUGH
 
   world.keep(() => {
-    const lanterns = layLand(world, layout, edge)
+    const lanterns = layLand(world, layout, edge, [...layout.village.departments.values(), layout.village.mill, layout.village.pad])
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
       for (const star of stars) star.rotation.y = seconds * 0.8

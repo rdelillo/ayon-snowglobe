@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { LANDS, quarterOf } from '../model/quarters'
 import { seasonOf } from '../model/season'
-import type { Hex } from '../model/layout'
+import { ROAD_SHAPES, turnOf, type Hex } from '../model/layout'
 import { BELT, LANTERN, LOT, PAVING, SCREEN, WAREHOUSE } from './figures'
 import kitUrl from './kit.glb?url'
 
@@ -275,26 +275,23 @@ export function setSnow(isSnowy: boolean) {
 
 // ------------------------------------------------------------ which model
 
-/**
- * The road and river hexagons the pack offers, by the neighbours they lead to when not turned
- * (see `DIRECTIONS`): straight, a wide bend, a dead end, a fork.
- */
-const ROADS = { hex_road_A: [0, 3], hex_road_B: [1, 3], hex_road_M: [3], hex_road_F: [0, 3, 4] }
-const RIVERS = { hex_river_A: [0, 3], hex_river_B: [1, 3] }
+/** The road and river hexagons the pack offers, in the shapes of the map (see `ROAD_SHAPES`). */
+const ROADS = { hex_road_A: ROAD_SHAPES.straight, hex_road_B: ROAD_SHAPES.bend, hex_road_M: ROAD_SHAPES.end, hex_road_F: ROAD_SHAPES.fork }
+const RIVERS = { hex_river_A: ROAD_SHAPES.straight, hex_river_B: ROAD_SHAPES.bend }
 
 /** The hexagon among `shapes` that leads to the given neighbours, and how many sixths to turn it. */
 function shapeFor(shapes: Record<string, number[]>, exits: number[], otherwise: string): { name: string; turn: number } {
-  const wanted = [...exits].sort().join()
   for (const [name, leads] of Object.entries(shapes)) {
-    for (let turn = 0; turn < 6; turn++) {
-      if (leads.map((lead) => (lead + turn) % 6).sort().join() === wanted) return { name, turn }
-    }
+    const turn = turnOf(leads, exits)
+    if (turn !== undefined) return { name, turn }
   }
   return { name: otherwise, turn: 0 }
 }
 
 /** A road hexagon; a shape the pack lacks becomes a hub open on all sides. */
-export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, 'hex_road_L')
+/** The road hexagon open on all sides: what a shape the pack lacks becomes. */
+export const ROAD_HUB = 'hex_road_L'
+export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, ROAD_HUB)
 export const riverFor = (exits: number[]) => shapeFor(RIVERS, exits, 'hex_river_A')
 
 /**

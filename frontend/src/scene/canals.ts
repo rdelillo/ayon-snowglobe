@@ -5,7 +5,7 @@ import type { World } from './world'
 
 /** A canal is this wide, its stone banks included, and its water this wide. */
 const [BANKS, FLOW] = [0.7, 0.46]
-/** A canal runs this far to the side of its street, on its left going out: the middle of the street stays a road. */
+/** A canal runs this far to one side of its street: the middle of the street stays a road. */
 const ASIDE = 0.55
 /** A footbridge over a canal, where a street or a door crosses it: planks between two rails. */
 const BRIDGE_WOOD = new THREE.MeshStandardMaterial({ color: 0x8a5a33, flatShading: true })
@@ -18,7 +18,7 @@ const FLOWING = new THREE.MeshStandardMaterial({ color: WATER, emissive: WATER, 
 const RAFT = new THREE.MeshStandardMaterial({ color: 0x8a5a33, flatShading: true })
 const PLANKS = new THREE.BoxGeometry(0.42, 0.06, 0.3)
 
-/** Along a canal's street, at each of its hexagons, the side the canal runs on: to the left going out, on the ground. */
+/** Along a canal's street, at each of its hexagons, the side the canal runs on, on the ground. */
 function sidesOf(canal: Hex[]): THREE.Vector3[] {
   const points = canal.map((hex) => toWorld(hex))
   return points.map((_, nth) => {
@@ -52,9 +52,12 @@ function bridgesOf(canal: Hex[], land: Land, places: Place[]): THREE.Object3D[] 
     const alongCanal = new Set([canal[nth - 1], canal[nth + 1]].filter(Boolean).map((each) => keyOf(each!)))
     const streets = (land.roads.get(keyOf(hex)) ?? []).map((direction) => ({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r }))
     const doors = places.filter(({ gate }) => keyOf(gate) === keyOf(hex)).map(({ spot }) => spot)
+    // At its last hexagon, the water stops at the middle: a way going on ahead never meets it.
+    const ahead = nth === canal.length - 1 ? centre.clone().sub(toWorld(canal[nth - 1])).normalize() : undefined
     for (const way of [...streets, ...doors]) {
       if (alongCanal.has(keyOf(way))) continue
       const heading = toWorld(way).sub(centre).normalize()
+      if (ahead && heading.dot(ahead) > 0.1) continue
       const towardsCanal = heading.dot(sides[nth])
       // A way leaving on the other side never meets the water.
       if (towardsCanal < 0.25) continue

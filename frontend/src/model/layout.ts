@@ -66,6 +66,21 @@ function trace(land: Land, kind: 'road' | 'river', from: Hex, steps: number[]): 
   })
 }
 
+/**
+ * The shapes a road hexagon can be drawn in, by the neighbours it leads to when not turned (see `DIRECTIONS`):
+ * straight, a wide bend, a dead end, a fork. The 3D pack has these, and no other.
+ */
+export const ROAD_SHAPES = { straight: [0, 3], bend: [1, 3], end: [3], fork: [0, 3, 4] }
+
+/** How many sixths to turn a shape so that it leads to these neighbours, if it can. */
+export function turnOf(shape: number[], exits: number[]): number | undefined {
+  const wanted = [...new Set(exits)].sort().join()
+  return [0, 1, 2, 3, 4, 5].find((turn) => shape.map((lead) => (lead + turn) % 6).sort().join() === wanted)
+}
+
+/** Whether a road leading to these neighbours can be drawn. */
+const isDrawable = (exits: number[]) => Object.values(ROAD_SHAPES).some((shape) => turnOf(shape, exits) !== undefined)
+
 /** The first `count` steps of a pattern repeated for ever. */
 const repeat = (pattern: number[], count: number) => Array.from({ length: count }, (_, index) => pattern[index % pattern.length])
 
@@ -124,7 +139,7 @@ export interface Place {
 /**
  * A village grows around its church, which stands in the middle of a plaza with the warehouse,
  * the review ground, the pile of the day and the campfire. Streets leave the plaza and wind outwards,
- * branch, end in dead ends, and open here and there on a small square; the departments line them,
+ * branch, end at a door or a square, and open here and there on a small square; the departments line them,
  * the first ones nearest the church. A lane leaves southwards for the bridge, a road westwards for the mill.
  */
 export interface VillagePlan {
@@ -137,7 +152,7 @@ export interface VillagePlan {
   warehouse: Hex
   /** The small squares the streets open on. */
   squares: Hex[]
-  /** The canals down the middle of the streets that leave the plaza, each from the plaza outwards: work comes in by them. */
+  /** The canals along the streets that leave the plaza, each from the plaza outwards: work comes in by them. */
   canals: Hex[][]
   /** For each department, the lots beside its own it can spread onto: at most `MOST_LOTS - 1`. */
   yards: Map<string, Hex[]>
@@ -406,19 +421,34 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   }
   // A street that leads nowhere is taken away, from its end back: every way ends at a door, a square or the plaza.
   // The lane and the road to the mill, laid ahead of time, are kept: they lead out of the village.
-  const doors = new Set([...departments.values()].map(({ gate }) => keyOf(gate)))
-  const leadsSomewhere = (key: string) => doors.has(key) || kept.has(key) || land.tiles.get(key) === 'plaza'
-  for (let isPruned = true; isPruned; ) {
-    isPruned = false
-    for (const [key, [way, ...others]] of land.roads) {
-      if (others.length || leadsSomewhere(key)) continue
-      const next = keyOf(step(hexOf(key), way))
-      land.roads.set(next, land.roads.get(next)!.filter((direction) => direction !== (way + 3) % 6))
-      land.roads.delete(key)
-      land.tiles.delete(key)
-      isPruned = true
+  const prune = () => {
+    const doors = new Set([...departments.values()].map(({ gate }) => keyOf(gate)))
+    const leadsSomewhere = (key: string) => doors.has(key) || kept.has(key) || land.tiles.get(key) === 'plaza'
+    for (let isPruned = true; isPruned; ) {
+      isPruned = false
+      for (const [key, [way, ...others]] of land.roads) {
+        if (others.length || leadsSomewhere(key)) continue
+        const next = keyOf(step(hexOf(key), way))
+        land.roads.set(next, land.roads.get(next)!.filter((direction) => direction !== (way + 3) % 6))
+        land.roads.delete(key)
+        land.tiles.delete(key)
+        isPruned = true
+      }
     }
   }
+  prune()
+  // Each door opens on a road that can be drawn leading on to it, the nearest the church: no road stops short of its
+  // building. Doors on the plaza or a square need no road. A street a door left is taken away again if it now leads nowhere.
+  const doorways = new Map<string, number[]>()
+  for (const [taskType, { spot, gate }] of departments) {
+    const wayFrom = (road: Hex) => towards(road, spot)
+    const fits = (road: Hex) => land.tiles.get(keyOf(road)) === 'plaza' || isDrawable([...land.roads.get(keyOf(road))!, ...(doorways.get(keyOf(road)) ?? []), wayFrom(road)])
+    const roads = neighbours(spot).filter((hex) => land.roads.has(keyOf(hex)))
+    const door = roads.filter(fits).sort((a, b) => distance(a, church) - distance(b, church))[0] ?? gate
+    doorways.set(keyOf(door), [...(doorways.get(keyOf(door)) ?? []), wayFrom(door)])
+    departments.set(taskType, { spot, gate: door })
+  }
+  prune()
   // A canal ends where its street now ends; one left too short is no canal.
   const canalsKept = canals
     .map((canal) => {
