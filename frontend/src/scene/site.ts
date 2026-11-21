@@ -11,7 +11,7 @@ import { LANDS, quarterOf } from '../model/quarters'
 import { flame, flags } from './trimmings'
 import { addGarlands, addLamps, addSky, MIST_EDGE, windAt } from './sky'
 import type { Workshop } from './growth'
-import { beltOf } from './transports'
+import { warehouseAt } from './pile'
 import type { World } from './world'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
@@ -143,9 +143,9 @@ export function buildSite(world: World, project: Project): Site {
       const landmark = world.add(new THREE.Group().add(church))
       landmark.position.copy(toWorld(village.church))
       landmark.scale.setScalar(CHURCH_SCALE)
-      // The warehouse, on the plaza, its doors turned to the church.
+      // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
-      buildings.add('warehouse', store, Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
+      buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
       // Each small square has its tree, a bench of barrels and a lamp.
       village.squares.forEach((square, nth) => {
         const at = toWorld(square)
@@ -168,11 +168,6 @@ export function buildSite(world: World, project: Project): Site {
       // The mill turns with the wind, in gusts.
       world.onFrame((seconds, delta) => (fan.rotation.z += delta * (0.3 + windAt(seconds))))
 
-      // The conveyor belt from the pile to the warehouse, in two stretches.
-      const belt = beltOf(village)
-      for (const [start, end] of [belt.slice(0, 2), belt.slice(1)]) {
-        buildings.add('belt', start.clone().lerp(end, 0.5).setY(0), Math.atan2(end.x - start.x, end.z - start.z) / SIXTH)
-      }
       // The open-air review, facing the church; the campfire and the canoe: asleep until the village comes to life.
       const review = toWorld(village.tent)
       buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)

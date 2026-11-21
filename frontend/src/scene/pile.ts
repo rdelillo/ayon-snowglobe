@@ -5,12 +5,22 @@ import type { Hex } from '../model/layout'
 import { PILE_MOST, PILE_SIDE } from '../model/village'
 import type { World } from './world'
 
-/** The boxes waiting on the plaza before they go into the warehouse, each in the colour of the department that made it. */
+/** The warehouse stands back on its hexagon, this far from its middle, away from the church; its pile, in front of it. */
+const [BACK, FRONT] = [0.4, 0.42]
+
+/** Where the warehouse of a village stands, and where the pile in front of its door does. */
+export function warehouseAt({ warehouse, church }: { warehouse: Hex; church: Hex }): THREE.Vector3 {
+  return toWorld(warehouse).lerp(toWorld(church), -BACK / 2)
+}
+export function pileAt({ warehouse, church }: { warehouse: Hex; church: Hex }): THREE.Vector3 {
+  return toWorld(warehouse).lerp(toWorld(church), FRONT / 2)
+}
+
+/** The boxes waiting in front of the warehouse before they go in, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
 
-  constructor(world: World, spot: Hex) {
-    const at = toWorld(spot)
+  constructor(world: World, at: THREE.Vector3) {
     // Layer by layer, each a square smaller than the one below, each box a little out of line, askew, and of its own size.
     const places: THREE.Matrix4[] = []
     for (let layer = 0; layer < PILE_SIDE; layer++) {

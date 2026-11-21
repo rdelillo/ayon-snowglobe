@@ -141,6 +141,6 @@ describe('whereabouts', () => {
 
 describe('the pile', () => {
   it('holds a square of boxes and the smaller squares on it', () => {
-    expect(PILE_MOST).toBe(25 + 16 + 9 + 4 + 1)
+    expect(PILE_MOST).toBe(16 + 9 + 4 + 1)
   })
 })

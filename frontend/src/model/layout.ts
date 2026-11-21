@@ -156,7 +156,7 @@ export interface Place {
 export interface VillagePlan {
   church: Hex
   departments: Map<string, Place>
-  /** On the plaza: the campfire, the review ground, the pile of the day's versions, the warehouse. */
+  /** On the plaza: the campfire, the review ground, the warehouse, and where the day's versions come in: its door. */
   fire: Hex
   tent: Hex
   stock: Hex
@@ -290,7 +290,8 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const reviewSide = pick(REVIEW_SIDES)
   // Drawn one by one, never by a shuffling sort, whose order differs from one browser to another.
   const free = PLAZA_SIDES.filter((side) => side !== reviewSide)
-  const [warehouseSide, fireSide, pileSide] = [0, 1, 2].map(() => free.splice(Math.floor(random() * free.length), 1)[0])
+  // A third side is still drawn, as when the pile had its own: each project keeps the plaza it had.
+  const [warehouseSide, fireSide] = [0, 1, 2].map(() => free.splice(Math.floor(random() * free.length), 1)[0])
   const church = { q: 0, r: 0 }
   const plaza = ringOf(church, 1)
   // The open-air review stands back from the church, one hexagon beyond the plaza, at the end of its own path.
@@ -588,7 +589,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[pileSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
+  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[warehouseSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
   return { land, village, lane }
 }
 

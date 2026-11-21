@@ -26,7 +26,7 @@ import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Walkers } from './walkers'
-import { Stock } from './pile'
+import { pileAt, Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
 import { REVIEW_SCALE, type Site } from './site'
@@ -692,10 +692,11 @@ export class VillageLife {
       })
     }
     offer(place.church, 'Church', () => true, () => `Church · ${this.project.name}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
-    // The plaza holds what waits to go in; the warehouse, the day's versions put away: both open on their list.
-    const isWaiting = (publish: Publish) => this.waiting.has(publish.id)
-    offer(place.stock, 'Plaza', isWaiting, (count) => (count ? `Plaza · ${count} waiting` : 'Plaza · nothing waiting'), undefined, undefined, undefined, false, false)
-    offer(place.warehouse, 'Warehouse', (publish) => !isWaiting(publish), (count) => `Warehouse · ${this.counted(count)}`, undefined, undefined, () => ({ height: 1.4 }), false, false)
+    // The warehouse, with its pile in front: it opens on the list of the day's versions, those still waiting included.
+    offer(place.warehouse, 'Warehouse', () => true, (count) => {
+      const waiting = this.inView.publishes.filter(({ id }) => this.waiting.has(id)).length
+      return `Warehouse · ${this.counted(count - waiting)}${waiting ? ` · ${waiting} waiting` : ''}`
+    }, undefined, undefined, () => ({ height: 1.4 }), false, false)
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)} in review`
     }, undefined, undefined, () => ({ height: 2.6 }))
@@ -844,7 +845,7 @@ export class VillageLife {
       christmasTree(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
     }
     // A full pile is carted off into the warehouse.
-    this.stock = new Stock(world, place.stock)
+    this.stock = new Stock(world, pileAt(place))
     // The plaza is a holding area: what came in waits there a while, then goes into the warehouse by itself, all that
     // is due at once. Out of sight, it goes without being seen.
     let checkedAt = 0

@@ -20,7 +20,7 @@ was this last hour.
 | ...made from the work of other departments (AYON links) | First, a sack in the colour of each of them is wheeled from the warehouse to the workshop: the production line |
 | ...from an ingest task | The box comes down under a parachute onto a landing pad just out of the village, on a lawn of its own on the road to the mill, with its windsock, and a cart brings it in |
 | ...from the render farm | A golden box flies in from the mill under a drone |
-| A box reaches the plaza | It waits there a little, then rides the conveyor belt into the warehouse by itself; boxes that waited together go as one bundle |
+| A box reaches the plaza | It waits a little on the pile in front of the warehouse, then goes in through its door, one box after the other |
 | A version is delivered | A box leaves the warehouse for the bridge, and the canoe takes it down the river |
 | A version is sent back | A red box goes from the warehouse back to its department |
 | A department has published 25, then 200 versions to date | Its workshop grows, onto a second, then a third lot; one that never published is smaller |
@@ -141,7 +141,7 @@ frontend/src/
               world     the camera, the light, the names over the map
               ground    the hexagons, the trees        sky        wind, clouds, lamps, snow
               site      the project's village, built once   village    the village come to life: the game
-              life      what happens to a version      pile       the boxes waiting on the plaza
+              life      what happens to a version      pile       the boxes waiting in front of the warehouse
               people    the artists                    harbour    the canoe
               trimmings campfire, smoke, flags            growth     workshops that grow onto more lots
               transports zipline, drone, conveyor belt    screen     the open-air review's projection

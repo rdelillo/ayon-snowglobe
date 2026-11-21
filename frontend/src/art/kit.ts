@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { LANDS, quarterOf } from '../model/quarters'
 import { seasonOf } from '../model/season'
 import { ROAD_SHAPES, turnOf, type Hex } from '../model/layout'
-import { BELT, LANTERN, LOT, PAVING, SCREEN, WAREHOUSE } from './figures'
+import { LANTERN, LOT, PAVING, SCREEN, WAREHOUSE } from './figures'
 import kitUrl from './kit.glb?url'
 
 /**
@@ -41,7 +41,6 @@ export async function loadKit() {
   models.set('lot', LOT)
   models.set('paving', PAVING)
   models.set('screen', SCREEN)
-  models.set('belt', BELT)
 }
 
 /** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */

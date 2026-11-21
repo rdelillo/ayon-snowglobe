@@ -6,7 +6,8 @@ import { keyOf, route, type Hex, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import type { Harbour } from './harbour'
-import { beltOf, convey, flyDrone, zipline } from './transports'
+import { flyDrone, zipline } from './transports'
+import { pileAt, warehouseAt } from './pile'
 import { floatDown } from './canals'
 import type { Site } from './site'
 import type { Traveller, World } from './world'
@@ -38,11 +39,11 @@ const [SKY, FALL_S] = [9, 3.5]
 /** Once down, a parachute takes this long to fold and blow away. */
 const FOLD_S = 0.4
 /** Sparks fly from this high over the pile when a box is put down. */
-const PILE_TOP = 1.4
+const PILE_TOP = 1.1
+/** A box goes in through the warehouse's door in this long, the next one this long after. */
+const [GOING_IN_S, GOING_IN_MS] = [0.7, 350]
 /** The ways a workshop sends its boxes to the pile, given to the workshops in turn. */
 const WAYS = ['cart', 'zipline'] as const
-/** A cartload is wrapped in brown paper and tied in red. */
-const [KRAFT, TWINE] = [0xc58a4e, 0xe0452f]
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_RIBBON, SENT_BACK_RED] = ['#c8402f', '#ff5a45']
 /** A workshop at work throws this many sparks, for this many seconds. */
@@ -188,7 +189,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const { village } = site
   // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
   const door = placeOf(village.stock)
-  const pileTop = () => toWorld(village.stock, PILE_TOP)
+  const pileTop = () => pileAt(village).setY(PILE_TOP)
   // The box answers the pointer all the way, whatever carries it: a click follows it and opens its version.
   let untrack = () => {}
   const tracked = (load: THREE.Object3D) => ((untrack = world.track(load, { name, onOpen })), load)
@@ -257,14 +258,24 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
   })
 }
 
-/**
- * What waited on the plaza goes into the warehouse along the conveyor belt: one box as it is, several together as a
- * bundle in brown paper tied in red.
- */
-export function carryIn(setting: Setting, colors: string[]) {
-  const load = colors.length === 1 ? box(colors[0]) : box(KRAFT, TWINE)
-  if (colors.length > 1) load.scale.setScalar(1.3)
-  convey(setting.world, beltOf(setting.site.village), load)
+/** What waited in front of the warehouse goes in through its door, one box after the other. */
+export function carryIn({ world, site: { village } }: Setting, colors: string[]) {
+  const [from, door] = [pileAt(village).setY(PILE_TOP * 0.6), warehouseAt(village).lerp(pileAt(village), 0.35).setY(0.15)]
+  colors.forEach((color, nth) =>
+    world.after(nth * GOING_IN_MS, () => {
+      const load = world.add(box(color))
+      let age = 0
+      const stop = world.onFrame((_seconds, delta) => {
+        age = Math.min(1, age + delta / GOING_IN_S)
+        // Off the pile, a little hop, and in through the door, smaller as it goes.
+        load.position.lerpVectors(from, door, age).y += Math.sin(age * Math.PI) * 0.25
+        load.scale.setScalar(1 - 0.6 * age)
+        if (age < 1) return
+        stop()
+        world.remove(load)
+      })
+    }),
+  )
 }
 
 /**

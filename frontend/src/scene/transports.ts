@@ -1,17 +1,12 @@
 import * as THREE from 'three'
-import { BELT_HEIGHT } from '../art/figures'
-import { toWorld } from '../art/kit'
-import type { VillagePlan } from '../model/layout'
 import type { World } from './world'
 
-// The ways a box travels besides being carried: down a zipline, under a drone, along a conveyor belt.
+// The ways a box travels besides being carried: down a zipline, under a drone.
 
 /** A zipline sags this much in its middle; a load runs down it in this many seconds, slower at first. */
 const [SAG, ZIP_S] = [0.5, 5]
 /** A drone flies this high over the village, at this speed; it rises and lands in this many seconds. */
 const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 1.1, 1]
-/** A conveyor belt carries a load at this speed. */
-const BELT_SPEED = 0.5
 
 const CABLE = new THREE.MeshBasicMaterial({ color: 0x2a1c14 })
 const DARK = new THREE.MeshStandardMaterial({ color: 0x3a3a44, flatShading: true })
@@ -85,31 +80,5 @@ export function flyDrone(world: World, from: THREE.Vector3, to: THREE.Vector3, l
     stop()
     world.remove(flyer)
     onArrival()
-  })
-}
-
-/**
- * Where the conveyor belt of a village runs, at its height: from beside the pile, over the east side of the plaza,
- * to beside the warehouse. Full cartloads ride it into the warehouse.
- */
-export function beltOf({ church, stock, warehouse }: Pick<VillagePlan, 'church' | 'stock' | 'warehouse'>): THREE.Vector3[] {
-  const east = toWorld({ q: church.q + 1, r: church.r }, BELT_HEIGHT)
-  return [toWorld(stock, BELT_HEIGHT).lerp(east, 0.35), east, toWorld(warehouse, BELT_HEIGHT).lerp(east, 0.35)]
-}
-
-/** A load rides a conveyor belt along `stops`, at the belt's height. */
-export function convey(world: World, stops: THREE.Vector3[], load: THREE.Object3D, onArrival?: () => void) {
-  const way = new THREE.CurvePath<THREE.Vector3>()
-  stops.slice(1).forEach((stop, nth) => way.add(new THREE.LineCurve3(stops[nth], stop)))
-  const length = way.getLength()
-  const rider = world.add(load)
-  let done = 0
-  const stop = world.onFrame((_seconds, delta) => {
-    done = Math.min(length, done + BELT_SPEED * delta)
-    way.getPointAt(done / length, rider.position)
-    if (done < length) return
-    stop()
-    world.remove(rider)
-    onArrival?.()
   })
 }
