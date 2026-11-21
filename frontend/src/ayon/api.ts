@@ -27,6 +27,9 @@ async function query<T>(session: Session, graphql: string, variables = {}): Prom
 
 export interface Project {
   name: string
+  code: string
+  /** When the project was made, as a moment. */
+  createdAt: number
   departments: Department[]
   /** The colour the project gives each status, by its name. */
   statusColors: Map<string, string>
@@ -37,15 +40,29 @@ const NO_COLOR = '#8a8a8a'
 
 /** The project of the tab, with the task types it is set up with: its workshops. It reads no task. */
 export async function fetchProject(session: Session, name: string): Promise<Project> {
-  type Node = { name: string; taskTypes: { name: string; color: string | null }[]; statuses: { name: string; color: string | null }[] }
-  const data = await query<{ project: Node | null }>(session, 'query ($name: String!) { project(name: $name) { name taskTypes { name color } statuses { name color } } }', { name })
+  type Node = { name: string; code: string; createdAt: string; taskTypes: { name: string; color: string | null }[]; statuses: { name: string; color: string | null }[] }
+  const data = await query<{ project: Node | null }>(session, 'query ($name: String!) { project(name: $name) { name code createdAt taskTypes { name color } statuses { name color } } }', { name })
   if (!data.project) throw new Error(`no project ${name}`)
   const { taskTypes, statuses } = data.project
   return {
     name: data.project.name,
+    code: data.project.code,
+    createdAt: Date.parse(data.project.createdAt),
     departments: taskTypes.map((taskType) => ({ taskType: taskType.name, color: taskType.color ?? NO_COLOR })),
     statusColors: new Map((statuses ?? []).map((status) => [status.name, status.color ?? NO_COLOR])),
   }
+}
+
+/** The AYON server the project lives on: its version, and how long it has been up, in seconds. */
+export interface Instance {
+  version: string
+  uptime: number
+}
+
+/** What the server says of itself; asked once per page. Who is connected is not read. */
+export async function fetchInstance(session: Session): Promise<Instance> {
+  const info = await request<{ version?: string; releaseInfo?: { version?: string }; uptime?: number }>(session, '/api/info')
+  return { version: info.releaseInfo?.version ?? info.version ?? '?', uptime: info.uptime ?? 0 }
 }
 
 /** Hero versions (version 0 and below) are copies of a version already counted: never read nor counted. */

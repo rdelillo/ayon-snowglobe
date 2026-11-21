@@ -20,7 +20,7 @@ was this last hour.
 | ...made from the work of other departments (AYON links) | First, a sack in the colour of each of them is wheeled from the warehouse to the workshop: the production line |
 | ...from an ingest task | The box comes down under a parachute onto a landing pad just out of the village, on a lawn of its own on the road to the mill, with its windsock, and a cart brings it in |
 | ...from the render farm | A golden box flies in from the mill under a drone |
-| The pile reaches 55 boxes | It rides a conveyor belt into the warehouse as a parcel, a cartload, and starts again |
+| A box reaches the plaza | It waits there a little, then rides the conveyor belt into the warehouse by itself; boxes that waited together go as one bundle |
 | A version is delivered | A box leaves the warehouse for the bridge, and the canoe takes it down the river |
 | A version is sent back | A red box goes from the warehouse back to its department |
 | A department has published 25, then 200 versions to date | Its workshop grows, onto a second, then a third lot; one that never published is smaller |
@@ -71,8 +71,8 @@ thumbnail at the head of the ledger, when AYON has one; the arrow beside its nam
 the clock says which version of the addon is installed, and lists the keys. A workshop's overview
 names its latest version and at most three of the artists there. Point at a version in a ledger to light up its workshop; tabs sort a ledger into what is in review, sent back or
 delivered. A comment on a version in review rises as a speech bubble over the review's screen. Left untouched for three minutes, the view turns slowly.
-A few secrets are hidden in the village, for who looks closely. The church's ledger lists every
-version of the day. Pick a version to open it in AYON or to comment on it, as yourself: AYON refuses what
+A few secrets are hidden in the village, for who looks closely. The church sums up the project and
+the AYON server it lives on; the warehouse lists every version of the day put away. Pick a version to open it in AYON or to comment on it, as yourself: AYON refuses what
 you may not do.
 
 ## What it costs the server
@@ -141,7 +141,7 @@ frontend/src/
               world     the camera, the light, the names over the map
               ground    the hexagons, the trees        sky        wind, clouds, lamps, snow
               site      the project's village, built once   village    the village come to life: the game
-              life      what happens to a version      pile       the day's boxes and their cartloads
+              life      what happens to a version      pile       the boxes waiting on the plaza
               people    the artists                    harbour    the canoe
               trimmings campfire, smoke, flags            growth     workshops that grow onto more lots
               transports zipline, drone, conveyor belt    screen     the open-air review's projection

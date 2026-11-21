@@ -257,11 +257,14 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
   })
 }
 
-/** A full pile goes into the warehouse along the conveyor belt, as one parcel in brown paper tied in red. */
-export function cartOff(setting: Setting) {
-  const parcel = box(KRAFT, TWINE)
-  parcel.scale.setScalar(1.3)
-  convey(setting.world, beltOf(setting.site.village), parcel)
+/**
+ * What waited on the plaza goes into the warehouse along the conveyor belt: one box as it is, several together as a
+ * bundle in brown paper tied in red.
+ */
+export function carryIn(setting: Setting, colors: string[]) {
+  const load = colors.length === 1 ? box(colors[0]) : box(KRAFT, TWINE)
+  if (colors.length > 1) load.scale.setScalar(1.3)
+  convey(setting.world, beltOf(setting.site.village), load)
 }
 
 /**

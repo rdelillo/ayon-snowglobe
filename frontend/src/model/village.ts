@@ -103,10 +103,6 @@ export const SMOKE_WINDOW_MS = 3_600_000
 export const IDLE_AFTER_MS = 4 * 3_600_000
 
 /** What the pile holds: full, it is carted off as one cartload, and starts again. */
-export const CARTLOAD = (PILE_SIDE * (PILE_SIDE + 1) * (2 * PILE_SIDE + 1)) / 6
+/** How many boxes the pile holds: a square of PILE_SIDE boxes a side, and a smaller one on it, up to one. */
+export const PILE_MOST = (PILE_SIDE * (PILE_SIDE + 1) * (2 * PILE_SIDE + 1)) / 6
 
-/** A number of versions as cartloads: how many are full, how many versions lie loose in the pile, how many more fill it. */
-export function cartloads(count: number): { full: number; loose: number; toNext: number } {
-  const loose = count % CARTLOAD
-  return { full: Math.floor(count / CARTLOAD), loose, toNext: CARTLOAD - loose }
-}

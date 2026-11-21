@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CARTLOAD,
-  cartloads,
+  PILE_MOST,
   inFolder,
   narrowTo,
   publishCounts,
@@ -140,12 +139,8 @@ describe('whereabouts', () => {
   })
 })
 
-describe('cartloads', () => {
-  it('counts the full ones, what lies loose, and what is left to fill the pile', () => {
-    expect(CARTLOAD).toBe(25 + 16 + 9 + 4 + 1)
-    expect(cartloads(0)).toEqual({ full: 0, loose: 0, toNext: CARTLOAD })
-    expect(cartloads(10)).toEqual({ full: 0, loose: 10, toNext: CARTLOAD - 10 })
-    expect(cartloads(CARTLOAD)).toEqual({ full: 1, loose: 0, toNext: CARTLOAD })
-    expect(cartloads(835)).toEqual({ full: 15, loose: 10, toNext: 45 })
+describe('the pile', () => {
+  it('holds a square of boxes and the smaller squares on it', () => {
+    expect(PILE_MOST).toBe(25 + 16 + 9 + 4 + 1)
   })
 })

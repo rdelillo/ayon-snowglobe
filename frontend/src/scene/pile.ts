@@ -2,21 +2,14 @@ import * as THREE from 'three'
 import { BLANK_BOX, lighter } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Hex } from '../model/layout'
-import { cartloads, PILE_SIDE } from '../model/village'
+import { PILE_MOST, PILE_SIDE } from '../model/village'
 import type { World } from './world'
 
-/** The day's boxes, piled beside the church, each in the colour of the department that made it. */
+/** The boxes waiting on the plaza before they go into the warehouse, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
-  /** How many cartloads were full at the last telling: one more, and the pile is carted away. */
-  private full = 0
 
-  /** `onCartload` is told each time the pile fills and is carted off to the warehouse. */
-  constructor(
-    world: World,
-    spot: Hex,
-    private readonly onCartload: () => void,
-  ) {
+  constructor(world: World, spot: Hex) {
     const at = toWorld(spot)
     // Layer by layer, each a square smaller than the one below, each box a little out of line, askew, and of its own size.
     const places: THREE.Matrix4[] = []
@@ -42,17 +35,11 @@ export class Stock {
     this.show([])
   }
 
-  /**
-   * Show the boxes that came in, one of each of the colours: the latest ones, those of the cartload
-   * being filled, the first at the bottom. The full cartloads before them are in the warehouse.
-   */
+  /** Show the boxes waiting, one of each of the colours, the first at the bottom: as many as the pile holds, the latest. */
   show(colors: string[]) {
-    const { full, loose } = cartloads(colors.length)
-    // A pile that just filled is carted off: it starts again, empty.
-    if (full > this.full) this.onCartload()
-    this.full = full
-    colors.slice(colors.length - loose).forEach((color, nth) => this.pile.setColorAt(nth, lighter(color)))
+    const shown = colors.slice(-PILE_MOST)
+    shown.forEach((color, nth) => this.pile.setColorAt(nth, lighter(color)))
     if (this.pile.instanceColor) this.pile.instanceColor.needsUpdate = true
-    this.pile.count = loose
+    this.pile.count = shown.length
   }
 }

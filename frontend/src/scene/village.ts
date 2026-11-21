@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -15,9 +15,9 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { cartloads, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
+import { inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
-import { cartOff, showArrival, showFate, type Setting } from './life'
+import { carryIn, showArrival, showFate, type Setting } from './life'
 import { ANNEXES, Growth } from './growth'
 import { heatFor } from '../model/growth'
 import { Projection } from './screen'
@@ -112,6 +112,8 @@ const CHURCH_HEIGHT = 3
 const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]
 const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xe8452f, 0xffd75e]
 
+/** A version seen coming in waits on the plaza this long before it goes into the warehouse. */
+const HOLD_MS = 15_000
 /** The history of the village, since the start, plays in this long; at most this many of its boxes walk to the plaza. */
 const [HISTORY_MS, MOST_WALKED] = [45_000, 80]
 
@@ -120,6 +122,8 @@ const NAMES_MS = 10_000
 
 /** The project's rules, asked once per page: a span changed asks them no more. */
 let rulesAsked: Promise<Rules> | undefined
+/** What the AYON server says of itself, asked once per page. */
+let instanceAsked: Promise<Instance | undefined> | undefined
 /** Should the project's rules not come, they are asked again after this long. */
 const OPEN_RETRY_MS = 30_000
 
@@ -149,6 +153,8 @@ export class VillageLife {
   private readonly setting: Setting
   /** How the project reads statuses and machines; nothing counts as delivered or sent back until it is known. */
   private rules = NO_RULES
+  /** The AYON server, once it said what it is. */
+  private instance?: Instance
   private chimneys!: Chimneys
   private windows!: Windows
   /** Whether a workshop that grows from now on is news: not those already grown on arriving or on narrowing the view. */
@@ -160,6 +166,8 @@ export class VillageLife {
   private stock?: Stock
   /** The versions of the day that have reached the church. */
   private readonly stocked = new Set<string>()
+  /** The versions seen coming in that wait on the plaza, and since when: they go into the warehouse after a while. */
+  private readonly waiting = new Map<string, number>()
   private villagers!: Villagers
   private walkers!: Walkers
   /** The plate of the review, shown only while reviewers are at work. */
@@ -272,6 +280,9 @@ export class VillageLife {
         throw error
       })
       this.rules = await rulesAsked
+      // The server's own words, for the church: never in the way of the village.
+      instanceAsked ??= fetchInstance(session).catch(() => undefined)
+      void instanceAsked.then((instance) => (this.instance = instance))
       if (this.hasLeft) return
       // How many versions each workshop made up to the span, those the span lists after it: its size is all it ever made.
       void this.countUpTo('lte', village.since)
@@ -451,7 +462,7 @@ export class VillageLife {
             { label: 'Retakes', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
-      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? this.overviewOf(title, listed, isWorkshop) : undefined)
+      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? (title === 'Church' ? this.summaryOf(listed) : this.overviewOf(title, listed, isWorkshop)) : undefined)
     }
   }
 
@@ -459,6 +470,32 @@ export class VillageLife {
    * The overview of a place: its counts as tiles, its versions by hour (by day over a week), its latest version,
    * and for a workshop, who is there now. Never a ranking of people: artists are named only as being there.
    */
+  /**
+   * The church's overview: the project and the AYON server it lives on. How much it made, to date and over the span
+   * shown, how many workshops, how many people at work now: never who.
+   */
+  private summaryOf(listed: Publish[]): Overview {
+    const plus = this.isCut ? '+' : ''
+    const counts = [...this.signs.keys()].map((taskType) => this.madeToDate(taskType))
+    const toDate = counts.every((count) => count !== undefined) ? counts.reduce<number>((sum, count) => sum + count!, 0) : undefined
+    const atWork = new Set([...openSessions(this.workfiles, Date.now()).values()].flat().map((sitting) => sitting.author)).size
+    const day = (time: number) => new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
+    const { version, uptime } = this.instance ?? { version: '…', uptime: 0 }
+    const up = uptime >= 86_400 ? `${Math.floor(uptime / 86_400)} d` : `${Math.floor(uptime / 3_600)} h`
+    return {
+      name: this.project.name,
+      period: `Project ${this.project.code} · since ${day(this.project.createdAt)}`,
+      tiles: [
+        ...(toDate === undefined ? [] : [{ value: String(toDate), label: 'versions to date', tone: 'gold' as const }]),
+        { value: `${listed.length}${plus}`, label: this.words },
+        { value: String(this.signs.size), label: 'workshops' },
+        { value: String(atWork), label: 'at work now' },
+      ],
+      lines: [`AYON ${version}${this.instance ? ` · up ${up}` : ''} · Village ${this.session.addonVersion}`],
+      isAtLeast: this.isCut,
+    }
+  }
+
   private overviewOf(name: string, all: Publish[], isWorkshop: boolean): Overview {
     const plus = this.isCut ? '+' : ''
     // While the day is replayed, what was published by the hour replayed, as the signs count.
@@ -629,24 +666,19 @@ export class VillageLife {
      * Something at `hex` that holds some of the day's versions: `say` tells how many, a click opens its card.
      * `isThere` tells whether it stands there now: a lot answers only once its workshop has spread onto it.
      */
-    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links' | 'height'> => ({}), isWorkshop = false) => {
+    const offer = (hex: { q: number; r: number }, name: string, holds: (publish: Publish) => boolean, say: (count: number) => string, isThere = () => true, onPick = () => {}, more = (): Pick<Target, 'shapes' | 'links' | 'height'> => ({}), isWorkshop = false, isPlace = true) => {
       targets.set(keyOf(hex), () => {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Every place opens, also with nothing of the span: its card still says what it is, what it made to date, who is there.
-        return { hint: say(count), at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), true, isWorkshop), onPick()), ...more() }
+        return { hint: say(count), at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), isPlace, isWorkshop), onPick()), ...more() }
       })
     }
-    offer(place.church, 'Church', () => true, (count) => `Church · ${this.counted(count)} ${this.words}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
-    offer(place.stock, 'Pile', () => true, (count) => {
-      // Past what AYON tells, the cartloads are not known.
-      if (this.isCut) return `Pile · ${this.counted(count)}`
-      return `Pile · ${cartloads(count).toNext} more to the next cartload`
-    })
-    offer(place.warehouse, 'Warehouse', () => true, (count) => {
-      const { full } = cartloads(count)
-      return `Warehouse · ${full}${this.isCut ? '+' : ''} cartload${full === 1 ? '' : 's'}`
-    }, undefined, undefined, () => ({ height: 1.4 }))
+    offer(place.church, 'Church', () => true, () => `Church · ${this.project.name}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
+    // The plaza holds what waits to go in; the warehouse, the day's versions put away: both open on their list.
+    const isWaiting = (publish: Publish) => this.waiting.has(publish.id)
+    offer(place.stock, 'Plaza', isWaiting, (count) => (count ? `Plaza · ${count} waiting` : 'Plaza · nothing waiting'), undefined, undefined, undefined, false, false)
+    offer(place.warehouse, 'Warehouse', (publish) => !isWaiting(publish), (count) => `Warehouse · ${this.counted(count)}`, undefined, undefined, () => ({ height: 1.4 }), false, false)
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)} in review`
     }, undefined, undefined, () => ({ height: 2.6 }))
@@ -795,7 +827,21 @@ export class VillageLife {
       christmasTree(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
     }
     // A full pile is carted off into the warehouse.
-    this.stock = new Stock(world, place.stock, () => cartOff(this.setting))
+    this.stock = new Stock(world, place.stock)
+    // The plaza is a holding area: what came in waits there a while, then goes into the warehouse by itself, all that
+    // is due at once. Out of sight, it goes without being seen.
+    let checkedAt = 0
+    world.onFrame((seconds) => {
+      if (seconds - checkedAt < 0.5) return
+      checkedAt = seconds
+      const now = Date.now()
+      const due = [...this.waiting].filter(([, at]) => now - at >= HOLD_MS).map(([id]) => id)
+      if (!due.length) return
+      for (const id of due) this.waiting.delete(id)
+      const colors = this.inView.publishes.filter(({ id }) => due.includes(id)).map(({ taskType }) => this.setting.wrappingOf(taskType))
+      if (colors.length && !document.hidden) carryIn(this.setting, colors)
+      this.stockUp()
+    })
     // A workshop's sign, sparks and zipline follow the top of its building as it grows.
     this.growth = new Growth(world, this.setting.site.workshops, (taskType, top) => {
       this.roofs.get(taskType)?.copy(top)
@@ -866,6 +912,7 @@ export class VillageLife {
     this.rememberSeen()
     clearFeed()
     this.stocked.clear()
+    this.waiting.clear()
     this.stockUp()
     // The whole day, not only the folder looked at: what is outside it goes straight back to the pile.
     this.showArrivals(this.village.publishes, 'again')
@@ -873,21 +920,16 @@ export class VillageLife {
   }
 
   /** A version has come in: the pile shows those of the day, in the folder the view is narrowed to. */
-  private stockUp(publish?: Publish, isSeen = false) {
+  private stockUp(publish?: Publish, isSeen = false, isWaiting = isSeen) {
     if (publish && isSeen) {
       // The reward of a version seen arriving as it is made: a +1 in its department's colour rises from the pile.
       this.world.float('+1', toWorld(this.setting.site.village.stock, 2.4), this.setting.wrappingOf(publish.taskType))
     }
     if (publish) this.stocked.add(publish.id)
-    const { publishes } = this.inView
-    const stocked = publishes.filter(({ id }) => this.stocked.has(id))
-    this.stock?.show(this.history ? [] : stocked.map(({ taskType }) => this.setting.wrappingOf(taskType)))
-    // The version seen arriving that fills the pile is told: the cartload is full. Not while the day is replayed,
-    // when the pile is behind the day; nor for a version of another folder than the one in view.
-    const { full, loose } = cartloads(stocked.length)
-    if (isSeen && publish && !this.replaying && !this.isCut && inFolder(publish, this.folders) && full && !loose) {
-      announce(`Cartload ${full} is full: ${this.counted(stocked.length)} ${this.words}`, () => this.openLedger('Church', () => true))
-    }
+    // Seen coming in, it waits on the plaza a while; else it went into the warehouse already.
+    if (publish && isWaiting) this.waiting.set(publish.id, Date.now())
+    const waiting = this.inView.publishes.filter(({ id }) => this.waiting.has(id) && this.stocked.has(id))
+    this.stock?.show(this.history ? [] : waiting.map(({ taskType }) => this.setting.wrappingOf(taskType)))
   }
 
   /**
@@ -1365,9 +1407,10 @@ export class VillageLife {
    * counts towards the replay's end: unless the player has moved the replay since.
    */
   private send(publish: Publish, isWalked: boolean, isReplayed: boolean, round?: number) {
-    const arrive = (isSeen: boolean) => {
+    // Seen coming in, live or replayed, a box waits on the plaza; the reward of a +1 is for one seen live.
+    const arrive = (isSeen: boolean, isWaiting = isSeen) => {
       if (round !== undefined && round !== this.round) return
-      this.stockUp(publish, isSeen)
+      this.stockUp(publish, isSeen, isWaiting)
       if (round !== undefined && --this.replaying === 0) this.endReplay()
     }
     // While the history plays, today's versions go straight to the pile: their workshops are not built yet.
@@ -1375,7 +1418,7 @@ export class VillageLife {
     if (!isSeen) return arrive(false)
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {
-      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed), this.showing(publish))
+      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed, true), this.showing(publish))
     } catch (error) {
       console.error(error)
       arrive(false)
@@ -1416,6 +1459,8 @@ export class VillageLife {
     const next = timelapse.queue.findIndex(({ delay }) => delay > elapsed)
     timelapse.next = next < 0 ? timelapse.queue.length : next
     timelapse.queue.forEach(({ publish }, nth) => (nth < timelapse.next ? this.stocked.add(publish.id) : this.stocked.delete(publish.id)))
+    // A jump in time is no time passing: what had come in is in the warehouse already.
+    this.waiting.clear()
     this.replaying = timelapse.queue.length - timelapse.next
     timelapse.told = this.upTo = minuteEndOf(replayedTime(timelapse.course, elapsed, timelapse.lasts))
     this.shownClock = ''

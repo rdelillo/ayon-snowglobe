@@ -25,6 +25,28 @@ export const REVIEW_SCALE = 1.9
 const CHURCH_SCALE = 1.4
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
 
+/** The pack's church wears a cross on its spire, above this height; the village's church does not: only the star. */
+const SPIRE_TOP = 1.41
+
+/** The church without the cross on its spire: the triangles above the top of the spire are left out. */
+function withoutCross(church: THREE.Object3D): THREE.Object3D {
+  church.traverse((part) => {
+    const mesh = part as THREE.Mesh
+    if (!mesh.isMesh) return
+    const shape = mesh.geometry.clone()
+    const position = shape.getAttribute('position')
+    const index = shape.index ? Array.from(shape.index.array) : Array.from({ length: position.count }, (_, nth) => nth)
+    const kept: number[] = []
+    for (let corner = 0; corner < index.length; corner += 3) {
+      const corners = index.slice(corner, corner + 3)
+      if (!corners.every((nth) => position.getY(nth) > SPIRE_TOP)) kept.push(...corners)
+    }
+    shape.setIndex(kept)
+    mesh.geometry = shape
+  })
+  return church
+}
+
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
@@ -112,9 +134,9 @@ export function buildSite(world: World, project: Project): Site {
 
       // The church is the landmark: larger than the workshops, a golden star turning on its spire.
       // It stands inside what enlarges it, so that it can spring at its own scale when a version comes in.
-      const church = copyOf('building_church_blue')
+      const church = withoutCross(copyOf('building_church_blue'))
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
-      star.position.y = heightOf('building_church_blue') + 0.15
+      star.position.y = SPIRE_TOP + 0.12
       stars.push(star)
       // The star is the church's own: it springs with it.
       church.add(star)
