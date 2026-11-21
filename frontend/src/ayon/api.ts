@@ -48,13 +48,16 @@ export async function fetchProject(session: Session, name: string): Promise<Proj
   }
 }
 
+/** Hero versions (version 0 and below) are copies of a version already counted: never read nor counted. */
+const NOT_HERO = { key: 'version', operator: 'gt', value: 0 }
+
 /**
- * How many versions each task type had published before a moment, in one request: AYON counts them
- * without sending any (`first: 0`), one count per task type.
+ * How many versions each task type published up to a moment, in one request: created before it (`lt`), or at it too (`lte`).
+ * AYON counts them without sending any (`first: 0`), one count per task type.
  */
-export async function fetchCountsBefore(session: Session, project: string, taskTypes: string[], before: number): Promise<Map<string, number>> {
+export async function fetchCountsUpTo(session: Session, project: string, taskTypes: string[], operator: 'lt' | 'lte', time: number): Promise<Map<string, number>> {
   if (!taskTypes.length) return new Map()
-  const filter = JSON.stringify({ conditions: [{ key: 'createdAt', operator: 'lt', value: new Date(before).toISOString() }] })
+  const filter = JSON.stringify({ conditions: [NOT_HERO, { key: 'createdAt', operator, value: new Date(time).toISOString() }] })
   const counts = taskTypes.map((_, nth) => `t${nth}: versions(first: 0, filter: $filter, taskFilter: $task${nth}, calculateSpecificStatistics: [{ field: "id", aggregations: [COUNT] }]) { fieldStats { count } }`)
   const variables = Object.fromEntries(taskTypes.map((taskType, nth) => [`task${nth}`, JSON.stringify({ conditions: [{ key: 'taskType', operator: 'eq', value: taskType }] })]))
   const data = await query<{ project: Record<string, { fieldStats: { count: number | null }[] }> }>(
@@ -88,11 +91,11 @@ export async function fetchRules(session: Session, project: string): Promise<Rul
 
 export function fetchPublishesSince(session: Session, project: string, since: number): Promise<Publish[]> {
   const condition = { key: 'createdAt', operator: 'gt', value: new Date(since).toISOString() }
-  return fetchPublishes(session, project, { filter: JSON.stringify({ conditions: [condition] }) })
+  return fetchPublishes(session, project, { conditions: [condition] })
 }
 
 export function fetchPublishesById(session: Session, project: string, ids: string[]): Promise<Publish[]> {
-  return fetchPublishes(session, project, { ids })
+  return fetchPublishes(session, project, { conditions: [] }, ids)
 }
 
 /** The most workfiles read in one request: the latest saved, enough for every session of a busy half hour. */
@@ -169,7 +172,7 @@ interface VersionNode {
  * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
  * A project that publishes more than that in a day shows its 1000 latest versions only.
  */
-async function fetchPublishes(session: Session, project: string, selection: object): Promise<Publish[]> {
+async function fetchPublishes(session: Session, project: string, filter: { conditions: object[] }, ids?: string[]): Promise<Publish[]> {
   const data = await query<{ project: { versions: { edges: { node: VersionNode }[] } } }>(
     session,
     `query ($project: String!, $ids: [String!], $filter: String) {
@@ -184,10 +187,10 @@ async function fetchPublishes(session: Session, project: string, selection: obje
         }
       }
     }`,
-    { project, ...selection },
+    // Heroes are left out by AYON itself: 1000 versions told are 1000 versions, and the count of a cut day is right.
+    { project, ids, filter: JSON.stringify({ conditions: [NOT_HERO, ...filter.conditions] }) },
   )
-  // Hero versions (negative numbers) are copies of a version already counted.
-  const versions = data.project.versions.edges.map((edge) => edge.node).filter((node) => node.version > 0)
+  const versions = data.project.versions.edges.map((edge) => edge.node)
   // What a version was made from is a bonus: without it, versions still travel.
   const inputs = await fetchInputs(session, project, versions).catch(() => new Map<string, string[]>())
   return versions.map((node) => ({

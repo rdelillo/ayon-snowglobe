@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GOLD, PAD_TOP, box } from '../art/figures'
 import { copyOf, kitMaterial, toWorld } from '../art/kit'
-import { keyOf, route, type Hex, type Land, type Place } from '../model/layout'
+import { keyOf, route, type Hex, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import { play } from '../sound'
@@ -13,10 +13,9 @@ import type { World } from './world'
 
 // What happens to a box: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.
 
-/** Where the work of a village travels: the roads of the map, the village, and what is known of its departments. */
+/** Where the work of a village travels: the village and its map, and what is known of its departments. */
 export interface Setting {
   world: World
-  land: Land
   site: Site
   /** The colour a department wraps its boxes in; a plain one for work that came from none. */
   wrappingOf: (taskType: string | null) => string
@@ -145,7 +144,7 @@ function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
  * A load rolls by itself on a little cart out of a building, along the roads, and into another.
  * Given a `name`, it can be pointed at and followed on its way.
  */
-function carry({ world, land }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, name?: string, speed = inHaste ? HASTE : STROLL) {
+function carry({ world, site: { land } }: Setting, from: Place, to: Place, load: THREE.Object3D, inHaste: boolean, onArrival?: () => void, name?: string, speed = inHaste ? HASTE : STROLL) {
   load.position.y = CART_TOP
   const cart = world.add(new THREE.Group().add(SHAPES.cart.clone(), load))
   const untrack = name ? world.track(cart, name) : () => {}

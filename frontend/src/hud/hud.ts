@@ -6,9 +6,8 @@ import { fileName } from '../model/time'
 import { isModified, isTyping } from './keys'
 import { announce } from './feed'
 
-// The plaque at the top of the screen: the way back, where we are, the count of the day, a folder to narrow the view to.
+// The plaque at the top of the screen: where we are, the count of the day, a folder to narrow the view to.
 // The tools in the bottom right corner: replay the day, the info view, a photo, the sound, the snow.
-const back = document.createElement('button')
 const title = document.createElement('h1')
 // Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
 // And the keys of the game, for who does not point at the tools one by one.
@@ -52,7 +51,7 @@ const spans = document.createElement('div')
 spans.className = 'spans'
 spans.hidden = true
 folders.hidden = true
-document.getElementById('hud')!.append(back, title, score, folders)
+document.getElementById('hud')!.append(title, score, folders)
 // What opens at the top of the screen (the ledger, the card of the day) comes under the plaque, however many lines it takes.
 const plaque = document.getElementById('hud')!
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-plaque', `${plaque.offsetTop + plaque.offsetHeight + 8}px`)).observe(plaque)
@@ -351,14 +350,9 @@ export function showScore(counters: { name: string; count: number | string; abou
   })
 }
 
-/** Say where we are, with the way back if there is one. */
-export function showPlaque(text: string, wayBack?: { label: string; onClick: () => void }) {
+/** Say where we are. */
+export function showPlaque(text: string) {
   title.textContent = text
-  back.hidden = !wayBack
-  if (wayBack) {
-    back.textContent = `‹ ${wayBack.label}`
-    back.onclick = wayBack.onClick
-  }
 }
 
 /**

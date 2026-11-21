@@ -9,21 +9,20 @@ export interface Seen {
   upTo: number
 }
 
-/** A value this browser keeps under `key`, or null: a browser may refuse to keep anything. `forTab`: kept for the tab only. */
-export function stored(key: string, forTab = false): string | null {
+/** A value this browser keeps under `key`, or null: a browser may refuse to keep anything. */
+export function stored(key: string): string | null {
   try {
-    return (forTab ? sessionStorage : localStorage).getItem(key)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
 /** Keep `value` under `key`, or forget what was kept when there is none. A browser that refuses simply keeps nothing. */
-export function store(key: string, value: string | undefined, forTab = false) {
+export function store(key: string, value: string | undefined) {
   try {
-    const place = forTab ? sessionStorage : localStorage
-    if (value === undefined) place.removeItem(key)
-    else place.setItem(key, value)
+    if (value === undefined) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
   } catch {
     // Not kept, and that is all.
   }

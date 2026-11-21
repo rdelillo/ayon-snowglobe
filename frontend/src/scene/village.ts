@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsBefore, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchCountsUpTo, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -198,8 +198,10 @@ export class VillageLife {
   private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, hideRecap, clearFeed, () => showScore(), () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
-  /** How many versions each workshop had published before the span shown: it is as large as all it ever made. */
-  private madeBefore = new Map<string, number>()
+  /** How many versions each workshop had published before the span shown, once AYON has said: it is as large as all it ever made. */
+  private madeBefore?: Map<string, number>
+  /** Raised at each count asked of AYON: an answer to an older one is let go. */
+  private countAsks = 0
   /** The workfiles of the project saved last: who works where. */
   private workfiles: Workfile[] = []
   /** Where each sign floats: over its building, which grows. */
@@ -218,7 +220,7 @@ export class VillageLife {
   ) {
     this.village = { project: project.name, since: SPANS[span].startAt(Date.now()), publishes: [] }
     const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
-    this.setting = { world, land: site.land, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
+    this.setting = { world, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
     // Escape closes the open ledger: once per press, and never over a comment being written.
     const onKey = (event: KeyboardEvent) => {
@@ -238,10 +240,10 @@ export class VillageLife {
   private async open() {
     const { session, village } = this
     try {
-      // The rules, and how many versions each workshop made before the span: its size is all it ever made.
-      const taskTypes = this.project.departments.map(({ taskType }) => taskType)
-      ;[this.rules, this.madeBefore] = await Promise.all([fetchRules(session, village.project), fetchCountsBefore(session, village.project, taskTypes, village.since)])
+      this.rules = await fetchRules(session, village.project)
       if (this.hasLeft) return
+      // How many versions each workshop made up to the span, those the span lists after it: its size is all it ever made.
+      void this.countUpTo('lte', village.since)
       this.wake()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
       // Who works where, in which application: the workfiles saved lately, read again every minute.
@@ -318,11 +320,18 @@ export class VillageLife {
     return this.span === 'live' ? '' : ` · ${SPANS[this.span].label.toLowerCase()}`
   }
 
-  /** Ask AYON again how many versions each workshop published before a moment: the workshops take their size from it, without a word. */
-  private async countBefore(before: number) {
+  /**
+   * Ask AYON how many versions each workshop published up to a moment, less those of `told` (counted, and listed too).
+   * Until it answers, and if it fails, nothing is said of what was made to date: no number rather than a wrong one.
+   * The workshops take their size from it without a word.
+   */
+  private async countUpTo(operator: 'lt' | 'lte', time: number, told: Publish[] = []) {
+    const ask = ++this.countAsks
+    this.madeBefore = undefined
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
-    const made = await fetchCountsBefore(this.session, this.village.project, taskTypes, before).catch(() => undefined)
-    if (!made || this.hasLeft) return
+    const made = await fetchCountsUpTo(this.session, this.village.project, taskTypes, operator, time).catch(() => undefined)
+    if (!made || this.hasLeft || ask !== this.countAsks) return
+    for (const { taskType } of told) if (taskType && made.has(taskType)) made.set(taskType, made.get(taskType)! - 1)
     this.madeBefore = made
     this.isGrowthTold = false
     this.showSigns()
@@ -330,9 +339,10 @@ export class VillageLife {
 
   /**
    * How many versions a workshop has published to date, in the whole project: those before the span, and those of the span
-   * published by the hour replayed.
+   * published by the hour replayed. Not known until AYON has counted.
    */
-  private madeToDate(taskType: string): number {
+  private madeToDate(taskType: string): number | undefined {
+    if (!this.madeBefore) return undefined
     const made = this.village.publishes.filter((publish) => publish.taskType === taskType && publish.publishedAt < this.upTo).length
     return (this.madeBefore.get(taskType) ?? 0) + made
   }
@@ -535,7 +545,8 @@ export class VillageLife {
         const sentBack = this.areFatesTold ? today().publishes.filter((publish) => publish.taskType === taskType && fateOf(publish.status, this.rules) === 'sentBack').length : 0
         // Its latest version, by the hour replayed during a replay: what it is on now.
         const latest = today().publishes.filter(holds).at(-1)
-        return [`${taskType} workshop`, `${versions(this.madeToDate(taskType))} to date`, `${this.counted(made)} ${this.words}`, ...(latest ? [`latest: ${latest.name} at ${hourAt(latest.publishedAt)}`] : []), ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
+        const toDate = this.madeToDate(taskType)
+        return [`${taskType} workshop`, ...(toDate === undefined ? [] : [`${versions(toDate)} to date`]), `${this.counted(made)} ${this.words}`, ...(latest ? [`latest: ${latest.name} at ${hourAt(latest.publishedAt)}`] : []), ...(sentBack ? [`${sentBack} sent back`] : []), ...(artists.length ? [`here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []), ...(working.length ? [`working: ${working.join(', ')}`] : [])].join(' · ')
       }
       // A click on a workshop also takes the eye a little closer to it, beside its ledger.
       const closer = () => this.world.lookCloser(this.growth.middleOf(taskType), undefined, ledgerShare())
@@ -572,7 +583,7 @@ export class VillageLife {
     }
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
-    const lands = themeLands(world, this.roofs, this.setting.land, place.church)
+    const lands = themeLands(world, this.roofs, this.setting.site.land, place.church)
     // With the sound on, each land is heard as the camera comes to it: the forges, the studio, the market. Twice a second.
     let heardAt = 0
     world.onFrame((seconds) => {
@@ -650,7 +661,7 @@ export class VillageLife {
     // The campfire lights the plaza.
     world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(place.fire, 0.5))
 
-    this.harbour = new Harbour(world, canoe, downriver(this.setting.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
+    this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
     this.undo.push(() => this.harbour.moor(), () => this.setting.site.church.scale.setScalar(1), () => this.releaseLight())
     world.onFrame(() => this.followClock())
@@ -675,7 +686,7 @@ export class VillageLife {
         fireworks(world, toWorld(place.church))
         announce('You found a secret: fireworks over the church!')
       }),
-      letFoxesRoam(world, this.setting.land, place),
+      letFoxesRoam(world, this.setting.site.land, place),
     )
     // Who is in review stands between the plaza and the screen, facing it.
     const atReview = { spot: neighbours(place.tent).sort((one, other) => distance(one, place.church) - distance(other, place.church))[0], gate: place.tent }
@@ -757,8 +768,9 @@ export class VillageLife {
       announce(`The ${taskType} workshop grows onto ${lots} lots: ${versions(count)} to date.`)
       this.world.float('▲', this.growth.middleOf(taskType).setY(2.4), this.setting.wrappingOf(taskType))
     }
-    this.growth.show(new Map([...this.signs.keys()].map((taskType) => [taskType, this.madeToDate(taskType)])), grown)
-    this.isGrowthTold = this.isTold
+    // Until AYON has counted, the workshops stay as they are.
+    if (this.madeBefore) this.growth.show(new Map([...this.signs.keys()].map((taskType) => [taskType, this.madeToDate(taskType)!])), grown)
+    this.isGrowthTold = this.isTold && !!this.madeBefore
     const cut = this.isCut ? '+' : ''
     for (const [taskType, sign] of this.signs) {
       // What was sent back is told once the day's fates are known: during a replay, not yet.
@@ -808,8 +820,12 @@ export class VillageLife {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     // Known before the day is shown: its replay already says whether AYON cut it short.
     if (!this.isTold) this.isCut = this.village.publishes.length >= MOST_PUBLISHES
-    // Cut short, the span's oldest versions are not told: the workshops count all those before the oldest told instead.
-    if (!this.isTold && this.isCut) void this.countBefore(this.village.publishes[0].publishedAt)
+    // Cut short, the span's oldest versions are not told: the workshops count all those up to the oldest told instead.
+    // AYON gives the time to the microsecond, the page to the millisecond: all of that millisecond is counted, less those told.
+    if (!this.isTold && this.isCut) {
+      const oldest = this.village.publishes[0].publishedAt
+      void this.countUpTo('lt', oldest + 1, this.village.publishes.filter((publish) => publish.publishedAt === oldest))
+    }
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
