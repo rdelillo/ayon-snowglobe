@@ -199,6 +199,15 @@ export class VillageLife {
   private layer: Layer = ''
   /** The folders the view is narrowed to, as picked in AYON's tree beside the tab; none for the whole project. */
   private folders: string[] = []
+  /** The same folders, as AYON names them. */
+  private folderIds: string[] = []
+  /** How the counts to date were last asked: asked again when the folders in view change. */
+  private counting?: () => Promise<void>
+  /** The workfiles of the folders in view: who is at work there. */
+  private get workfilesInView(): Workfile[] {
+    const folders = this.folders
+    return folders.length ? this.workfiles.filter(({ folderPath }) => folders.some((folder) => folderPath === folder || folderPath.startsWith(`${folder}/`))) : this.workfiles
+  }
   /** Versions of earlier in the day that have not come in yet: waiting for their turn, or on their way. */
   private replaying = 0
   /**
@@ -381,21 +390,25 @@ export class VillageLife {
     const ask = ++this.countAsks
     this.madeBefore = undefined
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
-    const made = await fetchCountsUpTo(this.session, this.village.project, taskTypes, operator, time).catch(() => undefined)
+    // Asked again as it was, when the folders in view change.
+    this.counting = () => this.countUpTo(operator, time, told)
+    const made = await fetchCountsUpTo(this.session, this.village.project, taskTypes, operator, time, this.folderIds).catch(() => undefined)
     if (!made || this.hasLeft || ask !== this.countAsks) return
-    for (const { taskType } of told) if (taskType && made.has(taskType)) made.set(taskType, made.get(taskType)! - 1)
+    for (const { taskType } of told.filter((publish) => inFolder(publish, this.folders))) if (taskType && made.has(taskType)) made.set(taskType, made.get(taskType)! - 1)
     this.madeBefore = made
     this.isGrowthTold = false
     this.showSigns()
+    // An open ledger says the new counts too.
+    if (this.ledger) this.refillLedger()
   }
 
   /**
-   * How many versions a workshop has published to date, in the whole project: those before the span, and those of the span
-   * published by the hour replayed. Not known until AYON has counted.
+   * How many versions a workshop has published to date, in the folders in view (the whole project without any): those
+   * before the span, and those of the span published by the hour replayed. Not known until AYON has counted.
    */
   private madeToDate(taskType: string): number | undefined {
     if (!this.madeBefore) return undefined
-    const made = this.village.publishes.filter((publish) => publish.taskType === taskType && publish.publishedAt < this.upTo).length
+    const made = this.inView.publishes.filter((publish) => publish.taskType === taskType && publish.publishedAt < this.upTo).length
     return (this.madeBefore.get(taskType) ?? 0) + made
   }
 
@@ -410,9 +423,12 @@ export class VillageLife {
    */
   private followFolders() {
     let ask = 0
-    const narrow = (paths: string[]) => {
+    const narrow = (paths: string[], ids: string[]) => {
       if (paths.join() === this.folders.join()) return
       this.folders = paths
+      this.folderIds = paths.length ? ids : []
+      // What the workshops made to date is of these folders: counted again.
+      void this.counting?.()
         this.isGrowthTold = false
         // The review of other folders is not known to be live.
         this.reviewLiveUntil = 0
@@ -422,12 +438,12 @@ export class VillageLife {
     this.undo.push(
       followFolders(async (ids) => {
         const asked = ++ask
-        if (ids.join() === picked.ids) return narrow(picked.paths)
+        if (ids.join() === picked.ids) return narrow(picked.paths, ids)
         const paths = await fetchFolderPaths(this.session, this.village.project, ids).catch(() => undefined)
         if (asked !== ask || this.hasLeft) return
         if (!paths) return warn('The folders picked in AYON could not be read: the village shows what it showed.')
         picked = { ids: ids.join(), paths }
-        narrow(paths)
+        narrow(paths, ids)
       }),
     )
   }
@@ -478,7 +494,7 @@ export class VillageLife {
     const plus = this.isCut ? '+' : ''
     const counts = [...this.signs.keys()].map((taskType) => this.madeToDate(taskType))
     const toDate = counts.every((count) => count !== undefined) ? counts.reduce<number>((sum, count) => sum + count!, 0) : undefined
-    const atWork = new Set([...openSessions(this.workfiles, Date.now()).values()].flat().map((sitting) => sitting.author)).size
+    const atWork = new Set([...openSessions(this.workfilesInView, Date.now()).values()].flat().map((sitting) => sitting.author)).size
     const day = (time: number) => new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
     const { version, uptime } = this.instance ?? { version: '…', uptime: 0 }
     const up = uptime >= 86_400 ? `${Math.floor(uptime / 86_400)} d` : `${Math.floor(uptime / 3_600)} h`
@@ -553,7 +569,7 @@ export class VillageLife {
     const now = Date.now()
     const artists = [...whereabouts(this.inView, now, IDLE_AFTER_MS)].filter(([, where]) => where === taskType).map(([name]) => name)
     const byApp = new Map<string, number>()
-    for (const { app } of openSessions(this.workfiles, now).get(taskType) ?? []) byApp.set(app, (byApp.get(app) ?? 0) + 1)
+    for (const { app } of openSessions(this.workfilesInView, now).get(taskType) ?? []) byApp.set(app, (byApp.get(app) ?? 0) + 1)
     return [
       ...(artists.length ? [`Here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []),
       ...(byApp.size ? [`Working: ${[...byApp].map(([app, count]) => `${count} in ${app}`).join(', ')}`] : []),
@@ -955,7 +971,7 @@ export class VillageLife {
       else if (this.history) this.projection.show(undefined)
     }
     // The sessions are of now: none is shown while the clock of a replay runs.
-    const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfiles, Date.now())
+    const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfilesInView, Date.now())
     // The more a workshop ever made, the larger it is drawn, on more lots: the whole project's versions, by the hour replayed.
     // A workshop that grows while one watches live is news, greeted on its new parcel; not on arriving, nor during a replay.
     const grown = (taskType: string, lots: number, count: number) => {

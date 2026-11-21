@@ -5,6 +5,8 @@
 /** A workfile as AYON keeps it: who saved it last, when, for which task. */
 export interface Workfile {
   taskType: string | null
+  /** The folder of its task, as '/sq01/sh010': the view narrowed to some folders keeps only theirs. */
+  folderPath: string
   path: string
   author: string
   savedAt: number

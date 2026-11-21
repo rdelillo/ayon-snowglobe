@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { appOf, OPEN_MS, openSessions, type Workfile } from './sessions'
 
 const NOW = Date.parse('2026-11-22T15:00:00Z')
-const saved = (minutesAgo: number, extra: Partial<Workfile> = {}): Workfile => ({ taskType: 'Animation', path: '/work/sh010_animation_v003.ma', author: 'anna', savedAt: NOW - minutesAgo * 60_000, host: null, ...extra })
+const saved = (minutesAgo: number, extra: Partial<Workfile> = {}): Workfile => ({ taskType: 'Animation', folderPath: '/sq01/sh010', path: '/work/sh010_animation_v003.ma', author: 'anna', savedAt: NOW - minutesAgo * 60_000, host: null, ...extra })
 
 describe('appOf', () => {
   it.each([

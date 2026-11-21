@@ -72,10 +72,12 @@ const NOT_HERO = { key: 'version', operator: 'gt', value: 0 }
  * How many versions each task type published up to a moment, in one request: created before it (`lt`), or at it too (`lte`).
  * AYON counts them without sending any (`first: 0`), one count per task type.
  */
-export async function fetchCountsUpTo(session: Session, project: string, taskTypes: string[], operator: 'lt' | 'lte', time: number): Promise<Map<string, number>> {
+export async function fetchCountsUpTo(session: Session, project: string, taskTypes: string[], operator: 'lt' | 'lte', time: number, folderIds: string[] = []): Promise<Map<string, number>> {
   if (!taskTypes.length) return new Map()
   const filter = JSON.stringify({ conditions: [NOT_HERO, { key: 'createdAt', operator, value: new Date(time).toISOString() }] })
-  const counts = taskTypes.map((_, nth) => `t${nth}: versions(first: 0, filter: $filter, taskFilter: $task${nth}, calculateSpecificStatistics: [{ field: "id", aggregations: [COUNT] }]) { fieldStats { count } }`)
+  // Narrowed to some folders, what was published in them and in all the folders under them.
+  const within = folderIds.length ? `, folderIds: ${JSON.stringify(folderIds)}, includeFolderChildren: true` : ''
+  const counts = taskTypes.map((_, nth) => `t${nth}: versions(first: 0, filter: $filter, taskFilter: $task${nth}${within}, calculateSpecificStatistics: [{ field: "id", aggregations: [COUNT] }]) { fieldStats { count } }`)
   const variables = Object.fromEntries(taskTypes.map((taskType, nth) => [`task${nth}`, JSON.stringify({ conditions: [{ key: 'taskType', operator: 'eq', value: taskType }] })]))
   const data = await query<{ project: Record<string, { fieldStats: { count: number | null }[] }> }>(
     session,
@@ -144,13 +146,13 @@ const MOST_WORKFILES = 200
 
 /** The workfiles of a project saved last, at most `MOST_WORKFILES`: AYON cannot be asked for those of a time only. */
 export async function fetchWorkfiles(session: Session, project: string): Promise<Workfile[]> {
-  type Node = { path: string; updatedAt: string; updatedBy: string | null; createdBy: string | null; data: string | { host_name?: unknown } | null; task: { taskType: string } | null }
+  type Node = { path: string; updatedAt: string; updatedBy: string | null; createdBy: string | null; data: string | { host_name?: unknown } | null; task: { taskType: string; folder: { path: string } | null } | null }
   const data = await query<{ project: { workfiles: { edges: { node: Node }[] } } }>(
     session,
     `query ($project: String!) {
       project(name: $project) {
         workfiles(last: ${MOST_WORKFILES}, sortBy: "updatedAt") {
-          edges { node { path updatedAt updatedBy createdBy data task { taskType } } }
+          edges { node { path updatedAt updatedBy createdBy data task { taskType folder { path } } } }
         }
       }
     }`,
@@ -168,6 +170,7 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
   }
   return data.project.workfiles.edges.map(({ node }) => ({
     taskType: node.task?.taskType ?? null,
+    folderPath: node.task?.folder?.path ?? '',
     path: node.path,
     author: node.updatedBy ?? node.createdBy ?? 'someone',
     savedAt: Date.parse(node.updatedAt),
