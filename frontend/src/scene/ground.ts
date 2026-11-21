@@ -15,6 +15,8 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
+/** The share of the village's grass that holds a clump of trees instead. */
+const CLUMPS = 0.35
 /** Trees cast shadows only with the camera closer than this to the point it looks at. */
 const TREE_SHADOWS_WITHIN = 45
 /** The share of the trees of the leafier kind. */
@@ -31,7 +33,7 @@ const TREE_TINTS = (seasonOf(new Date()) === 'autumn' ? [0xffffff, 0xffb8a8, 0xf
 
 /** The material of the trees, made once: the higher a point of a tree, the more the wind pushes it. */
 let swayingMaterial: THREE.Material | undefined
-function swaying(): THREE.Material {
+export function swaying(): THREE.Material {
   if (swayingMaterial) return swayingMaterial
   const material = (swayingMaterial = snowCapped(kitMaterial()))
   // On top of what the snow already does to its shader.
@@ -69,7 +71,7 @@ function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vec
  * of the map, beyond which the mist is thick and nothing would be seen. A road leads on to the door of each of `places`
  * that opens on it, when the pack has the shape. Returns where the lanterns of its roads shine.
  */
-export function layLand(world: World, land: Land, within: number, places: Place[] = []): THREE.Vector3[] {
+export function layLand(world: World, land: Land, within: number, places: Place[] = [], bare = new Set<string>()): THREE.Vector3[] {
   // Which way each door lies from the road it opens on.
   const doors = new Map<string, number[]>()
   for (const { spot, gate } of places) {
@@ -102,8 +104,10 @@ export function layLand(world: World, land: Land, within: number, places: Place[
         lamps.push(post.setY(LANTERN_HEIGHT))
       }
     } else if (kind === 'river') {
+      // A straight reach of river winds in its bed one time in two, one way or the other.
       const { name, turn } = riverFor(land.rivers.get(key) ?? [])
-      ground.add(name, at, turn)
+      const isWinding = name === 'hex_river_A' && noise(hex, 11) < 0.5
+      ground.add(isWinding ? 'hex_river_A_curvy' : name, at, turn + (isWinding && noise(hex, 12) < 0.5 ? 3 : 0))
     } else if (kind === 'bridge') {
       // The river runs west to east under the road, which crosses from north-east to south-west.
       ground.add('hex_river_crossing_B', at)
@@ -121,15 +125,18 @@ export function layLand(world: World, land: Land, within: number, places: Place[
           if (land.tiles.get(keyOf({ q: hex.q + step.q, r: hex.r + step.r })) !== 'field') things.add('fence_wood_straight', at, direction - 3)
         })
       }
-      if (kind !== 'grass') continue
+      // Nothing grows on ground kept bare, as the rock of the cascade.
+      if (kind !== 'grass' || bare.has(key)) continue
       const isOpen = isWild(land, hex)
       const what = noise(hex)
       if (isOpen && hex.r < north + MOUNTAIN_ROWS && what < MOUNTAINS) things.add(`mountain_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_grass_trees`, at, Math.floor(noise(hex, 2) * 6))
       else if (isOpen && what < HILLS) things.add(`hills_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_trees`, at, Math.floor(noise(hex, 2) * 6))
       else {
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
-        // The forest is thick in the wild; in the village, a grove between the streets and the workshops.
-        plant(trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE))
+        // The forest is thick in the wild; in the village, a grove between the streets and the workshops: now and then
+        // one of the pack's, a clump of trees grown together.
+        if (!isOpen && noise(hex, 13) < CLUMPS) trees.add(`trees_${noise(hex, 14) < 0.5 ? 'A' : 'B'}_${noise(hex, 15) < 0.7 ? 'medium' : 'large'}`, at, noise(hex, 16) * 6, 0.85)
+        else plant(trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE))
       }
     }
   }

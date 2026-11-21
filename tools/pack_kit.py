@@ -26,7 +26,7 @@ DEPARTMENTS = ["blacksmith", "lumbermill", "tavern", "market", "home_A", "home_B
 MODELS = [
     "tiles/base/hex_grass",
     *[f"tiles/roads/hex_road_{letter}" for letter in "ABCDEFGHIJKLM"],
-    *[f"tiles/rivers/{name}" for name in ["hex_river_A", "hex_river_B", "hex_river_crossing_B"]],
+    *[f"tiles/rivers/{name}" for name in ["hex_river_A", "hex_river_A_curvy", "hex_river_B", "hex_river_crossing_B"]],
     *[f"buildings/{color}/building_{kind}_{color}" for kind in DEPARTMENTS for color in COLORS],
     "buildings/blue/building_church_blue",
     "buildings/yellow/building_windmill_yellow",
@@ -36,8 +36,10 @@ MODELS = [
     *[f"decoration/nature/hills_{letter}_trees" for letter in "ABC"],
     *[f"decoration/nature/mountain_{letter}_grass_trees" for letter in "ABC"],
     *[f"decoration/nature/rock_single_{letter}" for letter in "ABCDE"],
-    *[f"decoration/nature/{name}" for name in ["cloud_big", "cloud_small"]],
-    *[f"decoration/props/{name}" for name in ["tent", "barrel", "sack", "resource_lumber", "crate_B_small", "pallet", "wheelbarrow", "bucket_water"]],
+    *[f"decoration/nature/{name}" for name in ["cloud_big", "cloud_small", "mountain_A_grass"]],
+    *[f"decoration/nature/trees_{kind}_{size}" for kind in "AB" for size in ["medium", "large"]],
+    *[f"decoration/nature/{name}" for name in ["waterlily_A", "waterlily_B", "waterplant_A", "waterplant_B", "waterplant_C"]],
+    *[f"decoration/props/{name}" for name in ["tent", "barrel", "sack", "resource_lumber", "crate_B_small", "pallet", "wheelbarrow", "bucket_water", "bucket_empty", "crate_A_small", "crate_long_A", "resource_stone", "flag_blue", "flag_green", "flag_red", "flag_yellow"]],
 ]
 
 

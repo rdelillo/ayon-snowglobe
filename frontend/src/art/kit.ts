@@ -154,7 +154,7 @@ export function kitMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** How much snow lies on what faces the sky: none in summer, 1 under snow. Every material of the kit reads it. */
-const snowfall = { value: 0 }
+export const snowfall = { value: 0 }
 
 /**
  * Let snow lie on a material: when it snows, whatever faces the sky above the ground turns white,

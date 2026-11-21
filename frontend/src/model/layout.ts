@@ -39,7 +39,7 @@ export const hexOf = (key: string): Hex => {
   const [q, r] = key.split(',').map(Number)
   return { q, r }
 }
-const step = (hex: Hex, direction: number, times = 1): Hex => ({
+export const step = (hex: Hex, direction: number, times = 1): Hex => ({
   q: hex.q + DIRECTIONS[direction].q * times,
   r: hex.r + DIRECTIONS[direction].r * times,
 })
@@ -214,10 +214,12 @@ function randomFrom(seed: number): () => number {
 /** A number for a name, to seed its village. */
 export const seedOf = (name: string) => [...name].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261)
 
-/** The road to the mill crosses the village straight, then never runs straight for long: north-west, west, south-west, and again. */
-const WESTWARDS = [WEST, WEST, NORTH_WEST, WEST, SOUTH_WEST]
-/** The lane to the bridge zigzags southwards. */
-const SOUTHWARDS = [SOUTH_EAST, SOUTH_WEST]
+/** The road to the mill winds westwards: north-west, west or south-west. */
+const WESTWARDS = [NORTH_WEST, WEST, SOUTH_WEST]
+/** The lane to the bridge winds southwards, and may swing east or west for a step. */
+const SOUTHWARDS = [EAST, SOUTH_EAST, SOUTH_WEST, WEST]
+/** How often a winding road turns, one sixth of a turn at a time; a street that turns keeps turning the same way so often. */
+const [WINDING, SWEEP] = [0.45, 0.7]
 /** The sides of the plaza the warehouse, the fire and the pile can take; the review, a step further out, takes a northern one. The east and the south-west are left free: streets leave there. */
 const PLAZA_SIDES = [NORTH_EAST, NORTH_WEST, WEST, SOUTH_EAST]
 const REVIEW_SIDES = [NORTH_EAST, NORTH_WEST]
@@ -239,9 +241,22 @@ interface Way {
   path: Hex[]
   laid: number
 }
-const wayFrom = (from: Hex, pattern: number[]): Way => {
+/**
+ * A road that winds within `heading`, a few neighbouring directions in turn: it turns one sixth at a time, so that it
+ * curves, never zigzags. At either end of `heading` beyond its middle two, it stays one step only.
+ */
+const wayFrom = (from: Hex, heading: number[], random: () => number, isClear = (_hex: Hex) => true): Way => {
   const path: Hex[] = []
-  for (let hex = from; path.length < KEPT; ) path.push((hex = step(hex, pattern[path.length % pattern.length])))
+  const isAside = (nth: number) => heading.length > 3 && (nth === 0 || nth === heading.length - 1)
+  let nth = Math.floor(heading.length / 2)
+  for (let hex = from; path.length < KEPT; ) {
+    if (isAside(nth)) nth += nth === 0 ? 1 : -1
+    else if (random() < WINDING) nth = Math.min(heading.length - 1, Math.max(0, nth + (random() < 0.5 ? -1 : 1)))
+    // Away from what it must keep clear of: the next direction that is clear, the nearest first.
+    const here = hex
+    nth = [nth, nth - 1, nth + 1, nth - 2, nth + 2].filter((each) => each >= 0 && each < heading.length).find((each) => isClear(step(here, heading[each]))) ?? nth
+    path.push((hex = step(hex, heading[nth])))
+  }
   return { from, path, laid: 0 }
 }
 
@@ -265,7 +280,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const character = {
     longest: 3 + Math.floor(random() * 4),
     squares: 0.15 + random() * 0.4,
-    straight: 0.4 + random() * 0.45,
+    straight: 0.15 + random() * 0.3,
     tight: 2 + Math.floor(random() * 4),
     streets: 8 + Math.floor(random() * 11),
     facing: random() * 2 * Math.PI,
@@ -294,7 +309,10 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const canals: Hex[][] = []
   // The lane and the road to the mill both leave the plaza by its south-west; their way is kept free from the start.
   const exit = plaza[SOUTH_WEST]
-  const [lane, millRoad] = [wayFrom(exit, SOUTHWARDS), wayFrom(exit, WESTWARDS)]
+  const lane = wayFrom(exit, SOUTHWARDS, random)
+  // The road to the mill keeps clear of the lane: the two never meet again once out of the plaza.
+  const laneKeys = new Set(lane.path.map(keyOf))
+  const millRoad = wayFrom(exit, WESTWARDS, random, (hex) => neighbours(hex).every((each) => !laneKeys.has(keyOf(each))) && !laneKeys.has(keyOf(hex)))
   const kept = new Set([...lane.path, ...millRoad.path].map(keyOf))
   const isFree = (hex: Hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))
   const lengthen = (way: Way) => {
@@ -322,9 +340,11 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     const length = 2 + Math.floor(random() * (character.longest - 1))
     let [here, laid] = [from, 0]
     const path = [from]
+    // It curves: a turn mostly goes the way the last one went, so that the street sweeps round rather than zigzags.
+    let lean = random() < 0.5 ? 1 : 5
     for (; laid < length; laid++) {
-      // Mostly straight on, sometimes a turn to one side or the other.
-      const turns = random() < character.straight ? [0, 1, 5] : random() < 0.5 ? [1, 0, 5] : [5, 0, 1]
+      if (random() > SWEEP) lean = 6 - lean
+      const turns = random() < character.straight ? [0, lean, 6 - lean] : [lean, 0, 6 - lean]
       const turn = (laid ? turns : [0]).find((each) => canGo(here, step(here, (heading + each) % 6), laid === 0))
       if (turn === undefined) break
       heading = (heading + turn) % 6
@@ -515,7 +535,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const pad = settle(padGate, SIDES[0]) ?? settle(padGate, SIDES[1])!
   for (const hex of neighbours(pad.spot)) if (!land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
   // Then on, just past the pad's lawn, to the mill and its wheat fields, which close it.
-  while (millRoad.laid < millRoad.path.length && distance(roadEnd(), pad.spot) < APART) lengthen(millRoad)
+  while (millRoad.laid < millRoad.path.length && distance(roadEnd(), pad.spot) <= APART) lengthen(millRoad)
   const end = roadEnd()
   const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
   for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
@@ -580,6 +600,7 @@ export function layoutVillage(taskTypes: string[], seed: number): VillageLayout 
   // Beyond the bridge, the lane goes on south through the forest to the edge of the map, into the mist: it leads out of the
   // valley, not into the woods.
   const beyond = step(village.bridge, SOUTH_WEST)
-  trace(map, 'road', beyond, repeat(SOUTHWARDS, Math.max(0, south - beyond.r)))
+  const way = wayFrom(beyond, [SOUTH_EAST, SOUTH_WEST], randomFrom(seed + 1)).path.filter((hex) => hex.r <= south)
+  trace(map, 'road', beyond, way.map((hex, nth) => towards(way[nth - 1] ?? beyond, hex)))
   return map
 }

@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, heightOf, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { downriver, hexOf, layoutVillage, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
+import { downriver, hexOf, keyOf, layoutVillage, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
+import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
@@ -59,7 +60,10 @@ export function buildSite(world: World, project: Project): Site {
   const radius = edge - MIST_EDGE - SEEN_THROUGH
 
   world.keep(() => {
-    const lanterns = layLand(world, layout, edge, [...layout.village.departments.values(), layout.village.mill, layout.village.pad])
+    // The cascade falls where it is seen, short of the mist.
+    const cascade = cascadeOf(layout, radius)
+    const lanterns = layLand(world, layout, edge, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade ? [keyOf(cascade.bank)] : []))
+    scatterDetails(world, layout, edge, cascade)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
       for (const star of stars) star.rotation.y = seconds * 0.8
