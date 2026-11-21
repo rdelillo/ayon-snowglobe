@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsUpTo, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
+import { fetchCountsUpTo, fetchFolderPaths, fetchRules, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
-import type { Session } from '../ayon/session'
+import { followFolders, type Session } from '../ayon/session'
 import { announce, clearFeed } from '../hud/feed'
-import { moveTimeline, offerFolders, offerReplay, offerTimeline, pulseScore, showPlaque, showScore } from '../hud/hud'
+import { moveTimeline, offerReplay, offerTimeline, showReplayClock } from '../hud/hud'
 import { versions, writePlate, writeSign } from '../hud/sign'
 import { closeLedger, dismissLedger, fillLedger, openLedger } from '../hud/ledger'
 import { hideRecap, showRecap } from '../hud/recap'
@@ -15,7 +15,7 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { busiestDay, busiestHour, twoDigits, courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { activeFolders, CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
+import { CARTLOAD, cartloads, countByDepartment, inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { cartOff, showArrival, showFate, type Setting } from './life'
 import { Growth } from './growth'
@@ -120,8 +120,6 @@ function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
 
 /** The wrapping of a version that came from no department. */
 const PLAIN = '#e9e2d0'
-/** The folder choice lists folders down to this depth: /sequence/shot. */
-const FOLDER_DEPTH = 2
 
 /**
  * The life of the project's village: its versions, its smoke, its people.
@@ -165,8 +163,8 @@ export class VillageLife {
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
-  /** The folder the view is narrowed to; empty for the whole project. */
-  private folder = ''
+  /** The folders the view is narrowed to, as picked in AYON's tree beside the tab; none for the whole project. */
+  private folders: string[] = []
   /** Versions of earlier in the day that have not come in yet: waiting for their turn, or on their way. */
   private replaying = 0
   /**
@@ -184,18 +182,18 @@ export class VillageLife {
   /** When the player last did something, or a version was last published live. */
   private lastStirAt = Date.now()
   /**
-   * What counts on the signs, the plaque and the hints: what was published before this moment.
+   * What counts on the signs, the replay clock and the hints: what was published before this moment.
    * Everything, except while the day is replayed: then, the end of the minute its clock has reached, read once per picture.
    */
   private upTo = Infinity
-  /** The hour the plaque shows, while the clock of a timelapse runs. */
+  /** The hour the replay bar shows, while the clock of a timelapse runs. */
   private shownClock = ''
   /** Whether what became of the day's versions is still to be shown, once the replay ends. */
   private isVerdictDue = false
   /** The open ledger, if any: its title (a building, a land, a counter, a line of the day's card, a version) and the versions it lists. */
   private ledger?: { title: string; holds: (publish: Publish) => boolean }
   /** What to undo when the player leaves. */
-  private readonly undo: (() => void)[] = [() => offerFolders([]), closeLedger, hideRecap, clearFeed, () => showScore(), () => offerReplay(), () => offerTimeline()]
+  private readonly undo: (() => void)[] = [closeLedger, hideRecap, clearFeed, () => offerReplay(), () => offerTimeline()]
   /** The name over each department's building. */
   private readonly signs = new Map<string, HTMLElement>()
   /** How many versions each workshop had published before the span shown, once AYON has said: it is as large as all it ever made. */
@@ -245,6 +243,7 @@ export class VillageLife {
       // How many versions each workshop made up to the span, those the span lists after it: its size is all it ever made.
       void this.countUpTo('lte', village.since)
       this.wake()
+      this.followFolders()
       this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
       // Who works where, in which application: the workfiles saved lately, read again every minute.
       // Only for today, and never for a tab nobody looks at: a session is news of the moment.
@@ -282,7 +281,7 @@ export class VillageLife {
       for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, stir)
       this.undo.push(() => ['pointerdown', 'keydown', 'wheel'].forEach((doing) => window.removeEventListener(doing, stir)))
     } catch (error) {
-      if (!this.hasLeft) showPlaque(`${village.project} could not load: ${(error as Error).message}`)
+      if (!this.hasLeft) announce(`${village.project} could not load: ${(error as Error).message}`)
     }
   }
 
@@ -315,11 +314,6 @@ export class VillageLife {
     return SPANS[this.span].words
   }
 
-  /** What the plaque adds to the village's name over a span other than today. */
-  private get spanTag(): string {
-    return this.span === 'live' ? '' : ` · ${SPANS[this.span].label.toLowerCase()}`
-  }
-
   /**
    * Ask AYON how many versions each workshop published up to a moment, less those of `told` (counted, and listed too).
    * Until it answers, and if it fails, nothing is said of what was made to date: no number rather than a wrong one.
@@ -347,37 +341,40 @@ export class VillageLife {
     return (this.madeBefore.get(taskType) ?? 0) + made
   }
 
-  /** The day of the village, narrowed to the folder in view. */
+  /** The day of the village, narrowed to the folders in view. */
   private get inView(): Village {
-    return narrowTo(this.village, this.folder)
+    return narrowTo(this.village, this.folders)
   }
 
-  /** The plaque and the open ledger say what the village holds today. */
+  /** Follow the folders picked in AYON's tree: the view narrows to them. A folder AYON cannot name leaves the view as it was. */
+  private followFolders() {
+    let ask = 0
+    this.undo.push(
+      followFolders(async (ids) => {
+        const asked = ++ask
+        const paths = await fetchFolderPaths(this.session, this.village.project, ids).catch(() => undefined)
+        if (!paths || asked !== ask || this.hasLeft) return
+        this.folders = paths
+        this.isGrowthTold = false
+        // The review of other folders is not known to be live.
+        this.reviewLiveUntil = 0
+        this.updateHud()
+        this.showLife()
+      }),
+    )
+  }
+
+  /** The replay's clock and the open ledger say what the village holds. */
   private updateHud() {
     // A village that was left shows nothing any more.
     if (this.hasLeft) return
-    const { project, publishes } = this.inView
+    const { publishes } = this.inView
     if (this.timelapse) {
       this.shownClock = ''
       this.showClock()
-    } else {
-      // The score of the day; before the rules are known, only what was published.
-      const { made } = tallyOf(publishes, this.rules)
-      showPlaque(`${this.named(project)}${this.spanTag}`)
-      const published = { name: 'published', count: `${made}${this.isCut ? '+' : ''}`, about: `Versions published ${this.words}`, onClick: () => this.openLedger('Published', () => true) }
-      // A single count on the plaque: what became of the versions is told by the review, the canoe, and when pointed at.
-      showScore(!this.isTold ? [] : [published])
     }
     // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.span, this.replaying > 0)
-    offerFolders(activeFolders(this.village, FOLDER_DEPTH), (folder) => {
-      this.folder = folder
-      this.isGrowthTold = false
-      // The review of another folder is not known to be live.
-      this.reviewLiveUntil = 0
-      this.updateHud()
-      this.showLife()
-    })
     if (this.ledger) {
       const listed = publishes.filter(this.ledger.holds).reverse()
       const { title } = this.ledger
@@ -393,14 +390,10 @@ export class VillageLife {
     }
   }
 
-  /** A name, with the folder the view is narrowed to: so that no narrowed number passes for the whole day's. */
-  private named(name: string): string {
-    return this.folder ? `${name} · ${this.folder}` : name
-  }
-
-  /** ' in /sq01' when the view is narrowed to a folder: what follows a count that is not the whole day's. */
+  /** ' in /sq01', ' in 3 folders' when the view is narrowed: what follows a count that is not the whole day's. */
   private where(): string {
-    return this.folder ? ` in ${this.folder}` : ''
+    const { folders } = this
+    return folders.length === 0 ? '' : ` in ${folders.length === 1 ? folders[0] : `${folders.length} folders`}`
   }
 
   /**
@@ -648,9 +641,9 @@ export class VillageLife {
       }
       next()
       showing = window.setInterval(next, SHOWCASE_STEP_MS)
-      // A screen in a hall needs no plaque nor tools: they fade away until the showcase stops.
+      // A screen in a hall needs no tools: they fade away until the showcase stops.
       document.body.classList.add('showcase')
-      // Without the plaque, a banner says which village this is, and the time, as a hall's screen should.
+      // A banner says which village this is, and the time, as a hall's screen should.
       document.body.append(banner)
       addEventListener('pointerdown', stopShowcase)
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
@@ -694,7 +687,7 @@ export class VillageLife {
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
-    if (!isHintTold) announce('Point at anything to learn more; point at the plaque for the keys.')
+    if (!isHintTold) announce('Point at anything to learn more; point at the replay button for the keys.')
     isHintTold = true
   }
 
@@ -722,9 +715,8 @@ export class VillageLife {
   /** A version has come in: the pile shows those of the day, in the folder the view is narrowed to. */
   private stockUp(publish?: Publish, isSeen = false) {
     if (publish && isSeen) {
-      // The reward of a version seen arriving as it is made: a +1 in its department's colour rises from the pile, and the score jumps.
+      // The reward of a version seen arriving as it is made: a +1 in its department's colour rises from the pile.
       this.world.float('+1', toWorld(this.setting.site.village.stock, 2.4), this.setting.wrappingOf(publish.taskType))
-      pulseScore()
     }
     if (publish) this.stocked.add(publish.id)
     const { publishes } = this.inView
@@ -733,7 +725,7 @@ export class VillageLife {
     // The version seen arriving that fills the pile is told: the cartload is full. Not while the day is replayed,
     // when the pile is behind the day; nor for a version of another folder than the one in view.
     const { full, loose } = cartloads(stocked.length)
-    if (isSeen && publish && !this.replaying && !this.isCut && inFolder(publish, this.folder) && full && !loose) {
+    if (isSeen && publish && !this.replaying && !this.isCut && inFolder(publish, this.folders) && full && !loose) {
       announce(`Cartload ${full} is full: ${this.counted(stocked.length)} ${this.words}`, () => this.openLedger('Church', () => true))
     }
   }
@@ -832,7 +824,7 @@ export class VillageLife {
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
     if (!this.isTold && this.isCut) announce(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     this.isTold = true
-    const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folder))
+    const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folders))
     if (live.length) this.lastStirAt = Date.now()
     for (const publish of live) {
       announce(`${publish.author} published ${publish.name}`, this.showing(publish), undefined, this.lights(publish))
@@ -846,7 +838,7 @@ export class VillageLife {
 
     for (const { kind, publish } of changes) {
       const isAct = kind === 'statusChanged' || kind === 'commented'
-      if (!isAct || !inFolder(publish, this.folder)) continue
+      if (!isAct || !inFolder(publish, this.folders)) continue
       if (publish.inReview) {
         this.reviewLiveUntil = Date.now() + REVIEW_QUIET_MS
         // What the reviewers just acted on is what is on the screen.
@@ -873,22 +865,18 @@ export class VillageLife {
     for (const publish of live) this.villagers.cheer(publish.author)
   }
 
-  /**
-   * While the day is replayed, the plaque is at the hour replayed, and counts what was published by the end of that minute.
-   * What became of each version has no hour: the rest of the score shows when the clock stops.
-   */
+  /** While the day is replayed, its bar says the hour replayed, and what was published by the end of that minute. */
   private showClock() {
     const hour = clockIn(this.span, this.upTo - 1)
     // Written only when the minute changes.
     if (hour === this.shownClock) return
     this.shownClock = hour
-    const { project, publishes } = this.inView
-    showPlaque(`${this.named(project)}${this.spanTag} · ${hour}`)
-    showScore([{ name: 'published', count: publishes.filter((publish) => publish.publishedAt < this.upTo).length, about: `Versions published by ${hour}` }])
+    const published = this.inView.publishes.filter((publish) => publish.publishedAt < this.upTo).length
+    showReplayClock(hour, `${versions(published)} published by ${hour}${this.where()}`)
     this.showSigns()
   }
 
-  /** While a day is replayed, the light and the plaque follow its clock; then the real hour takes over again. */
+  /** While a day is replayed, the light and the replay bar follow its clock; then the real hour takes over again. */
   private followClock() {
     if (!this.timelapse) return
     const { course, began, lasts, queue, from, paused, at, speed } = this.timelapse
@@ -925,7 +913,7 @@ export class VillageLife {
    */
   private moments(): Moment[] {
     // The moments are those of a day: over another span, there are none.
-    return this.span !== 'live' || this.folder || this.isCut ? [] : momentsOf(this.village.publishes)
+    return this.span !== 'live' || this.folders.length || this.isCut ? [] : momentsOf(this.village.publishes)
   }
 
   /** Tell the moments of the day that happened from one moment up to another, at the hour of the first: in one line, so that the news is not flooded. */
@@ -995,7 +983,7 @@ export class VillageLife {
     ])
   }
 
-  /** What became of the day's versions shows again: on the plaque, the signs and the plates. */
+  /** What became of the day's versions shows again: on the signs and the plates. */
   private tellFates() {
     this.areFatesTold = true
     this.updateHud()
@@ -1087,7 +1075,7 @@ export class VillageLife {
       this.stockUp(publish, isSeen)
       if (round !== undefined && --this.replaying === 0) this.endReplay()
     }
-    const isSeen = isWalked && !document.hidden && inFolder(publish, this.folder)
+    const isSeen = isWalked && !document.hidden && inFolder(publish, this.folders)
     if (!isSeen) return arrive(false)
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {

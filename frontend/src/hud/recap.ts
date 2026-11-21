@@ -8,7 +8,7 @@ const RECAP_MS = 9000
 const card = document.createElement('section')
 card.id = 'recap'
 card.hidden = true
-document.getElementById('hud')!.after(card)
+document.getElementById('tools')!.after(card)
 let hiding = 0
 
 /**

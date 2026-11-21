@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   CARTLOAD,
   cartloads,
-  activeFolders,
   countByDepartment,
   inFolder,
   narrowTo,
@@ -91,19 +90,15 @@ describe('folders', () => {
   recordPublish(demo, publish({ id: 'b', folderPath: '/sq01/sh020' }))
   recordPublish(demo, publish({ id: 'c', folderPath: '/assets/hero' }))
 
-  it('lists the folders that received a publish, and the folders above them', () => {
-    expect(activeFolders(demo, 2)).toEqual(['/assets', '/assets/hero', '/sq01', '/sq01/sh010', '/sq01/sh020'])
-    expect(activeFolders(demo, 1)).toEqual(['/assets', '/sq01'])
-  })
-
-  it('narrows the village to a folder and everything below it', () => {
-    expect(narrowTo(demo, '/sq01').publishes.map((known) => known.id)).toEqual(['a', 'b'])
-    expect(narrowTo(demo, '/sq01/sh010').publishes.map((known) => known.id)).toEqual(['a'])
-    expect(narrowTo(demo, '').publishes).toHaveLength(3)
+  it('narrows the village to some folders and everything below them', () => {
+    expect(narrowTo(demo, ['/sq01']).publishes.map((known) => known.id)).toEqual(['a', 'b'])
+    expect(narrowTo(demo, ['/sq01/sh010']).publishes.map((known) => known.id)).toEqual(['a'])
+    expect(narrowTo(demo, ['/sq01/sh010', '/assets']).publishes.map((known) => known.id)).toEqual(['a', 'c'])
+    expect(narrowTo(demo, []).publishes).toHaveLength(3)
   })
 
   it('does not confuse a folder with another whose name merely starts the same', () => {
-    expect(inFolder(publish({ folderPath: '/sq010' }), '/sq01')).toBe(false)
+    expect(inFolder(publish({ folderPath: '/sq010' }), ['/sq01'])).toBe(false)
   })
 })
 

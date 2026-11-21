@@ -56,27 +56,14 @@ export function removePublish(village: Village, id: string): Publish | undefined
   return index >= 0 ? village.publishes.splice(index, 1)[0] : undefined
 }
 
-/** Whether a publish was made in a folder or below it. The empty path is the whole project. */
-export function inFolder(publish: Publish, folder: string): boolean {
-  return folder === '' || publish.folderPath === folder || publish.folderPath.startsWith(`${folder}/`)
+/** Whether a publish was made in one of these folders or below it. No folder is the whole project. */
+export function inFolder(publish: Publish, folders: string[]): boolean {
+  return folders.length === 0 || folders.some((folder) => publish.folderPath === folder || publish.folderPath.startsWith(`${folder}/`))
 }
 
-/** The village as seen from one folder: only what was published there. */
-export function narrowTo(village: Village, folder: string): Village {
-  return { ...village, publishes: village.publishes.filter((publish) => inFolder(publish, folder)) }
-}
-
-/**
- * The folders that received a publish, and the folders above them, down to `maxDepth` levels:
- * what the view can be narrowed to.
- */
-export function activeFolders(village: Village, maxDepth: number): string[] {
-  const paths = new Set<string>()
-  for (const { folderPath } of village.publishes) {
-    const names = folderPath.split('/').slice(1, maxDepth + 1)
-    names.forEach((_, depth) => paths.add(`/${names.slice(0, depth + 1).join('/')}`))
-  }
-  return [...paths].sort()
+/** The village as seen from some folders: only what was published there. */
+export function narrowTo(village: Village, folders: string[]): Village {
+  return { ...village, publishes: village.publishes.filter((publish) => inFolder(publish, folders)) }
 }
 
 /** How many publishes each department made in the last `windowMs`: what makes its chimney smoke. */

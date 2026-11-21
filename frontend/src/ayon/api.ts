@@ -68,6 +68,17 @@ export async function fetchCountsUpTo(session: Session, project: string, taskTyp
   return new Map(taskTypes.map((taskType, nth) => [taskType, data.project[`t${nth}`].fieldStats[0]?.count ?? 0]))
 }
 
+/** The paths of folders, from their ids: '/sq01/sh010'. */
+export async function fetchFolderPaths(session: Session, project: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return []
+  const data = await query<{ project: { folders: { edges: { node: { path: string } }[] } } }>(
+    session,
+    'query ($project: String!, $ids: [String!]) { project(name: $project) { folders(ids: $ids) { edges { node { path } } } } }',
+    { project, ids },
+  )
+  return data.project.folders.edges.map(({ node }) => node.path)
+}
+
 /** The addon's settings for the project. */
 export async function fetchRules(session: Session, project: string): Promise<Rules> {
   type Settings = {

@@ -59,13 +59,22 @@ describe('a village', () => {
     }
   })
 
-  it('groups the departments by quarter: assets to the north of the church, shots to the south', () => {
+  it.each([3, 4, 5])('groups the departments by quarter, the assets on one side of the church, the shots on the other (seed %i)', (seed) => {
     const names = ['Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Layout', 'Animation', 'FX', 'Lighting', 'Compositing']
-    const { departments, church } = layoutVillage(names, 3).village
-    // Each quarter as a whole: the assets stand north of the church, the shots south of it.
-    const rowOf = (group: string[]) => group.reduce((sum, name) => sum + departments.get(name)!.spot.r - church.r, 0) / group.length
-    expect(rowOf(names.slice(0, 5))).toBeLessThan(-1)
-    expect(rowOf(names.slice(5))).toBeGreaterThan(1)
+    const { departments } = layoutVillage(names, seed).village
+    // Each quarter as a whole: the middles of the two groups stand well apart.
+    const middleOf = (group: string[]) => group.reduce((sum, name) => ({ x: sum.x + eastOf(departments.get(name)!.spot) / group.length, y: sum.y + departments.get(name)!.spot.r / group.length }), { x: 0, y: 0 })
+    const [assets, shots] = [middleOf(names.slice(0, 5)), middleOf(names.slice(5))]
+    expect(Math.hypot(assets.x - shots.x, (assets.y - shots.y) * 0.87)).toBeGreaterThan(2)
+  })
+
+  it('gives projects villages of different shapes', () => {
+    const names = ['Modeling', 'Rigging', 'Layout', 'Animation', 'Lighting', 'Compositing']
+    const shapes = ['sim_series', 'sim_feature', 'sim_commercial'].map((name) => layoutVillage(names, seedOf(name)).village)
+    // Not the same plaza, nor the same reach, nor the same number of squares, for all three.
+    const differs = (of: (plan: VillagePlan) => unknown) => new Set(shapes.map((plan) => JSON.stringify(of(plan)))).size > 1
+    expect(differs((plan) => [plan.warehouse, plan.fire, plan.stock, plan.tent])).toBe(true)
+    expect(differs((plan) => [plan.reach, plan.squares.length])).toBe(true)
   })
 
   it.each([1, 2, 8, 16, 30, 40])('gives each of %i departments its own ground, beside its gate', (count) => {

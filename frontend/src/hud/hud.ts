@@ -4,78 +4,65 @@ import { play, setSound } from '../sound'
 import { store, stored } from '../memory'
 import { fileName } from '../model/time'
 import { isModified, isTyping } from './keys'
-import { announce } from './feed'
 
-// The plaque at the top of the screen: where we are, the count of the day, a folder to narrow the view to.
-// The tools in the bottom right corner: replay the day, the info view, a photo, the sound, the snow.
-const title = document.createElement('h1')
-// Which version of the addon is installed, said when the plaque is pointed at: AYON serves it from /addons/village/<version>/.
-// And the keys of the game, for who does not point at the tools one by one.
-title.title = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I info · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
-const score = document.createElement('div')
-score.className = 'score'
-// The folder to narrow the view to: a wooden menu, as the replay's, opening under its button.
-const folders = document.createElement('div')
-folders.className = 'folders'
-const folderButton = folders.appendChild(document.createElement('button'))
-const folderList = folders.appendChild(document.createElement('div'))
-folderList.className = 'list'
-folderList.hidden = true
-folderButton.onclick = () => (folderList.hidden = !folderList.hidden)
-/** The folder picked, '' for all; and what the menu was last built from. */
-let pickedFolder = ''
-let folderMenu = ''
+// The tools, round buttons in the top right corner: replay the day, the snow, the sound, a photo.
+// The project and the folders are AYON's own, around the tab: nothing here repeats them.
+const tools = document.getElementById('tools')!
+// Which version of the addon is installed, and the keys of the game, said when the replay button is pointed at:
+// AYON serves the addon from /addons/village/<version>/.
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nKeys: R replay · ← → along a replay · space the whole village · I info · P photo · M sound · S snow · F frames a second · D showcase · ↑ ↓ Enter / in a ledger · Esc close`
+
+/** The pictures of the tools, drawn in the colour of their text. */
+const ICONS = {
+  replay: '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>',
+  photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+}
+/** A round tool showing a picture. */
+function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg>`
+  return button
+}
+const replay = iconButton('replay')
+const photo = iconButton('photo')
+photo.title = 'Save a picture of the village, without the signs (P)'
+photo.setAttribute('aria-label', photo.title)
 const sound = document.createElement('button')
 const snow = document.createElement('button')
-const replay = document.createElement('button')
-const info = document.createElement('button')
-info.textContent = 'Info'
-info.title = 'Show how many versions each workshop published, on a colour as warm as it was busy (I)'
-/** The info view is remembered by this browser, as the snow is. */
-const INFO_KEY = 'village-info'
-const showInfo = (isOn: boolean) => {
-  document.body.classList.toggle('info', isOn)
-  info.setAttribute('aria-pressed', String(isOn))
-}
-showInfo(stored(INFO_KEY) === 'true')
-info.onclick = () => {
-  showInfo(!document.body.classList.contains('info'))
-  store(INFO_KEY, String(document.body.classList.contains('info')))
-}
-const photo = document.createElement('button')
-photo.textContent = 'Photo'
-photo.title = 'Save a picture of the village, without the signs (P)'
 replay.hidden = true
-// The replay menu opens over its button: today live, the last day, the last week.
+// The replay menu opens under its button: today live, the last day, the last week.
 const spans = document.createElement('div')
 spans.className = 'spans'
 spans.hidden = true
-folders.hidden = true
-document.getElementById('hud')!.append(title, score, folders)
-// What opens at the top of the screen (the ledger, the card of the day) comes under the plaque, however many lines it takes.
-const plaque = document.getElementById('hud')!
-new ResizeObserver(() => document.documentElement.style.setProperty('--under-plaque', `${plaque.offsetTop + plaque.offsetHeight + 8}px`)).observe(plaque)
-document.getElementById('tools')!.append(spans, replay, info, photo, sound, snow)
+tools.append(spans, replay, snow, sound, photo)
+// What opens at the top of the screen (the ledger, the card of the day) comes under the tools.
+new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
+
+/** The info view, on I: each sign says its count. Remembered by this browser, as the snow is. */
+const INFO_KEY = 'village-info'
+document.body.classList.toggle('info', stored(INFO_KEY) === 'true')
+const toggleInfo = () => store(INFO_KEY, String(document.body.classList.toggle('info')))
 
 // An open menu closes when the player presses anywhere else, as in any game.
 addEventListener('pointerdown', (event) => {
   const target = event.target as Node
-  if (!folders.contains(target)) folderList.hidden = true
   if (!spans.contains(target) && !replay.contains(target)) spans.hidden = true
   // Any button of the game knocks softly, when the sound is on.
   if (event.button === 0 && target instanceof Element && target.closest('button:not(:disabled)')) play('click')
 })
 // Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
 addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || (folderList.hidden && spans.hidden)) return
+  if (event.key !== 'Escape' || spans.hidden) return
   event.stopImmediatePropagation()
-  folderList.hidden = spans.hidden = true
+  spans.hidden = true
 })
 
-// I, P, M and S press the tools, as in a game: the info view, the photo, the sound, the snow. Not while something is typed.
+// I shows the info view; P, M and S press the tools, as in a game: the photo, the sound, the snow. Not while something is typed.
 addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
-  const tool = { i: info, p: photo, m: sound, s: snow }[event.key.toLowerCase()]
+  const key = event.key.toLowerCase()
+  if (key === 'i') return toggleInfo()
+  const tool = { p: photo, m: sound, s: snow }[key]
   if (tool && !tool.hidden) tool.click()
 })
 
@@ -160,11 +147,12 @@ export function offerPhoto(take: () => string, name: () => string) {
   }
 }
 
-// The bar of a replay, in the bottom left corner: from the first version to the end, the knob where the replay is.
+// The bar of a replay, in the bottom left corner: the hour replayed, then from the first version to the end, the knob where the replay is.
 const timeline = document.createElement('div')
 timeline.id = 'timeline'
 timeline.hidden = true
-const [start, end, track] = [document.createElement('span'), document.createElement('span'), document.createElement('input')]
+const [clock, start, end, track] = [document.createElement('b'), document.createElement('span'), document.createElement('span'), document.createElement('input')]
+clock.className = 'clock'
 track.type = 'range'
 track.max = '1000'
 track.setAttribute('aria-label', 'Moment of the replay: drag to replay from another moment')
@@ -183,8 +171,8 @@ const [speed, skip] = [document.createElement('button'), document.createElement(
 skip.textContent = '⏭'
 skip.title = 'Skip to the end of the replay'
 skip.setAttribute('aria-label', skip.title)
-timeline.append(start, rail, end, speed, skip)
-document.getElementById('tools')!.before(timeline)
+timeline.append(clock, start, rail, end, speed, skip)
+tools.before(timeline)
 /** A mark closer than this to the pointer is the one pointed at. */
 const NEAR_PX = 3
 /** The width of the knob, as drawn by hud.css. */
@@ -296,14 +284,10 @@ export function moveTimeline(fraction: number) {
   if (!isHeld) track.value = String(Math.round(fraction * 1000))
 }
 
-/** Make the first counter of the score jump: something was just added to it. */
-export function pulseScore() {
-  const counter = score.firstElementChild as HTMLElement | null
-  if (!counter) return
-  // Taken off and put back, so that the animation starts again.
-  counter.classList.remove('pulse')
-  void counter.offsetWidth
-  counter.classList.add('pulse')
+/** The hour a replay has reached, and what was published by then, at the head of its bar. */
+export function showReplayClock(hour: string, published: string) {
+  clock.textContent = hour
+  clock.title = published
 }
 
 /**
@@ -313,8 +297,14 @@ export function pulseScore() {
 export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live', isReplaying = false) {
   replay.hidden = !onPick
   replay.disabled = isReplaying
-  replay.textContent = isReplaying ? 'Replaying…' : `${shown === 'live' ? 'Replay' : SPANS[shown].label} ▾`
-  replay.title = isReplaying ? 'Replaying the day: use the bar to move along it' : 'Replay the day, or the last day or week (R)'
+  // Over another span than today, the button stays pressed in: the village is not live.
+  replay.setAttribute('aria-pressed', String(shown !== 'live'))
+  const showing = shown === 'live' ? '' : ` · showing ${SPANS[shown].label.toLowerCase()}`
+  const what = isReplaying ? `Replaying${showing}: use the bar to move along it` : `Replay the day, or the last day or week (R)${showing}`
+  replay.setAttribute('aria-label', what)
+  replay.title = `${what}
+
+${ABOUT}`
   if (!onPick || isReplaying) spans.hidden = true
   replay.onclick = () => (spans.hidden = !spans.hidden)
   spans.replaceChildren(
@@ -325,69 +315,6 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
       choice.onclick = () => {
         spans.hidden = true
         onPick?.(span)
-      }
-      return choice
-    }),
-  )
-}
-
-/**
- * The day's score: a small counter for each thing counted, named in a word, with more about it when pointed at.
- * A click on one does its `onClick`, or says in the news what it counts.
- */
-export function showScore(counters: { name: string; count: number | string; about: string; onClick?: () => void }[] = []) {
-  score.hidden = counters.length === 0
-  // Counters are kept from one telling to the next, so that one being pointed at or pressed is still there.
-  while (score.children.length > counters.length) score.lastElementChild!.remove()
-  while (score.children.length < counters.length) score.appendChild(document.createElement('span')).append('', document.createElement('small'))
-  counters.forEach(({ name, count, about, onClick }, nth) => {
-    const counter = score.children[nth] as HTMLElement
-    counter.firstChild!.textContent = String(count)
-    counter.lastElementChild!.textContent = name
-    counter.title = about
-    // On a tablet nothing hovers: a tap that leads nowhere says it in the news.
-    counter.onclick = onClick ?? (() => announce(`${about}: ${count}`))
-  })
-}
-
-/** Say where we are. */
-export function showPlaque(text: string) {
-  title.textContent = text
-}
-
-/**
- * Offer to narrow the view to one folder, or to none: `onPick` then receives ''.
- * Without any folder to offer, the choice is hidden.
- */
-export function offerFolders(paths: string[], onPick?: (path: string) => void) {
-  folders.hidden = paths.length === 0
-  if (folders.hidden) folderList.hidden = true
-  const options = ['', ...paths]
-  // The picked folder is gone, with its last publish: the view is on the whole project again.
-  if (!options.includes(pickedFolder)) {
-    pickedFolder = ''
-    onPick?.('')
-  }
-  folderButton.textContent = `${pickedFolder || 'All folders'} ▾`
-  // The first level only, and the folders within the one picked: a project of hundreds of shots stays a short list.
-  const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
-  const open = parentOf(pickedFolder) || pickedFolder
-  const shown = options.filter((path) => !parentOf(path) || parentOf(path) === open)
-  // Rebuilt only when the list or the pick changes, so that it does not change under the player's finger.
-  const menu = [pickedFolder, ...shown].join('\n')
-  if (menu === folderMenu) return
-  folderMenu = menu
-  folderList.replaceChildren(
-    ...shown.map((path) => {
-      const choice = document.createElement('button')
-      // A folder within another is set in, and named by its own part.
-      if (parentOf(path)) choice.className = 'within'
-      choice.textContent = parentOf(path) ? `└ ${path.slice(parentOf(path).length + 1)}` : path || 'All folders'
-      choice.setAttribute('aria-pressed', String(path === pickedFolder))
-      choice.onclick = () => {
-        folderList.hidden = true
-        pickedFolder = path
-        onPick?.(path)
       }
       return choice
     }),

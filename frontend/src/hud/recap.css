@@ -1,7 +1,7 @@
-/* The card of the day: a wooden board in the middle of the top of the screen, under the plaque. */
+/* The card of the day: a wooden board in the middle of the top of the screen, under the tools. */
 #recap {
   position: absolute;
-  top: var(--under-plaque, 70px);
+  top: var(--under-tools, 64px);
   left: 50%;
   transform: translateX(-50%);
   min-width: 240px;
