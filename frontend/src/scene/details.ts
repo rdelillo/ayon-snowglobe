@@ -4,6 +4,7 @@ import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type Village
 import { isWinding, swaying } from './ground'
 import { glow } from './sky'
 import { morningMist } from '../model/weather'
+import { isStill } from './stillness'
 import type { World } from './world'
 
 // What makes the village lived in and the land alive: the small things of the streets and the river, butterflies, fireflies,
@@ -143,9 +144,10 @@ function fireflies(world: World, { tiles, village }: VillageLayout, within: numb
   const material = new THREE.PointsMaterial({ map: glow('210, 255, 120'), size: 0.7, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
   const swarm = world.add(new THREE.Points(geometry, material))
   swarm.frustumCulled = false
-  world.onFrame((seconds) => {
+  world.onFrame((running) => {
     swarm.visible = world.darkness > 0.45 && snowfall.value === 0
     if (!swarm.visible) return
+    const seconds = isStill() ? 0 : running
     homes.forEach((home, nth) => {
       const t = seconds * 0.35 + nth * 2.1
       positions.set([home.x + Math.sin(t) * 0.8, 0.3 + 0.25 * Math.sin(t * 1.7), home.z + Math.cos(t * 0.8) * 0.8], nth * 3)
@@ -182,8 +184,9 @@ function pourCascade(world: World, { bank, river }: Cascade) {
   const froth = world.add(new THREE.Mesh(new THREE.CircleGeometry(0.32, 14).rotateX(-Math.PI / 2), white))
   froth.position.copy(foot).setY(WATER + 0.01)
   const drops = Array.from({ length: 6 }, (_, nth) => world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.05 + 0.02 * (nth % 3)), white)))
-  world.onFrame((seconds, delta) => {
-    water.offset.y += delta * 1.6
+  world.onFrame((running, delta) => {
+    const seconds = isStill() ? 0 : running
+    if (!isStill()) water.offset.y += delta * 1.6
     froth.scale.setScalar(1 + 0.08 * Math.sin(seconds * 6))
     drops.forEach((drop, nth) => {
       const age = (seconds * 1.3 + nth / drops.length) % 1
@@ -209,7 +212,7 @@ function flutter(world: World, { tiles, village }: VillageLayout) {
   const butterflies = Array.from({ length: BUTTERFLIES }, (_, nth) => ({ ...winged(wing, colors[nth % colors.length]), home: meadows[Math.floor(noise({ q: nth, r: 7 }) * meadows.length)], phase: nth * 1.7 }))
   for (const { body } of butterflies) world.add(body)
   world.onFrame((seconds) => {
-    const isOut = world.darkness < 0.5 && snowfall.value === 0
+    const isOut = world.darkness < 0.5 && snowfall.value === 0 && !isStill()
     for (const { body, wings, home, phase } of butterflies) {
       body.visible = isOut
       if (!isOut) continue
@@ -236,7 +239,7 @@ function jumpingFish(world: World, { tiles, village }: VillageLayout, within: nu
   let [leap, next, landed] = [-1, FISH_EVERY, -1]
   let [from, to] = [new THREE.Vector3(), new THREE.Vector3()]
   world.onFrame((seconds) => {
-    if (leap < 0 && seconds > next && !document.hidden) {
+    if (leap < 0 && seconds > next && !document.hidden && !isStill()) {
       const water = waters[Math.floor(Math.random() * waters.length)]
       const heading = Math.random() * Math.PI * 2
       const half = new THREE.Vector3(Math.cos(heading) * 0.25, 0, Math.sin(heading) * 0.25)

@@ -4,6 +4,7 @@ import { toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
 import { bustle } from './life'
+import { isStill } from './stillness'
 import type { World } from './world'
 
 // The lands of a village, as in a theme park, and what keeps it alive: each land shows its theme, birds fly over, ducks swim.
@@ -116,7 +117,7 @@ function bunting(world: World, from: THREE.Vector3, to: THREE.Vector3) {
     return flag
   })
   world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line.getPoints(16)), CORD))
-  world.onFrame((seconds) => flags.forEach((flag, nth) => (flag.rotation.x = Math.sin(seconds * 3 + nth) * 0.35)))
+  world.onFrame((seconds) => flags.forEach((flag, nth) => (flag.rotation.x = isStill() ? 0 : Math.sin(seconds * 3 + nth) * 0.35)))
 }
 
 /** A few birds wheel high over the village, each on its own circle, flapping. */
@@ -125,8 +126,8 @@ export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number)
     const bird = world.add(new THREE.Mesh(BIRD, DARK))
     const [round, height, speed] = [radius * (0.4 + 0.12 * nth), 5 + nth * 0.6, 0.18 + 0.04 * nth]
     world.onFrame((seconds) => {
-      // Birds sleep at night.
-      bird.visible = world.darkness < 0.6
+      // Birds sleep at night, and keep away from a village kept still.
+      bird.visible = world.darkness < 0.6 && !isStill()
       const angle = seconds * speed + nth * 1.3
       bird.position.set(centre.x + Math.cos(angle) * round, height + Math.sin(seconds + nth) * 0.3, centre.z + Math.sin(angle) * round)
       bird.rotation.set(0, -angle, 0)
@@ -146,7 +147,8 @@ export function letDucksSwim(world: World, canals: Hex[][]) {
     beak.position.set(0.16, 0.08, 0)
     duck.add(head, beak)
     const [length, heading] = [line.getLength(), new THREE.Vector3()]
-    world.onFrame((seconds) => {
+    world.onFrame((running) => {
+      const seconds = isStill() ? 0 : running
       // There and back along the canal, slowly.
       const along = (Math.sin(seconds * (0.25 / Math.max(1, length / 4)) + nth * 2) + 1) / 2
       line.getPointAt(along, duck.position)

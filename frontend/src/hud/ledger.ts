@@ -49,6 +49,8 @@ const [PICTURE_WIDTH, PICTURE_SHAPE] = [640, 2.4]
 const ledger = document.getElementById('ledger')!
 // For a screen reader, a panel named by its title.
 ledger.setAttribute('role', 'dialog')
+// It can take the keyboard itself, without being a stop of the Tab key.
+ledger.tabIndex = -1
 ledger.setAttribute('aria-labelledby', 'ledger-title')
 const heading = document.createElement('h2')
 heading.id = 'ledger-title'
@@ -130,13 +132,20 @@ function showView(isShown: boolean) {
 const refill = () => fillLedger(filled.title, filled.versions, filled.sorts, filled.overview)
 
 /** Open a ledger, empty until it is filled. */
+/** What had the keyboard when the ledger opened: it gets it back when the ledger is closed. */
+let opener: HTMLElement | undefined
+
 export function openLedger(forReader: LedgerActions) {
   closeLedger()
+  // Opened from the keyboard (a name on the map, a line of news), the keyboard goes into the ledger.
+  const from = document.activeElement
+  opener = from instanceof HTMLElement && from !== document.body ? from : undefined
   isOverview = true
   actions = forReader
   place = forReader.picture
   showPicture(place)
   ledger.hidden = false
+  if (opener && opener.matches(':focus-visible')) ledger.focus()
 }
 
 /**
@@ -291,7 +300,10 @@ function pick(version?: Publish) {
 /** Close the ledger as its reader would, telling whoever opened it. */
 export function dismissLedger() {
   actions?.onClose()
+  const [back, hadKeyboard] = [opener, ledger.contains(document.activeElement)]
   closeLedger()
+  // The keyboard goes back where it was, if that is still on the page.
+  if (back?.isConnected && hadKeyboard) back.focus()
 }
 close.onclick = dismissLedger
 // The arrows up and down go from one version of the list to the next, as in a game's menu; not while a comment is written.

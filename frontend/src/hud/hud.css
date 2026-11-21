@@ -719,3 +719,26 @@ body:not(.named):not(.close):not([data-layer]) .label.sign.clickable.busy:not(:f
 body:has(#ledger:not([hidden])) #legend {
   display: none;
 }
+
+/*
+ * Someone who asked their system for more contrast: the faint text is as bright as the rest, the glass nearly opaque,
+ * the names on the map ringed in black, and nothing that answers a click is faded.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: var(--text);
+    --glass: #1c1612f5;
+    --glass-strong: #1c1612;
+    --line: #f6efe080;
+  }
+
+  .label {
+    text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000, 0 0 6px #000;
+  }
+
+  #ledger a.open,
+  #ledger button:not(:disabled),
+  #tools button {
+    opacity: 1;
+  }
+}

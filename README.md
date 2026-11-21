@@ -60,7 +60,7 @@ lights the ground of the workshops by one thing: their activity over the span sh
 take a larger parcel, built behind scaffolding. During a replay, the bar of time shows where it
 is in the day along a rail, with a mark for each box in its colour: drag it to go back or forth, hold it, pause it
 and play it on with the same button, press the speed for two or four times faster, or press LIVE to go back to today; over several days, each midnight is marked on it. A workshop that grows onto a new lot
-while you watch is announced. Some days it rains in showers, the sun veiled; clouds cast their shadows by day, and a mist lies over the river at dawn. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. 
+while you watch is announced. The tab opens as a game does on its map: the camera comes down over the village (a click lands at once). Someone who asked their system for less motion gets a still village, where only what tells the work moves; one who asked for more contrast gets brighter text and opaque panels. Some days it rains in showers, the sun veiled; clouds cast their shadows by day, and a mist lies over the river at dawn. In October and November the forests turn red and gold, and a few leaves fall; in December a lit Christmas tree stands on the plaza. 
 Keys: R replays, the space bar shows the whole village, I shows or hides the activity layer, N and S press the news
 and the snow, / goes to a ledger's search, F shows the frames a second, D starts a showcase for a screen in the hall (the lands in turn, then the
 day replayed, until anything is touched), Escape closes the ledger; Tab goes from one workshop's sign to the next, and Enter opens its ledger.

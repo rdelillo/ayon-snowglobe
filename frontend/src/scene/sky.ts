@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { isRaining } from '../model/weather'
+import { isStill } from './stillness'
 import { copyOf } from '../art/kit'
 import { seasonOf } from '../model/season'
 import { sway } from './ground'
@@ -155,10 +156,12 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
   // Whether it rains is asked of the clock once in a while: it changes by the hour.
   let [isRainy, askedAt] = [false, -Infinity]
 
-  world.onFrame((seconds, delta) => {
+  world.onFrame((running, delta) => {
+    // Kept still, the weather hangs in the air as it was: nothing falls, drifts or sways.
+    const seconds = isStill() ? 0 : running
     const wind = windAt(seconds)
     snow.visible = world.isSnowing && world.distance < SNOW_WITHIN
-    if (seconds - askedAt > 10) [isRainy, askedAt] = [isRaining(new Date()), seconds]
+    if (running - askedAt > 10 || askedAt > running) [isRainy, askedAt] = [isRaining(new Date()), running]
     world.isRaining = isRainy && !world.isSnowing
     rain.visible = world.isRaining && world.distance < SNOW_WITHIN
     if (rain.visible) rain.position.copy(world.lookedAt).setY(-((seconds * RAIN_SPEED) % SNOW_HEIGHT))
@@ -169,7 +172,7 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     sway.uTime.value = seconds
     sway.uWind.value = wind
     clouds.forEach((cloud, index) => {
-      cloud.position.x += (0.15 + 0.4 * wind) * delta
+      if (!isStill()) cloud.position.x += (0.15 + 0.4 * wind) * delta
       if (cloud.position.x > max.x + 3) cloud.position.x = min.x - 3
       shadows[index].position.set(cloud.position.x, 0.04, cloud.position.z)
     })
