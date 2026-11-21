@@ -152,7 +152,7 @@ export function buildSite(world: World, project: Project): Site {
       const review = toWorld(village.tent)
       buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
-      digCanals(world, village.canals)
+      digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
       // It lies along the river, as it will leave: the canoe is drawn lying west to east.
