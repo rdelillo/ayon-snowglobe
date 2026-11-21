@@ -249,9 +249,9 @@ const SPEED_KEY = 'village-replay-speed'
 const pause = element('button', '', '⏸')
 pause.title = 'Pause the replay'
 const paces = SPEEDS.map((speed, nth) => {
-  const pace = element('button', '', '▶'.repeat(nth + 1))
-  pace.title = `Replay at ×${speed}`
-  return pace
+  const button = element('button', '', '▶'.repeat(nth + 1))
+  button.title = `Replay at ×${speed}`
+  return button
 })
 const speeds = element('div', 'speeds')
 speeds.append(pause, ...paces)
@@ -281,6 +281,8 @@ interface Timeline {
   onSeek: (fraction: number, isHeld: boolean) => void
   /** Told each change of speed. */
   onSpeed: (speed: number) => void
+  /** Told when the replay is paused, or goes on: it stays where it is. */
+  onPause: (isPaused: boolean) => void
   /** Each version, where it leaves along the bar, in its colour, its name and its workshop. */
   versions: { at: number; color: string; name: string; taskType: string | null }[]
   /** Told the workshop of the version pointed at on the bar, or none any more. */
@@ -300,7 +302,7 @@ function showSpeeds() {
 pause.onclick = () => {
   if (!current) return
   isPaused = !isPaused
-  current.onSeek(Number(track.value) / 1000, isPaused)
+  current.onPause(isPaused)
   showSpeeds()
 }
 paces.forEach((button, nth) => {
@@ -310,7 +312,7 @@ paces.forEach((button, nth) => {
     store(SPEED_KEY, String(SPEEDS[pace]))
     current.onSpeed(SPEEDS[pace])
     // A speed picked while paused goes on at that speed.
-    if (isPaused) current.onSeek(Number(track.value) / 1000, false)
+    if (isPaused) current.onPause(false)
     isPaused = false
     showSpeeds()
   }
@@ -325,6 +327,7 @@ export function offerTimeline(bar?: Timeline) {
   showSpeeds()
   if (!bar) {
     clock.textContent = hourAt(Date.now())
+    clock.title = ABOUT
     return
   }
   const { onSeek, onSpeed, versions, hourAt: momentAt, days, onPoint } = bar

@@ -188,7 +188,7 @@ export class VillageLife {
   /** Whether the village is shown since the start: its history plays first, from its first version. */
   private readonly isFromTheStart: boolean
   /** The history of the village while it plays: its milestones, how far it has gone, how fast, and each workshop's count by then. */
-  private history?: { milestones: Milestone[]; next: number; elapsed: number; speed: number; isPaused: boolean; counts: Map<string, number> }
+  private history?: { milestones: Milestone[]; next: number; elapsed: number; length: number; speed: number; isPaused: boolean; counts: Map<string, number>; seek: (fraction: number) => void }
   /** The layer of the map shown: the ground of the workshops is lit by what it counts. */
   private layer: Layer = ''
   /** The folders the view is narrowed to, as picked in AYON's tree beside the tab; none for the whole project. */
@@ -305,7 +305,7 @@ export class VillageLife {
         // At the end of the working day, the card of the day comes by itself, once: as a game sums up its period.
         const hour = new Date().getHours()
         const { endOfDay } = this.rules
-        if (this.span === 'live' && hour >= endOfDay && this.openedAt < endOfDay && !this.isEveningTold && this.isTold && !this.timelapse && !this.replaying && this.areFatesTold && !document.hidden) {
+        if (this.span === 'live' && hour >= endOfDay && this.openedAt < endOfDay && !this.isEveningTold && this.isTold && !this.timelapse && !this.history && !this.replaying && this.areFatesTold && !document.hidden) {
           this.isEveningTold = true
           this.showDayCard()
         }
@@ -328,7 +328,7 @@ export class VillageLife {
     const { project, since, publishes } = this.village
     // Not a day that is over, as in a tab left open past midnight; nor one whose replay the player did not see through.
     const isToday = since === new Date().setHours(0, 0, 0, 0)
-    if (!this.isTold || this.hasLeft || !isToday || this.replaying) return
+    if (!this.isTold || this.hasLeft || !isToday || this.replaying || this.isFromTheStart) return
     remember(project, { at: Date.now(), upTo: publishes.at(-1)?.publishedAt ?? 0 })
   }
 
@@ -342,8 +342,11 @@ export class VillageLife {
 
   /** A span picked in the replay menu: the one shown is seen again from its start, another is shown instead. */
   private pickSpan(span: Span) {
+    // Live during the history: the village of today is there already.
+    if (this.history && span === 'live') return this.endHistory()
     // Since the start is played again from its start, as any other span.
     if (span !== this.shownSpan || span === 'all') return this.leave(() => this.onSpan(span))
+    if (this.timelapse) return this.seek(0, false)
     if (this.village.publishes.length > 1) return this.replayDay()
     warn(`Not enough versions ${this.words} to replay.`)
   }
@@ -719,9 +722,13 @@ export class VillageLife {
       // Any key but D hands the village back from the showcase.
       if (key !== 'd' && showing) stopShowcase()
       if (key === 'r' && this.replaying === 0 && !this.history && this.stock) this.pickSpan(this.span)
-      else if ((key === 'arrowleft' || key === 'arrowright') && this.timelapse) {
-        const { at, lasts } = this.timelapse
-        this.seek(Math.min(1, Math.max(0, at / lasts + (key === 'arrowleft' ? -ARROW_STEP : ARROW_STEP))), false)
+      else if ((key === 'arrowleft' || key === 'arrowright') && (this.timelapse || this.history)) {
+        const step = key === 'arrowleft' ? -ARROW_STEP : ARROW_STEP
+        if (this.history) this.history.seek(Math.min(1, Math.max(0, this.history.elapsed / this.history.length + step)))
+        else {
+          const { at, lasts } = this.timelapse!
+          this.seek(Math.min(1, Math.max(0, at / lasts + step)), false)
+        }
       } else if (key === ' ') {
         event.preventDefault()
         if (this.ledger) dismissLedger()
@@ -843,7 +850,7 @@ export class VillageLife {
 
   /** See the day again from its start: the pile empties, and the versions of the day come in once more. */
   private replayDay() {
-    if (this.replaying) return
+    if (this.replaying || this.history) return
     // The day was seen through once: leaving in the middle of seeing it again must not forget that.
     this.rememberSeen()
     clearFeed()
@@ -918,20 +925,23 @@ export class VillageLife {
       const inReview = isOver ? ofIt.filter((publish) => publish.inReview).length : 0
       const value = layer === 'sentBack' ? sentBack : layer === 'review' ? inReview : made
       const heat = heatFor(made, SPANS[this.span].days)
-      const color = !value ? undefined : layer === 'activity' ? HEAT_COLORS[heat - 1] : layer === 'sentBack' ? SENT_BACK_COLOR : layer === 'review' ? REVIEW_COLOR : undefined
+      // While the history plays, the village is as it was then: nothing of today shows on it.
+      const color = !value || this.history ? undefined : layer === 'activity' ? HEAT_COLORS[heat - 1] : layer === 'sentBack' ? SENT_BACK_COLOR : layer === 'review' ? REVIEW_COLOR : undefined
       this.growth.light(taskType, color)
       // Someone at work there now: its door glows warm, as a lit window.
       const { spot, gate } = this.setting.site.village.departments.get(taskType)!
-      this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !!sessions.get(taskType)?.length)
+      this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !this.history && !!sessions.get(taskType)?.length)
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut })
-      // A workshop not built yet in the history has no sign either.
-      sign.hidden = !!this.history && !this.history.counts.get(taskType)
+      // While the history plays, the signs, which say today, give way to it.
+      sign.hidden = !!this.history
     }
     // The whole count, also of versions of no workshop; what became of the versions is told at the end of a replay.
     const tally = tallyOf(publishes, this.rules)
     const fate = (count: number) => (isOver ? ` · ${count}${cut}` : ' · told at the end of the replay')
     showLegend(
-      layer === 'activity'
+      this.history
+        ? ''
+        : layer === 'activity'
         ? `Activity · versions ${this.words}${this.where()}`
         : layer === 'sentBack'
           ? `Sent back ${this.words}${this.where()}${fate(tally.sentBack)}`
@@ -1185,18 +1195,20 @@ export class VillageLife {
   private async playHistory() {
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
     const firsts = await fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch(() => undefined)
-    if (this.hasLeft) return
+    // Left meanwhile, or the day replayed instead (as from the showcase): no history over it.
+    if (this.hasLeft || this.timelapse) return
     if (!firsts) return warn('The history of the village could not be read.')
     const milestones = [...firsts]
       .flatMap(([taskType, times]) => [1, ...LOT_STEPS].filter((count) => times.length >= count).map((count) => ({ at: times[count - 1], taskType, count })))
       .sort((one, other) => one.at - other.at)
     if (!milestones.length) return announce('No version yet: the village is still to be built.')
-    const history = { milestones, next: 0, elapsed: 0, speed: 1, isPaused: false, counts: new Map<string, number>() }
+    const length = (milestones.length + 1) * HISTORY_STEP_MS
+    const history = { milestones, next: 0, elapsed: 0, length, speed: 1, isPaused: false, counts: new Map<string, number>(), seek: (fraction: number) => seekTo(fraction, history.isPaused) }
     this.history = history
     this.isGrowthTold = false
     const dateOf = (time: number) => new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
     /** The village as it was after its first `count` milestones; the last of them told when it is seen happening. */
-    const reach = (count: number, isSeen: boolean) => {
+    const reach = (count: number, isSeen: boolean, isAtOnce = false) => {
       history.counts = new Map(milestones.slice(0, count).map(({ taskType, count }) => [taskType, count]))
       const last = milestones[count - 1]
       if (isSeen && last) {
@@ -1204,25 +1216,29 @@ export class VillageLife {
         this.world.float('▲', this.growth.middleOf(last.taskType).setY(2.4), this.setting.wrappingOf(last.taskType))
       }
       showReplayClock(dateOf((last ?? milestones[0]).at), `${count} of ${milestones.length} steps of the village's history`)
+      // At its very start, the village is bare at once: its workshops do not shrink away before rising.
+      if (isAtOnce) this.growth.show(history.counts, undefined, true, true)
       this.showSigns()
     }
-    const length = (milestones.length + 1) * HISTORY_STEP_MS
+    const seekTo = (fraction: number, isHeld: boolean) => {
+      history.elapsed = fraction * length
+      history.next = Math.min(milestones.length, Math.floor(history.elapsed / HISTORY_STEP_MS))
+      history.isPaused = isHeld
+      moveTimeline(fraction)
+      reach(history.next, false)
+      if (!isHeld && fraction >= 1) this.endHistory()
+    }
     offerTimeline({
-      onSeek: (fraction, isHeld) => {
-        history.elapsed = fraction * length
-        history.next = Math.min(milestones.length, Math.floor(history.elapsed / HISTORY_STEP_MS))
-        history.isPaused = isHeld
-        reach(history.next, false)
-        if (!isHeld && fraction >= 1) this.endHistory()
-      },
+      onSeek: seekTo,
       onSpeed: (speed) => (history.speed = speed),
+      onPause: (isPaused) => (history.isPaused = isPaused),
       versions: milestones.map(({ taskType, count }, nth) => ({ at: ((nth + 1) * HISTORY_STEP_MS) / length, color: this.setting.wrappingOf(taskType), name: `${taskType} · ${versions(count)}`, taskType })),
       onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
       days: [],
       hourAt: (fraction) => dateOf(milestones[Math.min(milestones.length - 1, Math.max(0, Math.floor((fraction * length) / HISTORY_STEP_MS) - 1))].at),
     })
     this.updateHud()
-    reach(0, false)
+    reach(0, false, true)
     const stop = this.world.onFrame((_seconds, delta) => {
       if (this.history !== history) return stop()
       // A hidden tab waits: a history is to be seen.
@@ -1237,6 +1253,8 @@ export class VillageLife {
   /** The history has played: the village is today's, live. */
   private endHistory() {
     if (!this.history) return
+    // Without the count to date from AYON, the village stays as its history left it, every workshop built.
+    if (!this.madeBefore) this.growth.show(this.history.counts)
     this.history = undefined
     // The village of today, after its history, is no growth seen live.
     this.isGrowthTold = false
@@ -1296,6 +1314,7 @@ export class VillageLife {
     offerTimeline({
       onSeek: (fraction, isHeld) => this.seek(fraction, isHeld),
       onSpeed: (speed) => this.pace(speed),
+      onPause: (isPaused) => this.hold(isPaused),
       versions: queue.map(({ publish, delay }) => ({ at: delay / lasts, color: this.setting.wrappingOf(publish.taskType), name: publish.name, taskType: publish.taskType })),
       onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
       hourAt: (fraction) => clockIn(this.span, replayedTime(course, fraction * lasts, lasts)),
@@ -1331,6 +1350,17 @@ export class VillageLife {
     if (!timelapse) return
     timelapse.from = Date.now() - timelapse.at / speed
     timelapse.speed = speed
+  }
+
+  /** The player paused the replay, or let it go on: from where it is, nothing else moves. */
+  private hold(isPaused: boolean) {
+    const timelapse = this.timelapse
+    if (!timelapse) return
+    if (isPaused) timelapse.paused = timelapse.at
+    else {
+      timelapse.paused = undefined
+      timelapse.from = Date.now() - timelapse.at / timelapse.speed
+    }
   }
 
   /**

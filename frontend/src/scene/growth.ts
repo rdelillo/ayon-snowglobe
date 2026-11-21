@@ -143,7 +143,7 @@ export class Growth {
    * Show each workshop at the size of what it made to date; `made` gives the count of each. `onGrown` is told of each
    * that takes more lots. `isFromNothing`: a workshop that made nothing is not built yet, as at the start of its history.
    */
-  show(made: Map<string, number>, onGrown: (taskType: string, lots: number, count: number) => void = () => {}, isFromNothing = false) {
+  show(made: Map<string, number>, onGrown: (taskType: string, lots: number, count: number) => void = () => {}, isFromNothing = false, isAtOnce = false) {
     for (const [taskType, workshop] of this.workshops) {
       const count = made.get(taskType) ?? 0
       const isBuilt = !isFromNothing || count > 0
@@ -165,7 +165,10 @@ export class Growth {
         shown.isBuilt = isBuilt
       }
       const size = !isBuilt ? 0.01 : lots ? MAIN[lots] : sizeFor(count)
-      if (size !== shown.size) this.grow(workshop.resize, shown.size, size)
+      if (size !== shown.size) {
+        if (isAtOnce) workshop.resize(size)
+        else this.grow(workshop.resize, shown.size, size)
+      }
       shown.size = size
       this.onSize(taskType, toWorld(workshop.spot, workshop.height * size))
     }

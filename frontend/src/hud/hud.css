@@ -281,6 +281,10 @@
   background: var(--hover);
 }
 
+#timeline .spans button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
 /* The rail the knob runs on, with the marks of the versions along it. */
 #timeline .rail {
   position: relative;
@@ -676,16 +680,6 @@ textarea:focus-visible {
   color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
-}
-
-#tools > button:disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-/* Replaying another span: pressed and waiting, its picture still readable on the gold. */
-#tools > button:disabled[aria-pressed='true'] {
-  color: #2a1d1299;
 }
 
 /*
