@@ -14,15 +14,16 @@ const MOST_LINES = 2
  */
 export function announce(news: string, onClick?: () => void, at = Date.now(), onPoint?: (isOn: boolean) => void) {
   const line = document.createElement('p')
-  line.textContent = `${hourAt(at)}  ${news}`
+  // The hour first, small and golden, then the news.
+  line.append(Object.assign(document.createElement('time'), { textContent: hourAt(at) }), news)
   if (onClick) line.className = 'clickable'
   line.onclick = onClick ?? null
   if (onPoint) {
     line.onpointerenter = () => onPoint(true)
     line.onpointerleave = () => onPoint(false)
   }
-  // The stylesheet fades a line out; it is then taken away.
-  line.onanimationend = () => line.remove()
+  // The stylesheet slides a line in, and later fades it out; it is then taken away.
+  line.onanimationend = (event) => event.animationName === 'feed-out' && line.remove()
   feed.prepend(line)
   while (feed.children.length > MOST_LINES) feed.lastElementChild!.remove()
 }

@@ -10,18 +10,39 @@
   pointer-events: none;
 }
 
+/* Each piece of news: a quiet bubble of dark glass, as the tools are, that slides in, stays a while, then fades. */
 #feed p {
+  align-self: flex-start;
   margin: 0;
-  padding: 4px 10px;
-  font-size: 14px;
-  color: #3d2a1a;
-  background: #f1e2b8;
-  border: 2px solid #3d2a1a;
-  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #fff6dc;
+  background: #2a1d12a6;
+  border: 1px solid #fff6dc26;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px #0000002e;
+  backdrop-filter: blur(4px);
   /* A long piece of news folds onto a second line. */
   overflow-wrap: anywhere;
-  /* Shown for a while, then gone. */
-  animation: feed-out 1s ease-in 25s forwards;
+  animation:
+    feed-in 0.35s ease-out,
+    feed-out 1s ease-in 25s forwards;
+}
+
+/* The hour, small and golden, before the news. */
+#feed time {
+  margin-right: 8px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #ffd75e;
+}
+
+@keyframes feed-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
 }
 
 @keyframes feed-out {
@@ -30,16 +51,20 @@
   }
 }
 
-/* A piece of news that leads somewhere. */
+/* A piece of news that leads somewhere: it answers the pointer. */
 #feed p.clickable {
   pointer-events: auto;
   cursor: pointer;
-  text-decoration: underline dotted;
+}
+
+#feed p.clickable:hover {
+  background: #2a1d12e6;
+  border-color: #ffd75e80;
 }
 
 /* The latest piece of news stays until another comes. */
 #feed p:first-child {
-  animation: none;
+  animation: feed-in 0.35s ease-out;
 }
 
 /* Hidden with the news button: the bubbles no longer show. */
