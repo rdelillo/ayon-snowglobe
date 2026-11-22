@@ -44,9 +44,17 @@ const GATE_LAMP_CAP = new THREE.ConeGeometry(0.075, 0.05, 4).rotateY(Math.PI / 4
 const LAMP_GLASS = new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffd9a0, emissiveIntensity: 0.35 })
 const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x9a7248, flatShading: true })
 const [GATE_BRASS, GATE_STONE] = [0xc4a05c, 0xd9ccb2].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }))
-const DUCK = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: true })
-const BEAK = new THREE.MeshStandardMaterial({ color: 0xff9a3c, flatShading: true })
-const [DUCK_BODY, DUCK_HEAD, DUCK_BEAK] = [new THREE.SphereGeometry(0.09, 6, 4).scale(1.3, 0.8, 1), new THREE.SphereGeometry(0.05, 6, 4), new THREE.ConeGeometry(0.02, 0.05, 4).rotateZ(-Math.PI / 2)]
+/**
+ * A duck is a carved decoy, as one set on a shelf: a body of pale lacquered wood with a raised tail, a head of fawn
+ * leather, a brass bill. It heads east (+x) as drawn.
+ */
+const [DUCK_WOOD, DUCK_LEATHER] = [0xe9dcc0, 0xa87444].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.55 }))
+/** A duck turns back this far after the start of its canal and this far before its end, where the water stops under the paving of a square. */
+const [DUCK_CLEAR, DUCK_SHORT] = [0.3, 1.1]
+const DUCK_BODY = new THREE.SphereGeometry(0.085, 14, 10).scale(1.45, 0.72, 0.9)
+const DUCK_TAIL = new THREE.ConeGeometry(0.04, 0.1, 10).scale(1, 1, 0.6).rotateZ(1.05).translate(-0.115, 0.04, 0)
+const DUCK_HEAD = new THREE.SphereGeometry(0.043, 12, 8).translate(0.085, 0.09, 0)
+const DUCK_BILL = new THREE.ConeGeometry(0.02, 0.06, 8).scale(1, 1, 1.5).rotateZ(-Math.PI / 2).translate(0.145, 0.083, 0)
 /** A plain material of a colour, made once per colour: the enamel of the gates. */
 const plain = new Map<number, THREE.Material>()
 const plainOf = (color: number) => {
@@ -129,21 +137,16 @@ export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number)
 export function letDucksSwim(world: World, canals: Hex[][]) {
   canals.forEach((canal, nth) => {
     const line = courseOf(canal)
-    const duck = world.add(new THREE.Group().add(new THREE.Mesh(DUCK_BODY, DUCK)))
-    const head = new THREE.Mesh(DUCK_HEAD, DUCK)
-    head.position.set(0.1, 0.08, 0)
-    const beak = new THREE.Mesh(DUCK_BEAK, BEAK)
-    beak.position.set(0.16, 0.08, 0)
-    duck.add(head, beak)
+    const duck = world.add(new THREE.Group().add(new THREE.Mesh(DUCK_BODY, DUCK_WOOD), new THREE.Mesh(DUCK_TAIL, DUCK_WOOD), new THREE.Mesh(DUCK_HEAD, DUCK_LEATHER), new THREE.Mesh(DUCK_BILL, GATE_BRASS)))
     const [length, heading] = [line.getLength(), new THREE.Vector3()]
     world.onFrame((running) => {
       const seconds = isStill() ? 0 : running
       // There and back along the canal, slowly.
-      const along = (Math.sin(seconds * (0.25 / Math.max(1, length / 4)) + nth * 2) + 1) / 2
+      const along = THREE.MathUtils.lerp(DUCK_CLEAR / length, 1 - DUCK_SHORT / length, (Math.sin(seconds * (0.25 / Math.max(1, length / 4)) + nth * 2) + 1) / 2)
       line.getPointAt(along, duck.position)
       line.getTangentAt(along, heading)
       const goingOut = Math.cos(seconds * (0.25 / Math.max(1, length / 4)) + nth * 2) > 0
-      duck.position.y = 0.06 + Math.sin(seconds * 3 + nth) * 0.01
+      duck.position.y = 0.05 + Math.sin(seconds * 1.2 + nth) * 0.006
       duck.rotation.y = Math.atan2(-heading.z, heading.x) + (goingOut ? 0 : Math.PI)
     })
   })
