@@ -86,3 +86,13 @@ describe('the names of the workshops', () => {
     expect(nameLingers(14, 1)).toBe(0)
   })
 })
+
+describe('names while arriving', () => {
+  it('shows none from outside, all by landing, the nearest first', async () => {
+    const { nameArriving } = await import('./view')
+    expect(nameArriving(0, 1)).toBe(0)
+    expect(nameArriving(0, 0)).toBe(0)
+    expect(nameArriving(0.95, 0)).toBe(1)
+    expect(nameArriving(0.7, 1)).toBeGreaterThan(nameArriving(0.7, 0))
+  })
+})

@@ -8,7 +8,7 @@ import { followFolders, type Session } from '../ayon/session'
 import { announce, clearFeed, warn } from '../hud/feed'
 import { awaitSpan, moveTimeline, offerLayers, offerReplay, offerTimeline, showLegend, showReplayClock, type Layer } from '../hud/hud'
 import { showName, versions, writePlate, writeSign } from '../hud/sign'
-import { nameLingers, nameShown } from '../model/view'
+import { nameArriving, nameLingers, nameShown } from '../model/view'
 import { closeLedger, dismissLedger, fillLedger, openLedger, type Overview } from '../hud/ledger'
 import { LOT_STEPS } from '../model/growth'
 import { distance, downriver, keyOf, neighbours } from '../model/layout'
@@ -979,8 +979,7 @@ export class VillageLife {
     // Seen whole from outside, the globe is an object: its names wait for the camera to come down into the village.
     let landedAt: number | undefined
     world.onFrame((seconds) => {
-      if (world.isArriving) return
-      landedAt ??= seconds
+      if (!world.isArriving) landedAt ??= seconds
       const eye = world.camera.position
       const far = [...this.signSpots.values()].map((spot) => spot.distanceTo(eye))
       const [nearest, farthest] = [Math.min(...far), Math.max(...far)]
@@ -988,7 +987,9 @@ export class VillageLife {
       for (const taskType of this.signSpots.keys()) {
         const distance = far[nth++]
         const nearness = farthest > nearest ? (farthest - distance) / (farthest - nearest) : 1
-        showName(this.signs.get(taskType)!, Math.max(nameShown(distance, world.homeDistance), nameLingers(seconds - landedAt, nearness)))
+        // Coming down, the names fade in one by one; landed, they linger a while, then show only from close.
+        const shown = landedAt === undefined ? nameArriving(world.arrived, nearness) : Math.max(nameShown(distance, world.homeDistance), nameLingers(seconds - landedAt, nearness))
+        showName(this.signs.get(taskType)!, shown)
       }
     })
     if (!isHintTold) announce('Point at anything to learn more; point at the clock for the keys.')

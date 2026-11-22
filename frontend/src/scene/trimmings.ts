@@ -221,6 +221,50 @@ export function christmasTree(world: World, at: THREE.Vector3) {
 }
 
 /**
+ * The eaves of a building as it stands: on each of its long sides, the line where its roof overhangs, a little out
+ * from it, from one end to the other. Read from the points of its model, once.
+ */
+export function eavesOf(building: THREE.Object3D, out = 0.04): [THREE.Vector3, THREE.Vector3][] {
+  // Its parents too: it may stand in a group set in place just before.
+  building.updateWorldMatrix(true, true)
+  const toBuilding = building.matrixWorld.clone().invert()
+  const points: THREE.Vector3[] = []
+  building.traverse((part) => {
+    const position = (part as THREE.Mesh).isMesh ? (part as THREE.Mesh).geometry.getAttribute('position') : undefined
+    if (!position) return
+    const toLocal = toBuilding.clone().multiply(part.matrixWorld)
+    for (let nth = 0; nth < position.count; nth += 3) points.push(new THREE.Vector3().fromBufferAttribute(position, nth).applyMatrix4(toLocal))
+  })
+  const box = new THREE.Box3().setFromPoints(points)
+  const [wide, deep] = [box.max.x - box.min.x, box.max.z - box.min.z]
+  // The roof runs along the longer side; its eaves are the points furthest out across it, the highest of them.
+  const across = wide <= deep ? 'x' : 'z'
+  const along = across === 'x' ? 'z' : 'x'
+  const reach = (box.max[across] - box.min[across]) * 0.03
+  return ([box.min[across], box.max[across]] as const).map((edge): [THREE.Vector3, THREE.Vector3] => {
+    const side = points.filter((point) => Math.abs(point[across] - edge) < reach)
+    const height = Math.max(...side.map((point) => point.y))
+    const end = (at: number) => new THREE.Vector3().setComponent(across === 'x' ? 0 : 2, edge + Math.sign(edge) * out).setComponent(along === 'x' ? 0 : 2, at * 0.92).setY(height - 0.03).applyMatrix4(building.matrixWorld)
+    return [end(box.min[along]), end(box.max[along])]
+  })
+}
+
+/** A fir garland: small dark sprigs along a swag, a warm bulb among them now and then. */
+const [SPRIG, SPRIG_GREEN] = [new THREE.IcosahedronGeometry(0.06, 0), new THREE.MeshStandardMaterial({ color: 0x2c4630, roughness: 0.9, flatShading: true })]
+export function hangFirGarland(world: World, from: THREE.Vector3, to: THREE.Vector3, sag = 0.25) {
+  const count = Math.max(6, Math.round(from.distanceTo(to) / 0.07))
+  const at = (share: number) => from.clone().lerp(to, share).setY(THREE.MathUtils.lerp(from.y, to.y, share) - sag * 4 * share * (1 - share))
+  const sprigs = world.add(new THREE.InstancedMesh(SPRIG, SPRIG_GREEN, count + 1))
+  for (let nth = 0; nth <= count; nth++) {
+    const turn = new THREE.Euler(nth * 1.3, nth * 2.1, nth * 0.7)
+    sprigs.setMatrixAt(nth, new THREE.Matrix4().compose(at(nth / count), new THREE.Quaternion().setFromEuler(turn), new THREE.Vector3(1, 1, 1).multiplyScalar(0.8 + 0.4 * ((nth * 7) % 5) / 5)))
+  }
+  sprigs.castShadow = true
+  // Its bulbs: the garland of lights hung along the same swag, a touch in front.
+  stringGarlands(world, [[from, to]], { withPosts: false, sag })
+}
+
+/**
  * A garland of lights: slim brass posts this tall, a dark wire that hangs this much between two of them, a small bulb
  * every so far along it. Warm white and pale gold only.
  */
@@ -231,17 +275,20 @@ const GARLAND_BULB = new THREE.SphereGeometry(0.032, 8, 6)
 /** A bulb by day, barely seen, and by night, lit; it breathes by this much, very slowly: it never blinks. */
 const [BULB_BY_DAY, BULB_BY_NIGHT, BULB_BREATH] = [new THREE.Color(0xd9c9a4), new THREE.Color(0xffe6b8), 0.08]
 
-/** String garlands of lights between posts, each span from one foot to the other: all drawn together. */
-export function stringGarlands(world: World, spans: [THREE.Vector3, THREE.Vector3][]) {
+/**
+ * String garlands of lights between posts, each span from one foot to the other: all drawn together. Without posts,
+ * the spans are hung as they are, as under the eaves of a roof, sagging `sag` in their middle.
+ */
+export function stringGarlands(world: World, spans: [THREE.Vector3, THREE.Vector3][], { withPosts = true, sag = GARLAND.sag } = {}) {
   if (!spans.length) return
   const feet = new Map(spans.flat().map((foot) => [foot.toArray().join(), foot]))
-  for (const shape of [GARLAND_POST, GARLAND_CAP]) {
+  for (const shape of withPosts ? [GARLAND_POST, GARLAND_CAP] : []) {
     const posts = world.add(new THREE.InstancedMesh(shape, BRUSHED_BRASS, feet.size))
     ;[...feet.values()].forEach((foot, nth) => posts.setMatrixAt(nth, new THREE.Matrix4().setPosition(foot)))
     posts.castShadow = true
   }
   // Where the wire hangs, `share` of the way along a span: lowest in the middle.
-  const hung = ([from, to]: THREE.Vector3[], share: number) => from.clone().lerp(to, share).setY(THREE.MathUtils.lerp(from.y, to.y, share) + GARLAND.post - GARLAND.sag * 4 * share * (1 - share))
+  const hung = ([from, to]: THREE.Vector3[], share: number) => from.clone().lerp(to, share).setY(THREE.MathUtils.lerp(from.y, to.y, share) + (withPosts ? GARLAND.post : 0) - sag * 4 * share * (1 - share))
   const wire = spans.flatMap((span) => Array.from({ length: 16 }, (_, nth) => [hung(span, nth / 16), hung(span, (nth + 1) / 16)]).flat())
   world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), GARLAND_WIRE))
   const hangs = spans.flatMap((span) => {

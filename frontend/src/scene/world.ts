@@ -342,6 +342,8 @@ export class World {
   ground = { centre: new THREE.Vector3(), reach: Infinity }
   /** Whether the camera is still on its way in from outside the globe. */
   isArriving = false
+  /** How far the camera has come down on arriving, from 0 outside the globe to 1 landed. */
+  arrived = 1
   /** While a day is replayed, the light is that of the hour replayed: the real hour waits. */
   isLightHeld = false
   /** Whether the camera is the director's: it turns on its own and goes to what happens. */
@@ -680,6 +682,7 @@ export class World {
       const progress = THREE.MathUtils.clamp(((seconds - start) * 1000) / ARRIVAL_MS, 0, 1)
       const moved = Math.max(0, (progress - ARRIVAL_REST) / (1 - ARRIVAL_REST))
       const eased = moved * moved * (3 - 2 * moved)
+      this.arrived = eased
       const [turn, tilt] = [heading + ARRIVAL_TURN * (1 - eased), THREE.MathUtils.lerp(ARRIVAL_TILT, TILT, eased)]
       this.bearing.set(Math.sin(turn) * Math.sin(tilt), Math.cos(tilt), Math.cos(turn) * Math.sin(tilt))
       this.lookAt(whole.clone().lerp(centre, eased), high * (low / high) ** eased)

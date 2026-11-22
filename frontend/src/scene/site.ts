@@ -8,7 +8,7 @@ import { BRUSHED_BRASS, LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
-import { dyed, flame, flags, hearth, stringGarlands } from './trimmings'
+import { dyed, eavesOf, flame, flags, hangFirGarland, hearth, stringGarlands } from './trimmings'
 import { addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
@@ -363,9 +363,23 @@ export function buildSite(world: World, project: Project): Site {
       church.rotation.y = churchTurn(village)
       const landmark = world.add(new THREE.Group().add(church))
       landmark.position.copy(toWorld(village.church))
+      // Warm lights along the Studio's eaves, as on a house at Christmas: hung loosely, without posts.
+      stringGarlands(world, eavesOf(church), { withPosts: false, sag: 0.12 })
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
       buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
+      // A fir garland swags across the warehouse's front, under its eaves, its door in the middle.
+      {
+        const front = copyOf('warehouse')
+        front.position.copy(warehouseAt(village))
+        front.rotation.y = Math.atan2(middle.x - store.x, middle.z - store.z)
+        const [left, right] = eavesOf(front, 0)
+        // The ends of the two eaves on the side towards the chapel: the front.
+        const near = (eave: THREE.Vector3[]) => eave.reduce((one, other) => (one.distanceTo(middle) < other.distanceTo(middle) ? one : other))
+        const [one, other] = [near(left), near(right)]
+        const outwards = middle.clone().sub(store).setY(0).normalize().multiplyScalar(0.06)
+        hangFirGarland(world, one.clone().add(outwards).setY(one.y - 0.08), other.clone().add(outwards).setY(other.y - 0.08), 0.3)
+      }
       // Each small square is one picture, turned to the street it opens on: a bench facing the street, firs behind
       // it, an old one or three young ones, and a lantern beside it. On the first square the one cat of the village
       // sleeps on its barrels where the bench would be.

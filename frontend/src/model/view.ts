@@ -36,6 +36,12 @@ export const nameShown = (distance: number, home: number) => 1 - smoothstep(dist
  */
 const [NAMES_S, NAMES_GO_OVER_S, NAME_FADES_S] = [10, 2.5, 0.9]
 /** How much of a name still shows `seconds` after the village opened: `nearness` is 0 for the farthest name, 1 for the nearest. */
+/**
+ * How much of a name shows while the camera comes down into the globe, `arrived` from 0 to 1: none from outside, then
+ * each fades in over the last part of the descent, the nearest to the camera first, so that none appears all at once.
+ */
+export const nameArriving = (arrived: number, nearness: number) => smoothstep(arrived, 0.5 + 0.25 * (1 - nearness), 0.72 + 0.23 * (1 - nearness))
+
 export const nameLingers = (seconds: number, nearness: number) => 1 - smoothstep(seconds, NAMES_S + NAMES_GO_OVER_S * nearness, NAMES_S + NAMES_GO_OVER_S * nearness + NAME_FADES_S)
 
 /** Of `sights`, the one the director visited longest ago, the first of those never visited: `visited` says at which visit each last was. */
