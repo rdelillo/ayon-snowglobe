@@ -20,12 +20,35 @@ const [DRONE_BODY, DRONE_ARM, DRONE_ROTOR] = [new THREE.BoxGeometry(0.22, 0.08, 
 /** Where a moving thing heads, reused from one picture to the next. */
 const heading = new THREE.Vector3()
 
-/** A load slides down a cable from a roof to the pile, hanging under its pulley; the cable is gone once it has arrived. */
-export function zipline(world: World, from: THREE.Vector3, to: THREE.Vector3, load: THREE.Object3D, inHaste: boolean, onArrival: () => void) {
+/** The line of a zipline from a roof to the pile, sagging in its middle. */
+function lineOf(from: THREE.Vector3, to: THREE.Vector3): THREE.QuadraticBezierCurve3 {
   const middle = from.clone().lerp(to, 0.5)
   middle.y -= SAG
-  const line = new THREE.QuadraticBezierCurve3(from, middle, to)
-  const cable = world.add(new THREE.Mesh(new THREE.TubeGeometry(line, 16, 0.015, 4), CABLE))
+  return new THREE.QuadraticBezierCurve3(from.clone(), middle, to.clone())
+}
+
+/** A roof lower than this is a workshop not built yet: no cable is strung from it. */
+const STRUNG_FROM = 0.5
+
+/**
+ * The cable of a workshop's zipline, strung for good from its roof to the pile, as a real one is: `roof` moves as the
+ * building grows, and the cable with it.
+ */
+export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3) {
+  const cable = world.add(new THREE.Mesh(new THREE.BufferGeometry(), CABLE))
+  const strung = new THREE.Vector3(NaN)
+  world.onFrame(() => {
+    if (strung.equals(roof)) return
+    strung.copy(roof)
+    cable.visible = roof.y > STRUNG_FROM
+    cable.geometry.dispose()
+    cable.geometry = new THREE.TubeGeometry(lineOf(roof, to), 16, 0.015, 4)
+  })
+}
+
+/** A load slides down its workshop's cable from the roof to the pile, hanging under its pulley. */
+export function zipline(world: World, from: THREE.Vector3, to: THREE.Vector3, load: THREE.Object3D, inHaste: boolean, onArrival: () => void) {
+  const line = lineOf(from, to)
   const pulley = new THREE.Mesh(PULLEY, DARK)
   load.position.y = -0.42
   const rider = world.add(new THREE.Group().add(pulley, load))
@@ -41,8 +64,6 @@ export function zipline(world: World, from: THREE.Vector3, to: THREE.Vector3, lo
     if (age < 1) return
     stop()
     world.remove(rider)
-    world.remove(cable)
-    cable.geometry.dispose()
     onArrival()
   })
 }

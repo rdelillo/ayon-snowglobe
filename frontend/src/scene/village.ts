@@ -17,7 +17,7 @@ import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
 import { inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
-import { carryIn, showArrival, showFate, type Setting } from './life'
+import { carryIn, showArrival, showFate, stringCables, type Setting } from './life'
 import { ANNEXES, Growth } from './growth'
 import { heatFor } from '../model/growth'
 import { Projection } from './screen'
@@ -26,7 +26,7 @@ import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Walkers } from './walkers'
-import { Stock } from './pile'
+import { Stock, warehouseAt } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
 import { REVIEW_SCALE, type Site } from './site'
@@ -710,10 +710,13 @@ export class VillageLife {
     }
     offer(place.church, 'Church', () => true, () => `Church · ${this.project.name}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
     // The warehouse, with its pile in front: it opens on the list of the day's versions, those still waiting included.
+    // Pointed at, it is gilded as a workshop is, the whole of it: it says it can be opened.
+    const [store, middle] = [toWorld(place.warehouse), toWorld(place.church)]
+    const warehouse = { name: 'warehouse', at: warehouseAt(place), turn: Math.atan2(middle.x - store.x, middle.z - store.z), size: 1 }
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const waiting = this.inView.publishes.filter(({ id }) => this.waiting.has(id)).length
       return `Warehouse · ${this.counted(count - waiting)}${waiting ? ` · ${waiting} waiting` : ''}`
-    }, undefined, undefined, () => ({ height: 1.5 }), false, false)
+    }, undefined, undefined, () => ({ shapes: [warehouse], height: heightOf(warehouse.name) }), false, false)
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)} in review`
     }, undefined, undefined, () => ({ height: 2.6 }))
@@ -888,6 +891,8 @@ export class VillageLife {
       this.signSpots.get(taskType)?.copy(top).setY(top.y + 0.4)
     })
     this.undo.push(() => this.growth.undo())
+    // The ziplines' cables are strung for good, from each roof as it grows.
+    stringCables(this.setting)
     // The secrets: fireworks for who types the code, and now and then a fox in the streets.
     this.undo.push(
       watchSecret(() => {

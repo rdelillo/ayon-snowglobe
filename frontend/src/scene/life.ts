@@ -6,7 +6,7 @@ import { keyOf, route, type Hex, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import type { Harbour } from './harbour'
-import { flyDrone, zipline } from './transports'
+import { flyDrone, stringCable, zipline } from './transports'
 import { pileAt, warehouseAt } from './pile'
 import { floatDown } from './canals'
 import type { Site } from './site'
@@ -48,6 +48,20 @@ const WAYS = ['cart', 'zipline'] as const
 const [HARVEST_RIBBON, SENT_BACK_RED] = ['#b5482f', '#c8452f']
 /** A workshop at work throws this many sparks, for this many seconds. */
 const [SPARKS, SPARKS_S] = [12, 0.8]
+
+/** How a workshop sends its boxes to the pile, always the same: on a cart, or down a zipline from its roof. */
+const wayOf = (village: Setting['site']['village'], taskType: string) => WAYS[[...village.departments.keys()].indexOf(taskType) % WAYS.length]
+
+/** String the cables of the workshops that send their work down a zipline: there for good, not only while a box rides. */
+export function stringCables({ world, site, roofs }: Setting) {
+  const { village } = site
+  const pileTop = pileAt(village).setY(PILE_TOP)
+  for (const [taskType, department] of village.departments) {
+    const isOnCanal = village.canals.some((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
+    const roof = roofs.get(taskType)
+    if (!isOnCanal && roof && wayOf(village, taskType) === 'zipline') stringCable(world, roof, pileTop)
+  }
+}
 
 /** A parachute: a dome of eight gores, red and cream in turn, and four cords down to what hangs under it. */
 function canopy(): THREE.Object3D {
@@ -226,7 +240,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
       const load = tracked(box(wrappingOf(taskType)), taskType!)
       return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
     }
-    const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
+    const way = wayOf(village, taskType!)
     if (way === 'zipline') return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
     carry(setting, department, door, tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
   }

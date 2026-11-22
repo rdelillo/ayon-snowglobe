@@ -269,7 +269,17 @@ export function buildSite(world: World, project: Project): Site {
           if (sections.length >= FENCE_LEAST) for (const [at, direction] of sections) round.add(FENCES[quarterOf(taskType)], at, direction)
           return round.build()
         }
-        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, fence, edge: edge.getHex(), building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
+        // Its sails, if it has some, are drawn at its size, and not at all while it is not built.
+        let sails: THREE.Object3D | undefined
+        let drawnAt = 1
+        const resize = (size: number) => {
+          drawnAt = size
+          buildings.resize(copy, size)
+          if (!sails) return
+          sails.scale.setScalar(size)
+          sails.visible = size > 0.05
+        }
+        workshops.set(taskType, { resize, own, clear, fence, edge: edge.getHex(), building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
         // One thing of its trade, by its door, to one side: never in front of it. The yard is otherwise left clear.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         // Where the foot of the building and that thing are, from the middle of the lot: a fence keeps clear of them.
@@ -294,10 +304,12 @@ export function buildSite(world: World, project: Project): Site {
         lamps.push(at.clone().lerp(door, 0.8).setY(at.y + 0.3))
         // A workshop with sails of its own: they are set on it, and the wind turns them.
         if (hasModel(`${building}_fan`)) {
-          const sails = world.add(copyOf(`${building}_fan`))
+          sails = world.add(copyOf(`${building}_fan`))
           sails.position.copy(at).add(nudge)
           sails.rotation.y = Math.atan2(door.x - at.x, door.z - at.z)
           fans.push(sails.children[0])
+          sails.scale.setScalar(drawnAt)
+          sails.visible = drawnAt > 0.05
         }
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
