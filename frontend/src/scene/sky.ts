@@ -35,7 +35,7 @@ export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture
   return texture
 }
 
-// Made once and shared by every lamp, firefly and snowflake. Lights keep the colour they are given, whatever the exposure.
+// Made once and shared by every lamp and snowflake. Lights keep the colour they are given, whatever the exposure.
 // Lights are added to the picture: the haze, which would add the colour of the sky to them, leaves them alone.
 // A glow is light, not a thing: nothing hides it, or the ground would cut it in a straight line. It shows faintly through what stands before it.
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.7 wide,
@@ -66,37 +66,6 @@ const rainMaterial = new THREE.PointsMaterial({
   depthWrite: false,
 })
 const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.5, transparent: true, depthWrite: false })
-
-/** The bulbs of a garland are white lights, each tinted with its own colour; they show by day and shine at night. */
-const BULB_SIZE = 0.7
-const bulbMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: BULB_SIZE, vertexColors: true, transparent: true, depthWrite: false })
-const BULB_COLORS = [0xff4d3d, 0xffd23d, 0x4dd06a, 0x4d9dff].map((color) => new THREE.Color(color))
-/** A garland hangs this high in a ring this wide around a point, in six swags of this many bulbs. */
-const [GARLAND_HEIGHT, GARLAND_RADIUS, BULBS_PER_SPAN] = [1.5, 2.6, 7]
-const stringMaterial = new THREE.LineBasicMaterial({ color: 0x3d2a1a })
-
-/** A garland of coloured bulbs strung in a ring around each of the points, in six swags hung between poles. */
-export function addGarlands(world: World, centres: THREE.Vector3[]) {
-  const [points, colors, strings]: [THREE.Vector3[], number[], THREE.Vector3[]] = [[], [], []]
-  for (const centre of centres) {
-    const first = points.length
-    for (let bulb = 0; bulb < 6 * BULBS_PER_SPAN; bulb++) {
-      const [bearing, along] = [(bulb / (6 * BULBS_PER_SPAN)) * Math.PI * 2, (bulb % BULBS_PER_SPAN) / BULBS_PER_SPAN]
-      const sag = 0.3 * Math.sin(along * Math.PI)
-      points.push(new THREE.Vector3(centre.x + Math.cos(bearing) * GARLAND_RADIUS, GARLAND_HEIGHT - sag, centre.z + Math.sin(bearing) * GARLAND_RADIUS))
-      colors.push(...BULB_COLORS[bulb % BULB_COLORS.length].toArray())
-    }
-    // The string runs from bulb to bulb, round to the first; where two swags meet, a pole holds it up.
-    for (let bulb = 0; bulb < 6 * BULBS_PER_SPAN; bulb++) {
-      const [here, next] = [points[first + bulb], points[first + ((bulb + 1) % (6 * BULBS_PER_SPAN))]]
-      strings.push(here, next)
-      if (bulb % BULBS_PER_SPAN === 0) strings.push(here, here.clone().setY(0))
-    }
-  }
-  world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(strings), stringMaterial))
-  const garlands = new THREE.BufferGeometry().setFromPoints(points).setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-  world.add(new THREE.Points(garlands, bulbMaterial))
-}
 
 /** A lamp at each of the points: a warm glow that shows as night falls. All are drawn together. */
 export function addLamps(world: World, points: THREE.Vector3[]) {
@@ -161,7 +130,5 @@ export function addSky(world: World, dome: Dome) {
     // By day the lamps are not drawn at all.
     lampMaterial.visible = world.darkness > 0
     lampMaterial.opacity = 0.55 * world.darkness
-    // Garlands show by day and shine at night.
-    bulbMaterial.size = BULB_SIZE * (1 + 0.6 * world.darkness)
   })
 }

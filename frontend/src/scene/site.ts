@@ -4,18 +4,17 @@ import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
-import { CANOE, PAD_TOP } from '../art/figures'
+import { CANOE, LANTERN_HEIGHT, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { flame, flags } from './trimmings'
-import { addGarlands, addLamps, addSky, windAt } from './sky'
+import { addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
 import { warehouseAt } from './pile'
 import { ARRIVAL_TURN, type World } from './world'
 import { isStill } from './stillness'
-import { addPropellers, addWaterWheels } from './motion'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
@@ -47,8 +46,12 @@ const FENCED = [2, 3, 4]
  * building and of the things of the yard: of what they have lower than this, a roof may hang over it.
  */
 const [FENCE_OUT, FENCE_CLEAR, FENCE_HIGH] = [0.97, 0.12, 0.3]
-/** The things of a yard are drawn this much larger than their pieces. */
+/** A fence is two sections at least: one alone would look left behind. */
+const FENCE_LEAST = 2
+/** The thing by a workshop's door, and the bench of a square, are drawn this much larger than their pieces. */
 const YARD_SIZE = 1.4
+/** The one cat of the village sleeps on its barrels on the first small square, drawn this much larger than its piece. */
+const CAT_SIZE = 1.5
 
 /** The points of a model that are no higher than a fence: what a fence must keep clear of. */
 function wallsOf(name: string): THREE.Vector3[] {
@@ -113,7 +116,7 @@ export function buildSite(world: World, project: Project): Site {
   world.keep(() => {
     // The cascade falls well inside the glass.
     const cascade = cascadeOf(layout, (hex) => isUnder(hex, AROUND))
-    const lanterns = layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade ? [keyOf(cascade.bank)] : []))
+    layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade ? [keyOf(cascade.bank)] : []))
     scatterDetails(world, layout, isUnder, cascade)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
@@ -128,7 +131,6 @@ export function buildSite(world: World, project: Project): Site {
     const colours: { at: THREE.Vector3; color: string }[] = []
     const flames: THREE.Object3D[] = []
     const lamps: THREE.Vector3[] = []
-    const propellers: THREE.Vector3[] = []
     const fans: THREE.Object3D[] = []
     {
       const { village } = layout
@@ -155,31 +157,29 @@ export function buildSite(world: World, project: Project): Site {
         const things: [Copy, number][] = []
         const own = (isShown: boolean) => things.forEach(([thing, size]) => buildings.resize(thing, isShown ? size : 0))
         workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
-        // Its yard: a thing of the trade on each side of the building, never in front of the door.
+        // One thing of its trade, by its door, to one side: never in front of it. The yard is otherwise left clear.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
-        const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86)]
-        // Where the foot of the building and the things of the yard are, from the middle of the lot: a fence keeps clear of them.
+        // Where the foot of the building and that thing are, from the middle of the lot: a fence keeps clear of them.
         const walls = wallsOf(building).map((point) => point.applyAxisAngle(UP, turn).add(nudge))
-        corners.forEach((corner, index) => {
-          const thing = props[(nth * 3 + index * 2) % props.length]
-          const [from, turned] = [corner.clone().addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7]
-          things.push([buildings.add(thing, at.clone().add(from), turned, YARD_SIZE), YARD_SIZE])
-          walls.push(...wallsOf(thing).map((point) => point.multiplyScalar(YARD_SIZE).applyAxisAngle(UP, turned * SIXTH).add(from)))
-        })
+        const thing = props[nth % props.length]
+        const beside = across.multiplyScalar(0.86).addScaledVector(ahead, 0.25)
+        things.push([buildings.add(thing, at.clone().add(beside), nth, YARD_SIZE), YARD_SIZE])
+        walls.push(...wallsOf(thing).map((point) => point.multiplyScalar(YARD_SIZE).applyAxisAngle(UP, nth * SIXTH).add(beside)))
         // Its lot is edged in its colour, on the ground of its land.
         things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color).lerp(LOT_STONE, LOT_SOFTENED)), 1])
         buildings.add('paving', at, 0, 1, new THREE.Color(ground))
         // Its fence, of its land's kind, at its back: not towards its own lots, not twice between two neighbours, and
-        // not where the building or a thing of the yard reaches the edge of the lot. It goes with the lot's own edge.
+        // not where the building or the thing by the door reaches the edge of the lot. It goes with the lot's own edge.
         const front = DIRECTIONS.findIndex((_, direction) => keyOf(step(spot, direction)) === keyOf(gate))
-        for (const side of front < 0 ? [] : FENCED) {
+        const fenced = (front < 0 ? [] : FENCED).flatMap((side) => {
           const direction = (front + side) % 6
-          const beside = keyOf(step(spot, direction))
+          const next = keyOf(step(spot, direction))
           const out = new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH))
-          const isOpen = yard.some((lot) => keyOf(lot) === beside) || (lots.get(beside) ?? nth) < nth
+          const isOpen = yard.some((lot) => keyOf(lot) === next) || (lots.get(next) ?? nth) < nth
           const isFilled = walls.some((point) => point.dot(out) > FENCE_OUT - FENCE_CLEAR)
-          if (!isOpen && !isFilled) things.push([buildings.add(FENCES[quarterOf(taskType)], at.clone().addScaledVector(out, FENCE_OUT), direction), 1])
-        }
+          return isOpen || isFilled ? [] : [{ direction, out }]
+        })
+        if (fenced.length >= FENCE_LEAST) for (const { direction, out } of fenced) things.push([buildings.add(FENCES[quarterOf(taskType)], at.clone().addScaledVector(out, FENCE_OUT), direction), 1])
         lamps.push(toWorld(spot, 0.6))
         // A workshop with sails of its own: they are set on it, and the wind turns them.
         if (hasModel(`${building}_fan`)) {
@@ -188,8 +188,6 @@ export function buildSite(world: World, project: Project): Site {
           sails.rotation.y = Math.atan2(door.x - at.x, door.z - at.z)
           fans.push(sails.children[0])
         }
-        // The makers of assets work with machines: a propeller turns on each of their roofs, and on no other.
-        if (quarterOf(taskType) === 'assets') propellers.push(toWorld(spot, heightOf(building) * 0.97).add(nudge))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
@@ -208,18 +206,25 @@ export function buildSite(world: World, project: Project): Site {
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
       buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
-      // Each small square has its firs, an old one or three young ones, barrels, one time in two with a cat asleep on them, and a lamp.
+      // Each small square is one picture, turned to the street it opens on: a bench facing the street, firs behind
+      // it, an old one or three young ones, and a lantern beside it. On the first square the one cat of the village
+      // sleeps on its barrels where the bench would be.
       village.squares.forEach((square, nth) => {
         const at = toWorld(square)
-        buildings.add(nth % 2 ? 'firtrio' : 'oldfir', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
-        buildings.add(nth % 2 ? 'barrel' : 'cat_on_barrels', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, nth % 2 ? 1.2 : 1.5)
-        // A low hedge closes it on the sides no street leaves by, but towards a workshop, which has its own fence.
-        DIRECTIONS.forEach((_, direction) => {
-          const beside = keyOf(step(square, direction))
-          if (['road', 'plaza', 'bridge'].includes(layout.tiles.get(beside) ?? 'grass') || lots.has(beside)) return
-          buildings.add('fence_hedge', at.clone().add(new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH)).multiplyScalar(FENCE_OUT)), direction)
-        })
-        lamps.push(toWorld(square, 0.6))
+        const sideOf = (direction: number) => new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH))
+        const kinds = DIRECTIONS.map((_, direction) => layout.tiles.get(keyOf(step(square, direction))) ?? 'grass')
+        const street = sideOf(Math.max(0, kinds.findIndex((kind) => kind === 'road' || kind === 'plaza')))
+        const along = new THREE.Vector3(-street.z, 0, street.x)
+        const facing = Math.atan2(street.x, street.z) / SIXTH
+        buildings.add(nth % 2 ? 'firtrio' : 'oldfir', at.clone().addScaledVector(street, -0.5).addScaledVector(along, 0.3), nth, 1.2)
+        buildings.add(nth ? 'bench' : 'cat_on_barrels', at.clone().addScaledVector(street, -0.05).addScaledVector(along, -0.1), facing, nth ? YARD_SIZE : CAT_SIZE)
+        const lantern = at.clone().addScaledVector(street, 0.1).addScaledVector(along, -0.62)
+        buildings.add('lantern', lantern)
+        lamps.push(lantern.clone().setY(at.y + LANTERN_HEIGHT))
+        // A low hedge closes it on the sides no street leaves by, but towards a workshop, which has its own fence:
+        // two sections at least, as any fence.
+        const hedged = kinds.flatMap((kind, direction) => (['road', 'plaza', 'bridge'].includes(kind) || lots.has(keyOf(step(square, direction))) ? [] : [direction]))
+        if (hedged.length >= FENCE_LEAST) for (const direction of hedged) buildings.add('fence_hedge', at.clone().addScaledVector(sideOf(direction), FENCE_OUT), direction)
       })
       // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.
       const pad = world.add(landingPad())
@@ -270,8 +275,6 @@ export function buildSite(world: World, project: Project): Site {
       // The campfire lights the plaza: for good, so that the light of the scene, and its shaders, never change.
       world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(village.fire, 0.5))
       digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
-      addWaterWheels(world, village.canals)
-      addPropellers(world, propellers)
       world.onFrame((seconds, delta) => {
         if (isStill()) return
         for (const fan of fans) fan.rotation.z += delta * (0.4 + windAt(seconds))
@@ -293,8 +296,7 @@ export function buildSite(world: World, project: Project): Site {
     world.add(flags(colours))
     // The plaza glows at night: a lamp at the church, at the pile and at the campfire.
     const plazas = [layout.village.church, layout.village.stock, layout.village.fire].map((hex) => toWorld(hex, 0.6))
-    addLamps(world, [...lamps, ...lanterns, ...plazas])
-    addGarlands(world, [toWorld(layout.village.church)])
+    addLamps(world, [...lamps, ...plazas])
     world.onFrame((seconds) => {
       for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
     })

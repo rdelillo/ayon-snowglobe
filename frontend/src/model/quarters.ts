@@ -23,7 +23,7 @@ export interface Land {
   roof: 'red' | 'yellow' | 'green' | 'blue'
   /** The ground around its workshops. */
   ground: number
-  /** What lies about its yards, taken in turn. */
+  /** What stands by its doors, one thing a workshop, taken in turn: a short family, so that a land looks of one trade. */
   props: string[]
 }
 
@@ -33,8 +33,8 @@ export interface Land {
  * markets, shops, cottages and an observatory on pale flagstones.
  */
 export const LANDS: Record<Quarter, Land> = {
-  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'steam_cart', 'anvil', 'gear_crates', 'brass_owl', 'boiler', 'barrel'] },
-  shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse', 'lighthouse', 'airdock', 'clocktower', 'domeobs'], roof: 'blue', ground: 0x9a9aa6, props: ['cargo', 'pump', 'crate_B_small', 'market_tent', 'signpost', 'bench', 'boiler'] },
-  others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice', 'stilthouse', 'treehouse', 'mushroom', 'windbakery', 'townhouse'], roof: 'yellow', ground: 0xe6d6a8, props: ['flower_cart', 'cat_on_barrels', 'pumpkins', 'beehives', 'postbox', 'well', 'bench', 'wheelbarrow'] },
+  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'anvil', 'gear_crates', 'barrel', 'brass_owl'] },
+  shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse', 'lighthouse', 'clocktower', 'domeobs'], roof: 'blue', ground: 0x9a9aa6, props: ['crate_B_small', 'bench', 'boiler'] },
+  others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice', 'stilthouse', 'treehouse', 'mushroom', 'windbakery', 'townhouse'], roof: 'yellow', ground: 0xe6d6a8, props: ['flower_cart', 'beehives', 'well', 'pumpkins', 'wheelbarrow'] },
 }
 

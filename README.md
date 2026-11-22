@@ -40,7 +40,7 @@ shows LIVE while today goes on, the clock, ▶ to replay, and the stretch of tim
 each replayed whole, or **since the start**: the village is built from nothing, the first versions of each workshop (up to its
 200th) replayed in order, boxes leaving for the plaza, each workshop opening with its first version and growing onto more
 lots at its 25th and 200th, the quiet stretches between them squeezed away; then today, live. For it, AYON is asked once for the dates of the first 200 versions of each workshop, nothing more. Each browser remembers, for the day, the last version you saw:
-coming back the same day replays only what was published since. Night falls with the real time of day, lanterns and garlands light up, and the wind
+coming back the same day replays only what was published since. Night falls with the real time of day, lanterns light up, and the wind
 blows through the trees and turns the mill.
 The folders picked in AYON's own folder tree, beside the tab, narrow the village to them.
 Three round buttons in the top right corner pick a layer of the map, hide or show the news bubbles, and turn the snow on (off until you do). A sea of mist hides the edges of the map.

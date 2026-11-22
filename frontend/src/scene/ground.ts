@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { Crowd, kitMaterial, liftOf, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
-import { LANTERN_HEIGHT } from '../art/figures'
 import { seasonOf } from '../model/season'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land, type Place } from '../model/layout'
 import type { World } from './world'
@@ -15,13 +14,6 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [4, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
-/** The side of a road hexagon its lantern stands on, if it has one: where three streets or more meet, on a side where
- * there is only grass, never in a doorway. Nothing else is put there. */
-export function lanternSideOf(land: Land, hex: Hex): number | undefined {
-  if ((land.roads.get(keyOf(hex))?.length ?? 0) < 3) return undefined
-  return [1, 4, 2, 5, 0, 3].find((direction) => (land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) ?? 'grass') === 'grass')
-}
-
 /** Whether a straight reach of river winds in its bed, on this hexagon. */
 export const isWinding = (hex: Hex) => noise(hex, 11) < 0.5
 /** Trees cast shadows only with the camera closer than this to the point it looks at. */
@@ -164,28 +156,18 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
   return new THREE.Box3().setFromPoints(hexes.map((hex) => toWorld(hex)))
 }
 
-/** What stands where streets meet, across from the lantern: one of these, in turn. Nothing is strewn along the streets. */
-const STREET = ['signpost', 'bench', 'well', 'flower_cart']
-
-/** The point of a hexagon this far from its middle towards a neighbour: 1 is their common side. */
-function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vector3 {
-  const bearing = (direction * Math.PI) / 3
-  return new THREE.Vector3(at.x + Math.cos(bearing) * reach, at.y, at.z - Math.sin(bearing) * reach)
-}
-
 /**
  * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass: only those `isUnder` the glass of
  * the globe, beyond which nothing is. A road leads on to the door of each of `places`
- * that opens on it, when the pack has the shape. Returns where the lanterns of its roads shine.
+ * that opens on it, when the pack has the shape. Nothing is strewn along the streets: they are left clear.
  */
-export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean, places: Place[] = [], bare = new Set<string>()): THREE.Vector3[] {
+export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean, places: Place[] = [], bare = new Set<string>()) {
   // Which way each door lies from the road it opens on.
   const doors = new Map<string, number[]>()
   for (const { spot, gate } of places) {
     const way = DIRECTIONS.findIndex(({ q, r }) => gate.q + q === spot.q && gate.r + r === spot.r)
     if (way >= 0) doors.set(keyOf(gate), [...(doors.get(keyOf(gate)) ?? []), way])
   }
-  const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees, which sway.
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
   // Roads and the plaza are paved with flagstones.
@@ -204,15 +186,6 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
       // The road goes on to the doors that open on it, in the one shape that leads to them all.
       const { name, turn } = roadFor([...new Set([...(land.roads.get(key) ?? []), ...(doors.get(key) ?? [])])])
       roads.add(name, at, turn)
-      const side = lanternSideOf(land, hex)
-      if (side !== undefined) {
-        const post = towards(at, side, 0.8)
-        things.add('lantern', post)
-        lamps.push(post.clone().setY(post.y + LANTERN_HEIGHT))
-      }
-      // Where streets meet, on another grassy side, something of the street, facing the road.
-      const aside = [4, 1, 5, 2, 3, 0].find((direction) => direction !== side && (land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) ?? 'grass') === 'grass')
-      if (side !== undefined && aside !== undefined) things.add(STREET[Math.floor(noise(hex, 62) * STREET.length)], towards(at, aside, 0.78), aside - 3, 1.4)
     } else if (kind === 'river') {
       // A straight reach of river winds in its bed one time in two.
       const { name, turn } = riverFor(land.rivers.get(key) ?? [])
@@ -263,7 +236,6 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
     isShadowed = !isShadowed
     forest.children.forEach((piece) => (piece.castShadow = isShadowed))
   })
-  return lamps
 }
 
 /**
