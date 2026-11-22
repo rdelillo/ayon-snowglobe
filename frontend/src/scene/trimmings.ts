@@ -7,6 +7,17 @@ import type { World } from './world'
 
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 
+/** Of a department's colour, cloth and enamel keep this much of its strength, and are never lighter or darker than this. */
+const DYE = { keeps: 0.5, dark: 0.3, light: 0.46 }
+/**
+ * A department's colour as cloth dyed in it, or enamel fired in it: its own hue, told from the others, but soft and
+ * deep. Only what lives is bright.
+ */
+export function dyed(color: THREE.ColorRepresentation): THREE.Color {
+  const { h, s, l } = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 })
+  return new THREE.Color().setHSL(h, s * DYE.keeps, THREE.MathUtils.clamp(l, DYE.dark, DYE.light))
+}
+
 // The few plain shapes they are made of. Each is made once and shared.
 const SHAPES = {
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
@@ -118,7 +129,7 @@ function waving(): THREE.Material {
   return material
 }
 
-/** Flags on their poles, each in the exact colour of a department: all drawn together. */
+/** Flags on their poles, each of cloth dyed in the colour of a department: all drawn together. */
 export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group {
   const poles = new THREE.InstancedMesh(SHAPES.pole, solid(0x6b4a2f), all.length)
   const cloths = new THREE.InstancedMesh(SHAPES.cloth, waving(), all.length)
@@ -126,7 +137,7 @@ export function flags(all: { at: THREE.Vector3; color: string }[]): THREE.Group 
     const place = new THREE.Matrix4().setPosition(at)
     poles.setMatrixAt(index, place)
     cloths.setMatrixAt(index, place)
-    cloths.setColorAt(index, new THREE.Color(color))
+    cloths.setColorAt(index, dyed(color))
   })
   // The shadow of a waving cloth would stand still: only the pole casts one.
   poles.castShadow = true

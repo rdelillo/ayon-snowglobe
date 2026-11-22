@@ -62,9 +62,9 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--under-too
 /** A layer of the map: none, the activity of each workshop, what was sent back, what is in review. */
 export type Layer = '' | 'activity' | 'sentBack' | 'review'
 const LAYERS: { layer: Layer; label: string; swatch: string }[] = [
-  { layer: 'activity', label: 'Activity', swatch: 'linear-gradient(90deg, #5fb84a, #e8c23a, #f0802a)' },
-  { layer: 'sentBack', label: 'Retakes', swatch: '#e8452f' },
-  { layer: 'review', label: 'In review', swatch: '#ffd75e' },
+  { layer: 'activity', label: 'Activity', swatch: 'linear-gradient(90deg, #d9c9a0, #e0a94e, #e8641c)' },
+  { layer: 'sentBack', label: 'Retakes', swatch: '#c8452f' },
+  { layer: 'review', label: 'In review', swatch: '#d9b25f' },
   { layer: '', label: 'None', swatch: 'transparent' },
 ]
 /** The layer shown is remembered by this browser, as the snow is. */

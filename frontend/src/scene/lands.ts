@@ -29,7 +29,7 @@ function fading(beam: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 const BIRD = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.25, 0.06, 0), new THREE.Vector3(0, 0, 0.08), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0.25, 0.06, 0), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0, 0, 0.08)])
 BIRD.computeVertexNormals()
-const DARK = new THREE.MeshBasicMaterial({ color: 0x33263a, side: THREE.DoubleSide })
+const DARK = new THREE.MeshBasicMaterial({ color: 0x33291f, side: THREE.DoubleSide })
 /**
  * The gate of a land: a slim arch of brass over its street, sprung from two slender timber posts on feet of pale stone,
  * a small brass plaque hung under its crown with a band of enamel in the land's roof colour, as faded as an old roof,

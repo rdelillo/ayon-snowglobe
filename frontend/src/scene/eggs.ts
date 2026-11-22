@@ -7,9 +7,9 @@ import type { World } from './world'
 
 // The secrets of a village, seen from close: fireworks for who knows the code, a fox now and then.
 
-/** Fireworks: this many bursts, of this many sparks, in these colours, over this many seconds each. */
+/** Fireworks: this many bursts, of this many sparks, in golds, cream and the one orange, over this many seconds each. */
 const [BURSTS, SPARKS, BURST_S] = [6, 24, 1.4]
-const COLORS = [0xffd75e, 0xff5a45, 0x5ad1ff, 0x9dff6a, 0xff8adf]
+const COLORS = [0xe3bb62, 0xe8641c, 0xfff1d0, 0xf0b060, 0xffd9a0]
 /** The shape of a spark, made once; where the fox heads, reused. */
 const SPARK = new THREE.OctahedronGeometry(0.07)
 const heading = new THREE.Vector3()

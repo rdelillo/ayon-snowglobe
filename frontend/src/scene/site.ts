@@ -8,7 +8,7 @@ import { LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
-import { flame, flags, hearth } from './trimmings'
+import { dyed, flame, flags, hearth } from './trimmings'
 import { addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
@@ -180,13 +180,13 @@ export function buildSite(world: World, project: Project): Site {
   // Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the fields,
   // the mill, the pad, the dock) stays at the height of the village, and runs through the slopes in gorges.
   const { church, reach } = layout.village
-  const raise = () => {
+  const raise = (low: Hex[] = []) => {
     const drops = new Map<string, number>()
     for (const [key, kind] of layout.tiles) {
       const beyond = distance(hexOf(key), church) - reach
       // Towards the glass the slopes come down again, step by step: the ground meets the base level, all round.
       const toGlass = Math.floor((radius - HEX_REACH - outOf(dome, toWorld(hexOf(key)))) / 2)
-      if (beyond > 0 && toGlass > 0 && kind === 'grass') drops.set(key, Math.min(RISES, beyond, toGlass) * RISE)
+      if (beyond > 0 && toGlass > 0 && kind === 'grass' && !low.some((hex) => keyOf(hex) === key)) drops.set(key, Math.min(RISES, beyond, toGlass) * RISE)
     }
     setLifts(drops)
   }
@@ -203,7 +203,8 @@ export function buildSite(world: World, project: Project): Site {
     // The river springs from it: above it, the valley is dry and rises as the rest of the forest.
     if (cascade) {
       dryUp(layout, cascade)
-      raise()
+      // The ground at its foot stays as low as the river: the fall lands in it, not on a terrace.
+      raise(cascade.low)
     }
     layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade?.clear.map(keyOf)))
     scatterDetails(world, layout, isUnder, cascade)
@@ -246,7 +247,7 @@ export function buildSite(world: World, project: Project): Site {
         const things: [Copy, number][] = []
         const own = (isShown: boolean) => things.forEach(([thing, size]) => buildings.resize(thing, isShown ? size : 0))
         const front = DIRECTIONS.findIndex((_, direction) => keyOf(step(spot, direction)) === keyOf(gate))
-        const edge = new THREE.Color(color).lerp(LOT_STONE, LOT_SOFTENED)
+        const edge = dyed(color).lerp(LOT_STONE, LOT_SOFTENED)
         // Spread over several lots, its fence goes round the whole parcel, of its land's kind: open by its door as on
         // its own lot, and wherever a street, a square or a neighbour lies across, or one of its buildings stands in
         // the way. Two sections at least, as any fence.

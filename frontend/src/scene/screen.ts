@@ -103,7 +103,7 @@ export class Projection {
         paint.fillStyle = '#1d1a2499'
         paint.fillRect(0, height / 2 - 40, width, 96)
       }
-      write(paint, showing.heading, width / 2, 30, 24, showing.image ? '#ffd75e' : '#1d1a24')
+      write(paint, showing.heading, width / 2, 30, 24, showing.image ? '#e3bb62' : '#1d1a24')
       write(paint, showing.title, width / 2, showing.image ? height - 44 : height / 2 - 6, 38, '#fff6dc')
       const subtitleAt = showing.image ? height - 16 : height / 2 + 36
       const subtitleWidth = write(paint, showing.subtitle, width / 2, subtitleAt, 22, '#efe6f5')

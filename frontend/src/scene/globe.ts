@@ -15,6 +15,11 @@ const [BAND_HEIGHT, BAND_WIDTH, BAND_OUT] = [-0.95, 0.55, 7.42]
 const [PLAQUE_HEIGHT, PLAQUE_WIDTH, PLAQUE_OUT, PLAQUE_ARC] = [-1.9, 0.5, 7.64, 0.5]
 /** A stitch of the saddle stitching is this long, the next this far on; each slants a little, as sewn by hand. */
 const [STITCH, STITCH_APART, STITCH_SLANT] = [0.1, 0.17, 0.3]
+/**
+ * The glass throws back the lamp and the window of the room when seen from further than this, in widths of glass from
+ * its middle: not at all from the first, wholly from the second. The village's own views are nearer.
+ */
+const REFLECTED_FROM = [1.6, 3]
 /** Snow gathers against the inside of the glass: a drift this wide, this high at the glass. */
 const [DRIFT_WIDTH, DRIFT_HEIGHT] = [2.7, 0.75]
 /** The ground of the village is a slab this deep, set into the top of the base. */
@@ -140,28 +145,31 @@ function engraving(name: string): THREE.Texture {
 
 /**
  * Clear glass: nothing of it shows but its rim, which catches the light, a long soft highlight where the lamp of the
- * room is thrown back, and the faint shape of a window. Seen from inside, it is not there at all.
+ * room is thrown back, and the faint shape of a window. Seen from inside, it is not there at all; and what it throws
+ * back fades as the eye comes down to it, so that no reflection lies over the village seen from just outside.
  */
 function glassOf({ glass, middle }: Dome): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    vertexShader: `varying vec3 vNormal; varying vec3 vView;
+    uniforms: { glass: { value: glass } },
+    vertexShader: `uniform float glass; varying vec3 vNormal; varying vec3 vView; varying float vFar;
       void main() {
         vec4 at = modelMatrix * vec4(position, 1.0);
+        vFar = smoothstep(${REFLECTED_FROM[0].toFixed(1)}, ${REFLECTED_FROM[1].toFixed(1)}, length(cameraPosition - modelMatrix[3].xyz) / glass);
         vNormal = normalize(mat3(modelMatrix) * normal);
         vView = normalize(cameraPosition - at.xyz);
         gl_Position = projectionMatrix * viewMatrix * at;
       }`,
-    fragmentShader: `varying vec3 vNormal; varying vec3 vView;
+    fragmentShader: `varying vec3 vNormal; varying vec3 vView; varying float vFar;
       void main() {
         vec3 normal = normalize(vNormal), view = normalize(vView);
         float rim = pow(1.0 - max(dot(normal, view), 0.0), 3.0);
         vec3 lamp = normalize(vec3(-14.0, 12.0, 8.0));
         float streak = pow(max(dot(reflect(-lamp, normal), view), 0.0), 60.0);
         float window = smoothstep(0.92, 0.99, dot(normal, normalize(vec3(-0.5, 0.6, 0.6)))) * 0.22;
-        gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * rim * 0.5 + vec3(1.0, 0.92, 0.8) * (streak * 1.0 + window), 1.0);
+        gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * rim * 0.5 + vec3(1.0, 0.92, 0.8) * (streak + window) * vFar, 1.0);
       }`,
   })
   const dome = new THREE.Mesh(new THREE.SphereGeometry(glass, 96, 64, 0, Math.PI * 2, 0, CUT), material)

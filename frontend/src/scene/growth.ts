@@ -74,9 +74,9 @@ function repairsShape(isScaffolded: boolean): THREE.BufferGeometry {
   const parts: [THREE.BufferGeometry, number][] = []
   const part = (shape: THREE.BufferGeometry, color: number, x: number, y: number, z: number, scale = new THREE.Vector3(1, 1, 1)) =>
     parts.push([shape.clone().scale(scale.x, scale.y, scale.z).translate(x, y, z), color])
-  // Two posts, a bar of red and white stripes between them.
+  // Two posts, a bar of orange and cream stripes between them.
   for (const x of [-0.35, 0.35]) part(POST, 0x9a6a3a, x, 0, 0)
-  for (let stripe = 0; stripe < 5; stripe++) part(BAR, stripe % 2 ? 0xf4efe6 : 0xd8402f, -0.28 + stripe * 0.14, 0.26, 0)
+  for (let stripe = 0; stripe < 5; stripe++) part(BAR, stripe % 2 ? 0xf4efe6 : 0xe8641c, -0.28 + stripe * 0.14, 0.26, 0)
   if (isScaffolded) {
     // Behind the barrier, two poles and three planks against the wall.
     for (const x of [-0.3, 0.3]) part(POLE, 0x9a6a3a, x, 0, -0.32, new THREE.Vector3(1, 0.9, 1))

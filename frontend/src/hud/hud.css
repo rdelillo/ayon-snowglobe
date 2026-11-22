@@ -1,16 +1,19 @@
 /*
- * One look for everything over the game: dark glass, pale text, thin lines, round corners; gold only for what is on.
+ * One look for everything over the game: dark glass, pale text, thin lines, round corners; brushed brass only for what
+ * is on, the one orange only for what is live, a brick red for what is sent back.
  */
 :root {
   --text: #f6efe0;
   --muted: #f6efe099;
-  --accent: #ffd75e;
+  --accent: #d9b25f;
+  --alive: #e8641c;
+  --sent-back: #c8452f;
   --on-accent: #2a1d12;
   --glass: #1c1612c7;
   --glass-strong: #1c1612eb;
   --field: #ffffff12;
   --hover: #ffffff14;
-  --picked: #ffd75e1f;
+  --picked: #d9b25f24;
   --line: #f6efe024;
   --radius: 14px;
   --shadow: 0 8px 24px #00000040;
@@ -69,7 +72,7 @@
   font-size: 15px;
   font-weight: bold;
   color: #fff6dc;
-  text-shadow: 0 0 3px #33263a, 0 0 3px #33263a, 0 0 3px #33263a;
+  text-shadow: 0 0 3px #2a1d12, 0 0 3px #2a1d12, 0 0 3px #2a1d12;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
@@ -220,8 +223,8 @@
 
 #timeline .live.on {
   color: #fff;
-  background: #e8452f;
-  border-color: #e8452f;
+  background: var(--alive);
+  border-color: var(--alive);
 }
 
 #timeline .live.on i {
@@ -495,7 +498,7 @@
   display: none;
 }
 
-/* Someone works in the workshop now: a small green light by its name. */
+/* Someone works in the workshop now: a small orange light by its name. */
 .label.sign.busy::after {
   content: '';
   display: inline-block;
@@ -503,9 +506,9 @@
   height: 7px;
   margin-left: 6px;
   vertical-align: 1px;
-  background: #7dff8a;
+  background: var(--alive);
   border-radius: 50%;
-  box-shadow: 0 0 6px #7dff8a;
+  box-shadow: 0 0 5px #e8641c99;
 }
 
 /* Versions sent back: a small red bubble at the end of the sign, the one need a workshop shows. */
@@ -514,7 +517,7 @@
   padding: 0 6px;
   font-size: 10px;
   color: #fff;
-  background: #d8432f;
+  background: var(--sent-back);
   border-radius: 999px;
 }
 
@@ -529,7 +532,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 18vmin rgba(40, 25, 60, 0.28);
+  box-shadow: inset 0 0 18vmin rgba(42, 29, 18, 0.28);
 }
 
 /* Nothing floating over the game can make the page scroll. */

@@ -113,9 +113,12 @@ const CHURCH_HEIGHT = 4.5
 /** How tall the quarry of the farm stands, its winding wheel included. */
 const QUARRY_HEIGHT = 3
 
-/** The colours a layer of the map lights the ground in: the activity from quiet to busy, what was sent back, what is in review. */
-const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]
-const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xe8452f, 0xffd75e]
+/**
+ * The colours a layer of the map lights the ground in: the activity from quiet to busy, sand to amber to the one orange;
+ * what was sent back, a brick red; what is in review, brass.
+ */
+const HEAT_COLORS = [0xd9c9a0, 0xe0a94e, 0xe8641c]
+const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xc8452f, 0xd9b25f]
 
 /** A version seen coming in waits on the plaza this long before it goes into the warehouse. */
 const HOLD_MS = 15_000

@@ -269,11 +269,11 @@ const PACK_WATER = 217
 /** The water of the rivers in our colour, as light or dark as the pack shaded it. */
 const waterOf = (blue: number) => [WATER >> 16, (WATER >> 8) & 255, WATER & 255].map((part) => (part * blue) / PACK_WATER)
 
-/** In autumn the leaves turn: dark ones to a deep red, light ones to gold, keeping a little of their own green. */
+/** In autumn the leaves turn: dark ones to russet, light ones to honey, keeping a little of their own green; never orange. */
 const AUTUMN = 0.85
 const leafIn = (red: number, green: number, blue: number) => {
   const light = Math.min(1, Math.max(0, (green - 60) / 120))
-  const turned = [190 + 60 * light, 55 + 135 * light, 25 + 25 * light]
+  const turned = [170 + 50 * light, 86 + 86 * light, 48 + 30 * light]
   return [red, green, blue].map((own, nth) => own + (turned[nth] - own) * AUTUMN)
 }
 
@@ -299,12 +299,19 @@ const sanded = (colour: number[]) => {
   return isPaving ? colour.map((own, nth) => own + (light * PAVING_SAND[nth] - own) * SANDED) : colour
 }
 
-/** The pack's grass is an acid yellow: ours is a soft meadow green. Trees keep their own, unless `isAutumn`. */
+/** Felt keeps this much of a green's strength, and of its light. */
+const FELT = [0.72, 0.93]
+const felt = (colour: number[]) => {
+  const light = 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2]
+  return colour.map((own) => (light + (own - light) * FELT[0]) * FELT[1])
+}
+
+/** The pack's grass is an acid yellow: ours is a soft, deep meadow green, as felt. Trees keep their own, unless `isAutumn`. */
 function inSummer(picture: THREE.Texture, isAutumn = false): THREE.Texture {
   return repainted(picture, (red, green, blue) => {
     const part = partOf(red, green, blue)
     if (part === 'water') return waterOf(blue)
-    if (part === 'grass') return calm([red * 0.72, green * 0.88, blue * 1.2])
+    if (part === 'grass') return felt(calm([red * 0.72, green * 0.88, blue * 1.2]))
     if (part === 'rock') return rockIn([red, green, blue])
     if (part === 'tree') return calm(isAutumn ? leafIn(red, green, blue) : [red, green, blue])
     return sanded(calm([red, green, blue]))

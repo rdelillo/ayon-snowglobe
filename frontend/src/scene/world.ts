@@ -49,13 +49,13 @@ const FRAMES_JUDGED = 120
 const ROOM = 0x120d0a
 /** A cool light from behind, as from a window of the room, picks out the edges of the roofs and the trees. */
 const [RIM_LIGHT, RIM_FROM] = [new THREE.Color(0x9fbaff), new THREE.Vector3(10, 9, -14)]
-const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xb8c8ff)]
+const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xc2cdee)]
 /**
  * What the sky lends to the shadows, and the ground to what faces down: by day, and by night,
  * when the land dims and greys so that the warm light of the lamps carries the picture.
  */
-const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x8794c8)]
-const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x3b3348)]
+const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x8c96b6)]
+const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x39353d)]
 /** The sun stands to the west: seen from the south, as at first, shadows fall across the picture, to the east. */
 const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */

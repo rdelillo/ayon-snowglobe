@@ -45,7 +45,7 @@ const [GOING_IN_S, GOING_IN_MS] = [0.7, 350]
 /** The ways a workshop sends its boxes to the pile, given to the workshops in turn. */
 const WAYS = ['cart', 'zipline'] as const
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
-const [HARVEST_RIBBON, SENT_BACK_RED] = ['#c8402f', '#ff5a45']
+const [HARVEST_RIBBON, SENT_BACK_RED] = ['#b5482f', '#c8452f']
 /** A workshop at work throws this many sparks, for this many seconds. */
 const [SPARKS, SPARKS_S] = [12, 0.8]
 
@@ -59,7 +59,7 @@ function canopy(): THREE.Object3D {
   for (let corner = 0; corner < points.count; corner += 3) {
     const middle = [0, 1, 2].reduce((sum, nth) => sum.add(new THREE.Vector3().fromBufferAttribute(points, corner + nth)), new THREE.Vector3())
     const gore = Math.floor(((Math.atan2(middle.z, middle.x) + Math.PI * 2) / (Math.PI * 2)) * gores) % gores
-    for (let nth = 0; nth < 3; nth++) new THREE.Color(gore % 2 ? 0xfff6e6 : 0xe0452f).toArray(colors, (corner + nth) * 3)
+    for (let nth = 0; nth < 3; nth++) new THREE.Color(gore % 2 ? 0xfff6e6 : 0xe8641c).toArray(colors, (corner + nth) * 3)
   }
   dome.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   const cloth = new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }))
@@ -82,7 +82,7 @@ function cart(): THREE.Object3D {
   const wheel = new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8).rotateZ(Math.PI / 2)
   const wheels = [-1, 1].flatMap((x) => [-1, 1].map((z) => wheel.clone().translate(x * 0.17, 0.05, z * 0.13)))
   const body = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(0.34, 0.05, 0.4).translate(0, 0.09, 0).toNonIndexed(), ...wheels.map((each) => each.toNonIndexed())]), metal)
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false }))
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0xffdf9a, toneMapped: false }))
   lamp.position.set(0, 0.1, 0.21)
   body.castShadow = true
   return new THREE.Group().add(body, lamp)
