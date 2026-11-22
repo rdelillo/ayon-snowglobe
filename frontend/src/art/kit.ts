@@ -251,6 +251,12 @@ function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'w
   return blue > 140 && green > red && blue > 1.5 * red ? 'water' : 'other'
 }
 
+/**
+ * The pack's rocks are a dark slate blue, cold among the wood and the cream stone: each copy is tinted by this, to the
+ * warm pale stone of the village's walls and of its quarry.
+ */
+export const WARM_ROCK = new THREE.Color(1.9, 1.55, 1.1)
+
 /** The colour of the lake around the map: the rivers take it too, in every season. */
 export const WATER = 0x64acc4
 /** The blue of the surface of the pack's rivers: what is bluer still comes out as bright as a colour can be. */

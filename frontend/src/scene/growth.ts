@@ -114,6 +114,8 @@ export interface Workshop {
   resize: (size: number) => void
   /** Shows the edge and the things of the lot it stands on, or hides them under a large parcel. */
   own: (isShown: boolean) => void
+  /** The fence round its parcel, spread over these lots with these buildings on them: of its land's kind, open to the street. */
+  fence: (hexes: Hex[], shapes: Shape[]) => THREE.Object3D
   /** The pack's name of its building, where it stands and which way it faces. */
   building: string
   at: THREE.Vector3
@@ -123,8 +125,9 @@ export interface Workshop {
   turn: number
   /** How tall the building is at size 1. */
   height: number
-  /** The colour of the department, and of the ground of its land. */
+  /** The colour of the department, the same softened for the edge of its ground, and the ground of its land. */
   color: string
+  edge: number
   ground: number
   /** The lots beside its own it can spread onto, each beside the others. */
   yard: Hex[]
@@ -330,9 +333,13 @@ export class Growth {
       ground.receiveShadow = true
       parcel.add(ground)
     }
-    parcel.add(new THREE.Mesh(outline(middles), plainOf(workshop.color)))
+    parcel.add(new THREE.Mesh(outline(middles), plainOf(workshop.edge)))
     // Its edge is its own shape: let go of when the parcel is.
     parcel.userData.edge = parcel.children.at(-1)
+    // Its fence goes round all of it, clear of its buildings at the size they will be.
+    const hexes = [workshop.spot, ...workshop.yard.slice(0, lots)]
+    const annexes = hexes.slice(1).map((hex, nth) => ({ name: workshop.annexes[nth % workshop.annexes.length], at: toWorld(hex), turn: workshop.turn, size: ANNEXES[nth] }))
+    parcel.add(workshop.fence(hexes, [{ name: workshop.building, at: workshop.at, turn: workshop.turn, size: MAIN[lots] }, ...annexes]))
     workshop.yard.slice(0, lots).forEach((hex, nth) => {
       // Facing the way the workshop does: one place of work, not neighbours.
       const annex = copyOf(workshop.annexes[nth % workshop.annexes.length])

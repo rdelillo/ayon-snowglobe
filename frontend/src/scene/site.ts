@@ -1,19 +1,19 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
+import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, LANTERN_HEIGHT, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
-import { flame, flags } from './trimmings'
+import { flame, flags, hearth } from './trimmings'
 import { addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
 import { warehouseAt } from './pile'
-import { ARRIVAL_TURN, type World } from './world'
+import { ARRIVAL_TURN, type Shape, type World } from './world'
 import { isStill } from './stillness'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
@@ -48,19 +48,41 @@ const FENCED = [2, 3, 4]
 const [FENCE_OUT, FENCE_CLEAR, FENCE_HIGH] = [0.97, 0.12, 0.3]
 /** A fence is two sections at least: one alone would look left behind. */
 const FENCE_LEAST = 2
+/** What stands this near the line of a section, along it, is in its way: a little more than half its length. */
+const FENCE_REACH = 0.65
+/** A fence closes a parcel towards the meadows, the woods and the water only: never towards a street or a neighbour. */
+const FENCED_FROM: Ground[] = ['grass', 'lawn', 'river']
 /** The thing by a workshop's door, and the bench of a square, are drawn this much larger than their pieces. */
 const YARD_SIZE = 1.4
+/**
+ * The robot that tends the campfire keeps this far from the flame; every so many seconds it walks on a sixth of the
+ * way round, for this share of the time, and rests.
+ */
+const [ROBOT_ROUND, ROBOT_REST_S, ROBOT_WALKS] = [0.62, 12, 0.3]
 /** The one cat of the village sleeps on its barrels on the first small square, drawn this much larger than its piece. */
 const CAT_SIZE = 1.5
 
-/** The points of a model that are no higher than a fence: what a fence must keep clear of. */
+/** The points of a model that are no higher than a fence: what a fence must keep clear of. Measured once a model. */
+const walls = new Map<string, THREE.Vector3[]>()
 function wallsOf(name: string): THREE.Vector3[] {
-  const points: THREE.Vector3[] = []
-  copyOf(name).traverse((part) => {
-    const at = (part as THREE.Mesh).geometry?.getAttribute('position')
-    for (let nth = 0; at && nth < at.count; nth++) if (at.getY(nth) < FENCE_HIGH) points.push(new THREE.Vector3(at.getX(nth), 0, at.getZ(nth)))
-  })
-  return points
+  if (!walls.has(name)) {
+    const points: THREE.Vector3[] = []
+    copyOf(name).traverse((part) => {
+      const at = (part as THREE.Mesh).geometry?.getAttribute('position')
+      for (let nth = 0; at && nth < at.count; nth++) if (at.getY(nth) < FENCE_HIGH) points.push(new THREE.Vector3(at.getX(nth), 0, at.getZ(nth)))
+    })
+    walls.set(name, points)
+  }
+  return walls.get(name)!.map((point) => point.clone())
+}
+
+/** The way out of a hexagon by one of its sides, on the ground. */
+const sideOf = (direction: number) => new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH))
+
+/** Whether something whose foot is at these points, counted from the middle of a lot, stands in the way of a fence on that side. */
+function isInTheWay(feet: THREE.Vector3[], direction: number): boolean {
+  const out = sideOf(direction)
+  return feet.some((foot) => foot.dot(out) > FENCE_OUT - FENCE_CLEAR && Math.abs(foot.z * out.x - foot.x * out.z) < FENCE_REACH)
 }
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
@@ -156,30 +178,52 @@ export function buildSite(world: World, project: Project): Site {
         const annexes = [...kinds.filter((kind) => !building.includes(`_${kind}_`)), ...kinds].map((kind) => `building_${kind}_${roof}`)
         const things: [Copy, number][] = []
         const own = (isShown: boolean) => things.forEach(([thing, size]) => buildings.resize(thing, isShown ? size : 0))
-        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
+        const front = DIRECTIONS.findIndex((_, direction) => keyOf(step(spot, direction)) === keyOf(gate))
+        const edge = new THREE.Color(color).lerp(LOT_STONE, LOT_SOFTENED)
+        // Spread over several lots, its fence goes round the whole parcel, of its land's kind: open by its door as on
+        // its own lot, and wherever a street, a square or a neighbour lies across, or one of its buildings stands in
+        // the way. Two sections at least, as any fence.
+        const fence = (hexes: Hex[], shapes: Shape[]) => {
+          const inside = new Set(hexes.map(keyOf))
+          const sections = hexes.flatMap((hex) => {
+            const middle = toWorld(hex)
+            const feet = shapes.flatMap(({ name, at, turn, size }) => wallsOf(name).map((point) => point.multiplyScalar(size).applyAxisAngle(UP, turn).add(at).sub(middle).setY(0)))
+            return DIRECTIONS.flatMap((_, direction) => {
+              const next = keyOf(step(hex, direction))
+              const isByTheDoor = keyOf(hex) === keyOf(spot) && front >= 0 && !FENCED.includes((direction - front + 6) % 6)
+              const isOpen = isByTheDoor || inside.has(next) || !FENCED_FROM.includes(layout.tiles.get(next) ?? 'grass')
+              if (isOpen || isInTheWay(feet, direction)) return []
+              const section = copyOf(FENCES[quarterOf(taskType)])
+              section.position.copy(middle).addScaledVector(sideOf(direction), FENCE_OUT)
+              section.rotation.y = direction * SIXTH
+              return [section]
+            })
+          })
+          const round = new THREE.Group()
+          if (sections.length >= FENCE_LEAST) round.add(...sections)
+          return round
+        }
+        workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, fence, edge: edge.getHex(), building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
         // One thing of its trade, by its door, to one side: never in front of it. The yard is otherwise left clear.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         // Where the foot of the building and that thing are, from the middle of the lot: a fence keeps clear of them.
-        const walls = wallsOf(building).map((point) => point.applyAxisAngle(UP, turn).add(nudge))
+        const feet = wallsOf(building).map((point) => point.applyAxisAngle(UP, turn).add(nudge))
         const thing = props[nth % props.length]
         const beside = across.multiplyScalar(0.86).addScaledVector(ahead, 0.25)
         things.push([buildings.add(thing, at.clone().add(beside), nth, YARD_SIZE), YARD_SIZE])
-        walls.push(...wallsOf(thing).map((point) => point.multiplyScalar(YARD_SIZE).applyAxisAngle(UP, nth * SIXTH).add(beside)))
+        feet.push(...wallsOf(thing).map((point) => point.multiplyScalar(YARD_SIZE).applyAxisAngle(UP, nth * SIXTH).add(beside)))
         // Its lot is edged in its colour, on the ground of its land.
-        things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color).lerp(LOT_STONE, LOT_SOFTENED)), 1])
+        things.push([buildings.add('lot', at, 0, 1, edge), 1])
         buildings.add('paving', at, 0, 1, new THREE.Color(ground))
         // Its fence, of its land's kind, at its back: not towards its own lots, not twice between two neighbours, and
         // not where the building or the thing by the door reaches the edge of the lot. It goes with the lot's own edge.
-        const front = DIRECTIONS.findIndex((_, direction) => keyOf(step(spot, direction)) === keyOf(gate))
         const fenced = (front < 0 ? [] : FENCED).flatMap((side) => {
           const direction = (front + side) % 6
           const next = keyOf(step(spot, direction))
-          const out = new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH))
           const isOpen = yard.some((lot) => keyOf(lot) === next) || (lots.get(next) ?? nth) < nth
-          const isFilled = walls.some((point) => point.dot(out) > FENCE_OUT - FENCE_CLEAR)
-          return isOpen || isFilled ? [] : [{ direction, out }]
+          return isOpen || isInTheWay(feet, direction) ? [] : [direction]
         })
-        if (fenced.length >= FENCE_LEAST) for (const { direction, out } of fenced) things.push([buildings.add(FENCES[quarterOf(taskType)], at.clone().addScaledVector(out, FENCE_OUT), direction), 1])
+        if (fenced.length >= FENCE_LEAST) for (const direction of fenced) things.push([buildings.add(FENCES[quarterOf(taskType)], at.clone().addScaledVector(sideOf(direction), FENCE_OUT), direction), 1])
         lamps.push(toWorld(spot, 0.6))
         // A workshop with sails of its own: they are set on it, and the wind turns them.
         if (hasModel(`${building}_fan`)) {
@@ -211,7 +255,6 @@ export function buildSite(world: World, project: Project): Site {
       // sleeps on its barrels where the bench would be.
       village.squares.forEach((square, nth) => {
         const at = toWorld(square)
-        const sideOf = (direction: number) => new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH))
         const kinds = DIRECTIONS.map((_, direction) => layout.tiles.get(keyOf(step(square, direction))) ?? 'grass')
         const street = sideOf(Math.max(0, kinds.findIndex((kind) => kind === 'road' || kind === 'plaza')))
         const along = new THREE.Vector3(-street.z, 0, street.x)
@@ -233,7 +276,7 @@ export function buildSite(world: World, project: Project): Site {
       const sock = pad.getObjectByName('sock')!
       world.onFrame((seconds) => {
         const wind = windAt(seconds)
-        sock.rotation.set(0, 0.4 * Math.sin(seconds * 0.3), -0.9 + 0.8 * wind)
+        sock.rotation.set(0, 0.25 * Math.sin(seconds * 0.2), -0.9 + 0.8 * wind)
       })
       // The render farm is a quarry in the mountain: its back to the highest ground about it, into which its rock runs,
       // its yard open to the road that comes to it.
@@ -262,15 +305,18 @@ export function buildSite(world: World, project: Project): Site {
       curtains.rotation.y = Math.atan2(middle.x - review.x, middle.z - review.z)
       curtains.scale.setScalar(REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
-      // A little steam robot sweeps round the campfire, all day long; kept still, it stands where it was.
+      world.add(hearth()).position.copy(flames[0].position).setY(toWorld(village.fire).y)
+      // A little steam robot tends the campfire, as clockwork: a sixth of the way round the flame, a long rest, and on.
+      // Kept still, it stands where it was.
       const robot = world.add(copyOf('robot'))
-      const fire = toWorld(village.fire)
+      const fire = flames[0].position
       let round = 0
-      world.onFrame((seconds, delta) => {
-        if (!isStill()) round += delta * 0.25
-        robot.position.set(fire.x + Math.cos(round) * 0.9, fire.y, fire.z + Math.sin(round) * 0.9)
-        // It heads along its round, a little wobbly.
-        robot.rotation.y = -round + Math.sin(seconds * 6) * 0.15
+      world.onFrame((_seconds, delta) => {
+        if (!isStill()) round += delta / ROBOT_REST_S
+        const angle = (Math.floor(round) + THREE.MathUtils.smoothstep(round % 1, 0, ROBOT_WALKS)) * SIXTH
+        robot.position.set(fire.x + Math.cos(angle) * ROBOT_ROUND, toWorld(village.fire).y, fire.z + Math.sin(angle) * ROBOT_ROUND)
+        // Walking, it heads along its round; at rest, it has turned to the fire.
+        robot.rotation.y = -angle - (Math.PI / 2) * THREE.MathUtils.smoothstep(round % 1, ROBOT_WALKS, ROBOT_WALKS + 0.1)
       })
       // The campfire lights the plaza: for good, so that the light of the scene, and its shaders, never change.
       world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(village.fire, 0.5))
@@ -337,8 +383,8 @@ const [PAD_BASE, PAD_RING, PAD_MARK] = [
   new THREE.CircleGeometry(0.14, 16).rotateX(-Math.PI / 2).translate(0, PAD_TOP + 0.005, 0),
 ]
 
-const [SOCK_WOOD, SOCK_ORANGE, SOCK_WHITE] = [0x6b4a2f, 0xff7a2e, 0xfff6e8].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide }))
-const SOCK_SCALE = 1.6
+const [SOCK_WOOD, SOCK_FAWN, SOCK_CREAM] = [0xb08a5e, 0xb9814f, 0xf4ead8].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide }))
+const SOCK_SCALE = 1.25
 const SOCK_POLE = new THREE.CylinderGeometry(0.025, 0.03, 0.8, 6).translate(0, 0.4, 0)
 /** Three stripes of a cone lying along x, wide at the pole, narrowing away from it. */
 const SOCK_STRIPES = [0, 1, 2].map((nth) =>
@@ -358,7 +404,7 @@ function landingPad(): THREE.Group {
   const sock = new THREE.Group()
   sock.name = 'sock'
   sock.position.set(0.7, PAD_TOP + 0.75, 0)
-  SOCK_STRIPES.forEach((stripe, nth) => sock.add(new THREE.Mesh(stripe, nth % 2 ? SOCK_WHITE : SOCK_ORANGE)))
+  SOCK_STRIPES.forEach((stripe, nth) => sock.add(new THREE.Mesh(stripe, nth % 2 ? SOCK_CREAM : SOCK_FAWN)))
   for (const part of [pole, ...sock.children]) part.castShadow = true
   // Larger than life, to be seen from the village, as the canoe is.
   for (const part of [pole, sock]) part.scale.setScalar(SOCK_SCALE)

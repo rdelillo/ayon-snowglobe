@@ -60,7 +60,6 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['quarry', 'quarry', 2.6, 2.3],
   // What lies about the yards, drawn there 1.4 times as large, and the squares.
   ['cat_on_barrels', 'cat', 0.18, 0.22],
-  ['brass_owl', 'owl', 0.12, 0.22],
   ['robot', 'robot', 0.26, 0.26],
   ['lantern', 'lamp', 0.3, 0.95],
   // A few firs, for the small squares of the village only: the forest is the pack's.

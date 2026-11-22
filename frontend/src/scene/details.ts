@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
+import { Crowd, heightOf, snowfall, toWorld, WARM_ROCK } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
 import { isWinding, swaying } from './ground'
 import { glow } from './sky'
@@ -11,7 +11,7 @@ import type { World } from './world'
 // a fish now and then, a cascade. All drawn in two crowds and a handful of meshes, moved by a few cheap lines a frame.
 
 /** On a hexagon of river: the share with water lilies, with reeds by a bank; on its banks, the share with a rock. */
-const [LILIES, REEDS, BANK_ROCKS] = [0.2, 0.45, 0.12]
+const [LILIES, REEDS, BANK_ROCKS] = [0.2, 0.3, 0.12]
 /** This many butterflies over the village's grass, by day, without snow: a few, pale. */
 const BUTTERFLIES = 4
 /** The water of the river runs this high: what floats on it floats there. */
@@ -71,7 +71,7 @@ export function scatterDetails(world: World, layout: VillageLayout, isUnder: Und
         swayers.add(`waterplant_${'ABC'[Math.floor(noise(hex, 28) * 3)]}`, towards(hex, bank, 0.4, (noise(hex, 29) - 0.5) * 0.8), noise(hex, 30) * 6, 1.4)
       }
       for (const bank of banks) {
-        if (noise(hex, 60 + bank) < BANK_ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 70 + bank) * 5)]}`, towards(hex, bank, 0.55, (noise(hex, 80 + bank) - 0.5) * 0.6), noise(hex, 90 + bank) * 6, 0.6)
+        if (noise(hex, 60 + bank) < BANK_ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 70 + bank) * 5)]}`, towards(hex, bank, 0.55, (noise(hex, 80 + bank) - 0.5) * 0.6), noise(hex, 90 + bank) * 6, 0.6, WARM_ROCK)
       }
     }
   }

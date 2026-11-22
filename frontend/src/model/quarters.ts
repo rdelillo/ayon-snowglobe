@@ -33,7 +33,7 @@ export interface Land {
  * markets, shops, cottages and an observatory on pale flagstones.
  */
 export const LANDS: Record<Quarter, Land> = {
-  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'anvil', 'gear_crates', 'barrel', 'brass_owl'] },
+  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'anvil', 'gear_crates', 'barrel'] },
   shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse', 'lighthouse', 'clocktower', 'domeobs'], roof: 'blue', ground: 0x9a9aa6, props: ['crate_B_small', 'bench', 'boiler'] },
   others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice', 'stilthouse', 'treehouse', 'mushroom', 'windbakery', 'townhouse'], roof: 'yellow', ground: 0xe6d6a8, props: ['flower_cart', 'beehives', 'well', 'pumpkins', 'wheelbarrow'] },
 }

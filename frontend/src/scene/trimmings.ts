@@ -10,6 +10,9 @@ const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 // The few plain shapes they are made of. Each is made once and shared.
 const SHAPES = {
   flame: new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xffa62b })),
+  stone: new THREE.IcosahedronGeometry(0.06, 0),
+  // A log lying along x: leant, one end is on the ground, the other over the middle of the fire.
+  log: new THREE.CylinderGeometry(0.024, 0.024, 0.24, 6).rotateZ(Math.PI / 2),
   pole: new THREE.CylinderGeometry(0.015, 0.015, 0.9).translate(0, 0.45, 0),
   // Cut in strips along its length, so that it can wave.
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02, 6, 1, 1).translate(0.18, 0.78, 0),
@@ -25,6 +28,29 @@ export function flame(at: THREE.Vector3): THREE.Object3D {
   const fire = SHAPES.flame.clone()
   fire.position.set(at.x - 0.3, 0.15, at.z + 0.45)
   return fire
+}
+
+/** The hearth under that flame: a ring of stones, and three logs leaning together. */
+export function hearth(): THREE.Object3D {
+  const [stone, log] = [0xa89a84, 0x5a3d26].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1 }))
+  const hearth = new THREE.Group()
+  for (let nth = 0; nth < 8; nth++) {
+    const around = (nth / 8) * Math.PI * 2
+    // No two stones quite alike.
+    const each = new THREE.Mesh(SHAPES.stone, stone)
+    each.position.set(Math.cos(around) * 0.19, 0.02, Math.sin(around) * 0.19)
+    each.rotation.y = nth * 1.7
+    each.scale.set(1 + 0.3 * Math.sin(nth * 2.3), 0.8, 1)
+    hearth.add(each)
+  }
+  for (let nth = 0; nth < 3; nth++) {
+    const leaning = new THREE.Mesh(SHAPES.log, log)
+    leaning.position.set(-0.1, 0.08, 0)
+    leaning.rotation.z = 0.54
+    hearth.add(new THREE.Group().add(leaning).rotateY((nth / 3) * Math.PI * 2 + 0.4))
+  }
+  hearth.traverse((part) => (part.castShadow = part.receiveShadow = true))
+  return hearth
 }
 
 /** Smoke rises from a busy building and leans with the wind: the busier, the thicker. */
