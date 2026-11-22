@@ -138,9 +138,11 @@ const [OPEN_RETRY_MS, MOST_OPEN_RETRY_MS] = [3000, 30_000]
 
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
-/** The example boxes are shown once a page: a few, this far apart, once the camera has landed and settled. */
+/** The example boxes are shown once a page: a few, this far apart. */
 let areExamplesShown = false
-const [EXAMPLES, EXAMPLE_EVERY_MS, EXAMPLES_AFTER_MS] = [3, 2600, 1200]
+const [EXAMPLES, EXAMPLE_EVERY_MS, EXAMPLES_AFTER_MS] = [3, 1800, 200]
+/** They set off as the camera comes down into the globe, this far into its descent, so that they are under way as it lands. */
+const EXAMPLES_FROM = 0.2
 /** The folders last picked in AYON's tree, and their paths: kept from one span to the next. */
 let picked = { ids: '', paths: [] as string[] }
 
@@ -393,7 +395,7 @@ export class VillageLife {
     areExamplesShown = true
     const start = () => {
       if (this.hasLeft) return
-      if (this.world.isArriving) return void this.world.after(500, start)
+      if (this.world.isArriving && this.world.arrived < EXAMPLES_FROM) return void this.world.after(150, start)
       const built = [...this.roofs].filter(([, roof]) => roof.y > 0.5).map(([taskType]) => taskType)
       // Those fed by others first: their suppliers' sacks show the chain.
       const fed = built.filter((taskType) => (this.chain.get(taskType)?.size ?? 0) > 0)
@@ -1189,7 +1191,7 @@ export class VillageLife {
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
-    // A quiet day: once the camera has landed, a few example boxes show how the village works.
+    // A quiet day: as the camera comes down, a few example boxes show how the village works.
     if (!this.isTold && !this.village.publishes.length && this.span === 'live') this.showExamples()
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
     if (!this.isTold && this.isCut) warn(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)

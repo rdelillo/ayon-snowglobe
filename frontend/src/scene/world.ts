@@ -664,6 +664,7 @@ export class World {
     const [low, high] = [this.distanceFor(width), this.controls.maxDistance]
     this.controls.enabled = false
     this.isArriving = true
+    this.arrived = 0
     let start: number | undefined
     const land = () => {
       stop()
