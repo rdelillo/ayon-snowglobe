@@ -49,8 +49,8 @@ class State:
 
     def __init__(self, server: str | None, project: str | None, api_key: str | None, port: int):
         self.server, self.project, self.api_key, self.token, self.port = server, project, api_key, None, port
-        # How the session handed back is shown to AYON: as a session, or, if that is refused, as a key.
-        self.token_as_key = False
+        # The key given on the command line, if any: kept when another server is chosen without one.
+        self.given_key = api_key
 
     @property
     def is_signed_in(self) -> bool:
@@ -62,12 +62,25 @@ class State:
         return f"{self.server}/?{urlencode({'auth_redirect': f'http://localhost:{self.port}/'})}"
 
     def sign(self, request: urllib.request.Request) -> None:
+        # A plain name for this client: some proxies in front of AYON treat Python's own differently.
+        request.add_header("User-Agent", "SnowGlobeViewer/1.0")
         if self.api_key:
             request.add_header("x-api-key", self.api_key)
-        elif self.token and self.token_as_key:
-            request.add_header("x-api-key", self.token)
         elif self.token:
             request.add_header("Authorization", f"Bearer {self.token}")
+
+    def check(self) -> str:
+        """Who AYON says the credentials are, as it says it: to tell in the terminal why a session is refused."""
+        request = urllib.request.Request(f"{self.server}/api/users/me")
+        self.sign(request)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                moved = f", moved to {answer.geturl()}" if answer.geturl() != request.full_url else ""
+                return f"{answer.status}{moved}: {json.loads(answer.read()).get('name', '?')}"
+        except urllib.error.HTTPError as error:
+            return f"{error.code}: {error.read()[:300].decode('utf-8', 'replace')}"
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            return f"no answer: {getattr(error, 'reason', error)}"
 
     def remember(self) -> None:
         try:
@@ -121,7 +134,9 @@ class Relay(SimpleHTTPRequestHandler):
         if "token" in query and state.server and not state.api_key:
             # Read as it came: a + in it is a +, not a space.
             raw = next(part.split("=", 1)[1] for part in url.query.split("&") if part.startswith("token="))
-            state.token, state.token_as_key = unquote(raw), False
+            state.token = unquote(raw)
+            if VERBOSE:
+                print(f"Session handed back ({len(state.token)} characters). {state.server}/api/users/me says {state.check()}", flush=True)
             return self.go_to("/")
         if url.path == "/connect":
             return self.connect(query)
@@ -142,31 +157,36 @@ class Relay(SimpleHTTPRequestHandler):
             return self.relay("GET")
         return super().do_GET()
 
-    def ask_server(self, trouble: str = ""):
+    def ask_server(self, trouble: str = "", wants_key: bool = False):
         recalled = State.recalled()
         server = html.escape(recalled.get("server") or "")
         project = html.escape(recalled.get("project") or "")
         note = f'<p class="trouble">{html.escape(trouble)}</p>' if trouble else ""
-        body = f"""<form action="/connect" method="get">
+        server = html.escape(self.state.server or "") or server
+        # The key is sent in the form's body, never in an address: it stays out of the history and the logs.
+        body = f"""<form action="/connect" method="post">
 <label for="server">AYON server</label>
-<input id="server" name="server" type="url" required placeholder="https://ayon.example.com" value="{server}" autofocus>
+<input id="server" name="server" type="url" required placeholder="https://ayon.example.com" value="{server}"{"" if wants_key else " autofocus"}>
+<label for="key">Service user API key · optional, instead of logging in</label>
+<input id="key" name="key" type="password" autocomplete="off" placeholder="Log in on the server's page"{" autofocus" if wants_key else ""}>
 <input name="project" type="hidden" value="{project}">
 <button type="submit">Connect</button></form>{note}
-<p>Read-only. You log in on the server's own page, SSO included; the session stays on this computer.</p>"""
+<p>Read-only. Without a key you log in on the server's own page, SSO included. Nothing is kept on disk but the server and project.</p>"""
         return self.answer(200, page("Watch a snow globe", body), "text/html; charset=utf-8")
 
     def connect(self, query: dict):
         server = query.get("server", "").strip().rstrip("/")
-        # Asked for another server: back to the question, the session forgotten.
+        # Asked for another server: back to the question, the session and any key typed forgotten.
         if not server:
-            self.state.server, self.state.project, self.state.token = None, None, None
+            self.state.server, self.state.project, self.state.token, self.state.api_key = None, None, None, self.state.given_key
             return self.go_to("/")
         if not server.startswith(("http://", "https://")):
             return self.ask_server("Give the server's whole address, with http:// or https://.")
         state = self.state
-        # Another server: another session, and its own projects.
+        # Another server: another session, and its own projects. A key typed is kept in memory only.
         if server != state.server:
             state.token = None
+        state.api_key = query.get("key", "").strip() or state.given_key
         state.server, state.project = server, query.get("project") or None
         state.remember()
         return self.go_to("/")
@@ -177,15 +197,7 @@ class Relay(SimpleHTTPRequestHandler):
             projects = self.read_projects()
         except urllib.error.HTTPError as error:
             if error.code == 401:
-                said = error.read()[:300].decode("utf-8", "replace")
-                # Refused as a session, it may be a key: tried once that way before logging in again.
-                if state.token and not state.token_as_key:
-                    print(f"{state.server} refused the session (401: {said}); trying it as a key.", flush=True)
-                    state.token_as_key = True
-                    return self.ask_project()
-                print(f"{state.server} refused it again (401: {said}): logging in again.", flush=True)
-                state.token, state.token_as_key = None, False
-                return self.go_to("/")
+                return self.refused(error.read()[:300].decode("utf-8", "replace"))
             return self.ask_server(f"{state.server} answered {error.code}.")
         except (urllib.error.URLError, OSError, ValueError) as error:
             return self.ask_server(f"{state.server} could not be reached: {getattr(error, 'reason', error)}.")
@@ -193,6 +205,28 @@ class Relay(SimpleHTTPRequestHandler):
         body = f'<nav>{links}</nav>' if projects else "<p>No project to see on this server.</p>"
         body += f'<p>On {html.escape(state.server)} · <a href="/connect?server=" style="color:#d9b25f">another server</a></p>'
         return self.answer(200, page("Which project", body), "text/html; charset=utf-8")
+
+    def refused(self, said: str):
+        """AYON refused the credentials: said on the page, with what to do, rather than logging in again and again."""
+        state = self.state
+        print(f"{state.server} refused the credentials (401: {said}).", flush=True)
+        try:
+            detail = json.loads(said).get("detail", said)
+        except ValueError:
+            detail = said
+        if state.api_key:
+            state.api_key = state.given_key if state.api_key != state.given_key else None
+            return self.ask_server(f"{state.server} refused this API key: {detail}", wants_key=True)
+        state.token = None
+        if "IP mismatch" in detail:
+            # AYON ties a session to the address it was made from; a network with several ways out breaks that.
+            return self.ask_server(
+                "AYON tied your session to the address your browser reaches it from, and this computer's own requests "
+                "reach it from another one (your network has several ways out). Log in again to try your luck, or use "
+                "the key of a service user that can read the project, which is tied to no address.",
+                wants_key=True,
+            )
+        return self.ask_server(f"{state.server} refused the session it handed back: {detail}", wants_key=True)
 
     def read_projects(self) -> list[str]:
         """The projects the user can see, the active ones; a server that does not tell which are active, all of them."""
@@ -214,6 +248,9 @@ class Relay(SimpleHTTPRequestHandler):
         return self.go_to("/")
 
     def do_POST(self):
+        if self.path == "/connect":
+            form = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8", "replace")
+            return self.connect({name: values[0] for name, values in parse_qs(form).items()})
         if self.path != GRAPHQL:
             return self.answer(403, READ_ONLY, "text/plain")
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))

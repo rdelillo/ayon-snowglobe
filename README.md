@@ -138,9 +138,14 @@ python viewer.py
 The page asks for the server's address, then opens AYON's own login page, SSO included, as for the AYON launcher
 (AYON 1.3.2 and up); once you are logged in, AYON hands the session back to the viewer, which keeps it in memory only,
 and the page offers the projects you can see. The last server and project are remembered in
-`~/.snow-globe-viewer.json`, never the session; `--server` and `--project` skip the questions. For a screen left on its own,
-give a service user's key that can only read the project instead: `--api-key`, or the `AYON_API_KEY` environment
-variable.
+`~/.snow-globe-viewer.json`, never the session; `--server` and `--project` skip the questions.
+
+AYON ties a session to the address it was made from. On a network with several ways out to the internet, the
+viewer's own requests may leave from another address than the browser's, and AYON refuses the session ("Client IP
+mismatch"); the page then says so. Use the key of a service user that can read the project instead, which is tied to
+no address: type it in the page's optional key field (kept in memory only), or give it with `--api-key` or the
+`AYON_API_KEY` environment variable, as for a screen left on its own. `--verbose` tells every request in the
+terminal, and AYON's answer to the session it hands back, sessions and keys hidden.
 
 `viewer.py` uses Python's own library only. It serves the page on http://localhost:5180 and passes its requests
 on to the server with your credentials, which never reach the page. Only reading goes through: GraphQL queries and GET
