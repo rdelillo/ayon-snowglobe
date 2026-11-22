@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BRUSHED_BRASS } from '../art/figures'
 import { liftOf, toHex } from '../art/kit'
 import type { World } from './world'
 
@@ -49,12 +50,11 @@ export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3
 }
 
 /** The mast a zipline comes down to, at the edge of the plaza: a slim brass pole, a small cap. */
-const MAST_BRASS = new THREE.MeshStandardMaterial({ color: 0xb8945a, metalness: 0.6, roughness: 0.4 })
 const [MAST_POLE, MAST_CAP] = [new THREE.CylinderGeometry(0.03, 0.04, 1, 8).translate(0, 0.5, 0), new THREE.SphereGeometry(0.06, 10, 8)]
 export function raiseMast(world: World, foot: THREE.Vector3, height: number): THREE.Object3D {
-  const pole = new THREE.Mesh(MAST_POLE, MAST_BRASS)
+  const pole = new THREE.Mesh(MAST_POLE, BRUSHED_BRASS)
   pole.scale.y = height
-  const cap = new THREE.Mesh(MAST_CAP, MAST_BRASS)
+  const cap = new THREE.Mesh(MAST_CAP, BRUSHED_BRASS)
   cap.position.y = height
   const mast = world.add(new THREE.Group().add(pole, cap))
   mast.position.copy(foot)

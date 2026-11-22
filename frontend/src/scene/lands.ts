@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { distance, keyOf, neighbours, towards, type Hex, type Land as Ground } from '../model/layout'
+import { BRUSHED_BRASS as GATE_BRASS } from '../art/figures'
 import { heightOf, toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
@@ -53,7 +54,7 @@ const GATE_LAMP = new THREE.BoxGeometry(0.075, 0.1, 0.075)
 const GATE_LAMP_CAP = new THREE.ConeGeometry(0.075, 0.05, 4).rotateY(Math.PI / 4).translate(0, 0.075, 0)
 const LAMP_GLASS = new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffd9a0, emissiveIntensity: 0.5 })
 const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x9a7248, flatShading: true })
-const [GATE_BRASS, GATE_STONE] = [0xc4a05c, 0xd9ccb2].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }))
+const GATE_STONE = new THREE.MeshStandardMaterial({ color: 0xd9ccb2, roughness: 0.6 })
 /**
  * A duck is a carved decoy, as one set on a shelf: a body of pale lacquered wood with a raised tail, a head of fawn
  * leather, a brass bill. It heads east (+x) as drawn.

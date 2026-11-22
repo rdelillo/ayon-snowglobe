@@ -160,10 +160,11 @@ ${shader.fragmentShader}`.replace(
 function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean, lift = 1): THREE.MeshStandardMaterial {
   const before = material.onBeforeCompile
   // How much of its own colour each kind keeps, and how much it leans to the village's warm timber: buildings most of
-  // all, so that they match one another; trees keep calm greens.
+  // all, so that they match one another; trees keep calm greens. Buildings keep nearly all of their colour: honey
+  // wood, terracotta, slate and painted shutters, beside a base of blond wood and tan leather, must not read grey.
   // Things of the yards are graded as the buildings they stand by, with less of a fill light: they are small, and lie low.
   // The palest parts of a building, white plaster in the sun, are drawn that much deeper: no house is whiter than the stone of the plaza.
-  const [keeps, leans, fill, pales] = { building: [0.66, 0.3, FILL, 0.35], tree: [0.62, 0.1, 0, 0], stone: [0.6, 0.08, FILL / 2, 0], prop: [0.66, 0.25, FILL / 2, 0] }[kind]
+  const [keeps, leans, fill, pales] = { building: [0.86, 0.18, FILL, 0.35], tree: [0.62, 0.1, 0, 0], stone: [0.7, 0.08, FILL / 2, 0], prop: [0.9, 0.14, FILL / 2, 0] }[kind]
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     shader.uniforms.uLift = { value: lift }
@@ -207,9 +208,9 @@ const LAND_OF = new Map(Object.entries(LANDS).flatMap(([land, { buildings, roof 
 const [WORKSHOP_LIGHT, LEVELLED] = [0.47, 0.85]
 /** A faint tint shared by the workshops of a land: russet for the makers of assets, slate for the shots, honey for the rest. */
 const LAND_TINT: Record<Quarter, THREE.Color> = {
-  assets: new THREE.Color(1.06, 0.98, 0.92),
-  shots: new THREE.Color(0.95, 0.99, 1.07),
-  others: new THREE.Color(1.04, 1.01, 0.93),
+  assets: new THREE.Color(1.1, 0.97, 0.88),
+  shots: new THREE.Color(0.93, 0.99, 1.1),
+  others: new THREE.Color(1.07, 1.01, 0.88),
 }
 
 /**
@@ -306,11 +307,16 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   if (parts.length === 1) return Object.assign(parts[0], { name })
   // A mill: its body, and its sails on a hub that turns about the axis they face.
   const [tower, sails] = parts
-  sails.geometry.computeBoundingBox()
-  const hub = sails.geometry.boundingBox!.getCenter(new THREE.Vector3())
+  // The hub is the middle of the sails' own points: a file made lighter keeps the points of both its meshes together,
+  // and the middle of them all is the middle of the building.
+  const [points, corners, point, reach] = [sails.geometry.getAttribute('position'), sails.geometry.getIndex(), new THREE.Vector3(), new THREE.Box3()]
+  for (let nth = 0; nth < (corners?.count ?? points.count); nth++) reach.expandByPoint(point.fromBufferAttribute(points, corners?.getX(nth) ?? nth))
+  const [hub, span] = [reach.getCenter(new THREE.Vector3()), reach.getSize(new THREE.Vector3())]
   sails.geometry.translate(-hub.x, -hub.y, -hub.z)
   const fan = new THREE.Group().add(sails)
   fan.position.copy(hub)
+  // They turn about the axis they face: the one they are thinnest along.
+  fan.userData.axis = span.x < span.z ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)
   // The big windmill is drawn whole, its fan under the name the pack gave it.
   if (name === 'building_windmill_yellow') return Object.assign(new THREE.Group().add(tower, Object.assign(fan, { name: FAN })), { name })
   // A workshop is drawn among others of its kind, in one piece: its sails are a model of their own, to set on it.

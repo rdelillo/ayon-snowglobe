@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BRASS } from '../art/figures'
 import { Crowd, kitMaterial, liftOf, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
 import { seasonOf } from '../model/season'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land, type Place } from '../model/layout'
@@ -65,7 +66,7 @@ const PLAZA_RINGS = `
       diffuseColor.rgb = mix(joints, cream, smoothstep(0.03, 0.09, seam));
       // A thin ring of brass is let into the stones round the chapel, where its fifth ring ends.
       float brass = 1.0 - smoothstep(0.06, 0.1, abs(ring - 5.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.52, 0.28), brass);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new THREE.Color(BRASS).toArray().map((part) => part.toFixed(3))}), brass);
       }
 `
 

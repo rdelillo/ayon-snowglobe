@@ -21,7 +21,7 @@ export function fireworks(world: World, over: THREE.Vector3) {
   for (let burst = 0; burst < BURSTS; burst++) {
     world.after(burst * 350, () => {
       const centre = over.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 2.6 + Math.random() * 1.2, (Math.random() - 0.5) * 2 + 1))
-      const material = new THREE.MeshBasicMaterial({ color: COLORS[burst % COLORS.length], toneMapped: false, transparent: true })
+      const material = new THREE.MeshBasicMaterial({ color: COLORS[burst % COLORS.length], toneMapped: false, transparent: true, depthWrite: false })
       const sparks = Array.from({ length: SPARKS }, () => world.add(new THREE.Mesh(SPARK, material)))
       const directions = sparks.map(() => new THREE.Vector3().randomDirection())
       let age = 0

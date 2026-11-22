@@ -76,7 +76,7 @@ async function start() {
   // The village opens on its snow globe, seen whole from outside; then the camera comes down through the glass into the
   // village, on the side the warehouse's doors open to, the chapel's, so that the warehouse is seen from the front.
   world.lookFrom(arrivalSide(site.village))
-  // It steps back a little, towards the cascade across the river, so that it holds it.
+  // It steps back a little, so that it holds more of the cascade across the river: the village stays in the middle.
   site.stage = world.holding(site.stage, site.sights)
   world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)
   // The cinematic mode, remembered from the last visit, takes over once the camera has landed.

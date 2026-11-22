@@ -320,7 +320,7 @@ function pourCascade(world: World, cascade: Cascade) {
   water.colorSpace = THREE.SRGBColorSpace
   const falling = new THREE.MeshBasicMaterial({ map: water, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
   world.add(new THREE.Mesh(sheet, falling))
-  const pale = new THREE.MeshBasicMaterial({ color: FROTH, transparent: true, opacity: 0.6 })
+  const pale = new THREE.MeshBasicMaterial({ color: FROTH, transparent: true, opacity: 0.6, depthWrite: false })
   const froth = world.add(new THREE.Mesh(new THREE.CircleGeometry(FALL_WIDE[1] * 0.62, 20).rotateX(-Math.PI / 2), pale))
   froth.position.copy(foot).setY(WATER + 0.01)
   const drops = Array.from({ length: 9 }, (_, nth) => world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.04 + 0.015 * (nth % 3), 1), pale)))
@@ -385,7 +385,7 @@ function jumpingFish(world: World, { tiles, village }: VillageLayout, isUnder: U
     .map(([key]) => toWorld(hexOf(key)))
   if (!waters.length) return
   const fish = world.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.7, 2.4), new THREE.MeshStandardMaterial({ color: 0xc0ccd4, metalness: 0.4, roughness: 0.4 })))
-  const ringLook = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })
+  const ringLook = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })
   const ring = world.add(new THREE.Mesh(new THREE.RingGeometry(0.08, 0.11, 20).rotateX(-Math.PI / 2), ringLook))
   fish.visible = ring.visible = false
   let [leap, next, landed] = [-1, FISH_EVERY, -1]

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BRASS } from '../art/figures'
 import type { World } from './world'
 
 // The village lives in a snow globe: a glass dome over it, a turned base of blond wood under it, with a band of tan
@@ -20,15 +21,22 @@ const BAND_SWELL = 0.035
 /** A stitch of the saddle stitching is this long, the next this far on; each slants a little, as sewn by hand. */
 const [STITCH, STITCH_APART, STITCH_SLANT] = [0.1, 0.17, 0.3]
 /**
- * The glass throws back the lamp and the window of the room when seen from further than this, in widths of glass from
- * its middle: not at all from the first, wholly from the second. The village's own views are nearer.
+ * The glass throws back the lamp of the room when seen from further than this, in widths of glass from its middle: not
+ * at all from the first, wholly from the second. The village's own views are nearer.
  */
 const REFLECTED_FROM = [1.6, 3]
+/**
+ * The lamp shows as a fine highlight along the edge of the glass, up and to the left of whoever looks, never over the
+ * village: this far out from the middle of the ball as seen (1 is its edge), this wide, this far round from the
+ * left towards the top and this long, in radians; and a hairline right at the edge, longer and fainter.
+ */
+const LAMP = { out: 0.9, wide: 0.035, round: 0.85, long: 0.3 }
+const HAIRLINE = { out: 0.95, wide: 0.012, long: 0.55, shine: 0.5 }
 /** Snow gathers against the inside of the glass: a drift this wide, this high at the glass. */
 const [DRIFT_WIDTH, DRIFT_HEIGHT] = [2.7, 0.75]
 /** The ground of the village is a slab this deep, set into the top of the base. */
 const SLAB = 0.98
-const [BLOND_WOOD, TAN_LEATHER, ORANGE, BRASS] = ['#c8a57c', '#8a5632', 0xe8641c, 0xd9b25f]
+const [BLOND_WOOD, TAN_LEATHER, ORANGE] = ['#c8a57c', '#8a5632', 0xe8641c]
 /** The brass and the polish of the wood throw back the room, this many times brighter than it is: it is a dark room. */
 const [BRASS_SHINE, POLISH_SHINE] = [5, 1.2]
 /** The room behind is this far away, and holds this many lights, all out of focus. */
@@ -103,17 +111,28 @@ function roomPicture(): THREE.Texture {
   return picture
 }
 
-/** The table the globe stands on: its shadow under the foot, a pool of warm light round it, fading into the dark of the room. */
-function tablePicture(foot: number): THREE.Texture {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 512 })
-  const pen = canvas.getContext('2d')!
-  const pool = pen.createRadialGradient(256, 256, 0, 256, 256, 256)
-  for (const [stop, color] of [[0, 'rgba(8, 5, 3, 0.95)'], [foot * 0.98, 'rgba(8, 5, 3, 0.95)'], [foot * 1.25, 'rgba(74, 50, 32, 0.9)'], [0.45, 'rgba(40, 27, 18, 0.4)'], [1, 'rgba(18, 13, 10, 0)']] as const) pool.addColorStop(stop, color)
-  pen.fillStyle = pool
-  pen.fillRect(0, 0, 512, 512)
-  const picture = new THREE.CanvasTexture(canvas)
-  picture.colorSpace = THREE.SRGBColorSpace
-  return picture
+/**
+ * The table the globe stands on: its shadow under the foot, a pool of warm light round it, fading into the dark of the
+ * room. `foot` is how far the foot reaches, of the table drawn. Worked out at each point rather than painted: a
+ * painted one, so dark and so much enlarged, showed its few shades as bands.
+ */
+function tableOf(foot: number): THREE.ShaderMaterial {
+  const stops = [[0, 8, 5, 3, 0.95], [foot * 0.98, 8, 5, 3, 0.95], [foot * 1.25, 74, 50, 32, 0.9], [0.45, 40, 27, 18, 0.4], [1, 18, 13, 10, 0]]
+  const shade = ([, red, green, blue, alpha]: number[]) => `vec4(${[red / 255, green / 255, blue / 255, alpha].map((part) => part.toFixed(4)).join(', ')})`
+  const pool = stops.slice(1).map((stop, nth) => `shade = mix(shade, ${shade(stop)}, smoothstep(${stops[nth][0].toFixed(4)}, ${stop[0].toFixed(4)}, out_));`)
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 vUv;
+      void main() {
+        float out_ = length(vUv - 0.5) * 2.0;
+        vec4 shade = ${shade(stops[0])};
+        ${pool.join(' ')}
+        // Colours given as on a screen are stored as light.
+        gl_FragColor = vec4(pow(shade.rgb, vec3(2.2)), shade.a);
+      }`,
+  })
 }
 
 /**
@@ -203,9 +222,9 @@ function engraving(name: string): THREE.Texture {
 }
 
 /**
- * Clear glass: nothing of it shows but its rim, which catches the light, a long soft highlight where the lamp of the
- * room is thrown back, and the faint shape of a window. Seen from inside, it is not there at all; and what it throws
- * back fades as the eye comes down to it, so that no reflection lies over the village seen from just outside.
+ * Clear glass: nothing of it shows but its rim, which catches the light, and a fine highlight along its edge where the
+ * lamp of the room is thrown back. Seen from inside, it is not there at all; and what it throws back fades as the eye
+ * comes down to it.
  */
 function glassOf({ glass, middle }: Dome): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
@@ -225,10 +244,12 @@ function glassOf({ glass, middle }: Dome): THREE.Mesh {
       void main() {
         vec3 normal = normalize(vNormal), view = normalize(vView);
         float rim = pow(1.0 - max(dot(normal, view), 0.0), 3.0);
-        vec3 lamp = normalize(vec3(-14.0, 12.0, 8.0));
-        float streak = pow(max(dot(reflect(-lamp, normal), view), 0.0), 60.0);
-        float window = smoothstep(0.92, 0.99, dot(normal, normalize(vec3(-0.5, 0.6, 0.6)))) * 0.22;
-        gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * rim * 0.5 + vec3(1.0, 0.92, 0.8) * (streak + window) * vFar, 1.0);
+        // Where on the ball, as the eye sees it: how far out from its middle, how far round from the left towards the top.
+        vec3 seen = mat3(viewMatrix) * normal;
+        float out_ = length(seen.xy), round_ = atan(seen.y, -seen.x) - ${LAMP.round};
+        float lamp = smoothstep(${LAMP.wide}, 0.0, abs(out_ - ${LAMP.out})) * exp(-pow(round_ / ${LAMP.long}, 2.0));
+        float hairline = smoothstep(${HAIRLINE.wide}, 0.0, abs(out_ - ${HAIRLINE.out})) * exp(-pow(round_ / ${HAIRLINE.long}, 2.0)) * ${HAIRLINE.shine};
+        gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * rim * 0.5 + vec3(1.0, 0.92, 0.8) * (lamp + hairline) * vFar, 1.0);
       }`,
   })
   const dome = new THREE.Mesh(new THREE.SphereGeometry(glass, 96, 64, 0, Math.PI * 2, 0, CUT), material)
@@ -269,13 +290,14 @@ export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.
   const room = world.add(new THREE.Mesh(new THREE.SphereGeometry(ROOM, 48, 24), new THREE.MeshBasicMaterial({ map: roomPicture(), side: THREE.BackSide, depthWrite: false, toneMapped: false })))
   room.renderOrder = -1
   const reach = glass * 5
-  const table = world.add(new THREE.Mesh(new THREE.CircleGeometry(reach, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tablePicture((PROFILE[2][0] * scale) / reach), transparent: true, depthWrite: false, toneMapped: false })))
+  const table = world.add(new THREE.Mesh(new THREE.CircleGeometry(reach, 64).rotateX(-Math.PI / 2), tableOf((PROFILE[2][0] * scale) / reach)))
   table.position.y = PROFILE[0][1] * scale
   // What shows nothing, but tells the lens how far things are: the top of the table, far beyond its pool of light,
   // which is drawn before anything else that is seen through.
   const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })
   const tableTop = world.add(new THREE.Mesh(new THREE.CircleGeometry(reach * TABLE_TOP, 64).rotateX(-Math.PI / 2), unseen))
-  tableTop.position.y = table.position.y
+  // A little under it: two tops at one height showed through one another in streaks.
+  tableTop.position.y = table.position.y - 0.05 * scale
   tableTop.renderOrder = -0.5
 
   // The base: turned wood from its foot to its lip, then down inside to the bed the ground of the village lies in.

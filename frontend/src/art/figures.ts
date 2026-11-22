@@ -24,6 +24,9 @@ function figure(parts: Part[]): THREE.Mesh {
 const [FUR, RED, SKIN, LEATHER, BARK] = [0x6b4a2f, 0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a]
 /** The gold of the game: ribbons, rewards, the renders of the farm, the deliveries. */
 export const GOLD = '#e3bb62'
+/** The one brass of the village and of its base, brushed: gates, masts, curbs, wheels and rings are all of it. */
+export const BRASS = 0xd9b25f
+export const BRUSHED_BRASS = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.3, roughness: 0.45 })
 const [EYE, NOSE, CREAM] = [0x2a1c14, 0xe89a7a, 0xfff3d6]
 /** The pale, weathered timber of the review's frame: its stage is of the same wood. */
 const BLOND = 0xa08f72

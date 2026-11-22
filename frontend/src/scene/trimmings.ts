@@ -8,7 +8,7 @@ import type { World } from './world'
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 
 /** Of a department's colour, cloth and enamel keep this much of its strength, and are never lighter or darker than this. */
-const DYE = { keeps: 0.5, dark: 0.3, light: 0.46 }
+const DYE = { keeps: 0.7, dark: 0.3, light: 0.5 }
 /**
  * A department's colour as cloth dyed in it, or enamel fired in it: its own hue, told from the others, but soft and
  * deep. Only what lives is bright.
@@ -29,8 +29,11 @@ const SHAPES = {
   cloth: new THREE.BoxGeometry(0.34, 0.2, 0.02, 6, 1, 1).translate(0.18, 0.78, 0),
   puff: new THREE.IcosahedronGeometry(0.16, 0),
 }
-/** A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. */
-const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xfff4e6, transparent: true }))
+/**
+ * A puff of smoke fades as it rises: the nth puffs of all chimneys are the same age, and share their material. The
+ * lens does not take it for a thing to focus on, nor to blur what is seen through it by.
+ */
+const PUFFS = Array.from({ length: 4 }, () => new THREE.MeshBasicMaterial({ color: 0xfff4e6, transparent: true, depthWrite: false }))
 /** Over snow, white smoke would not show: it turns grey, as wood smoke in winter. */
 export const greySmoke = (isSnowy: boolean) => PUFFS.forEach((puff) => puff.color.set(isSnowy ? 0x8a8794 : 0xfff4e6))
 

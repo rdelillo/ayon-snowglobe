@@ -4,7 +4,7 @@ import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, dryUp, scatterDetails, sightsOf } from './details'
-import { LANTERN_HEIGHT } from '../art/figures'
+import { BRUSHED_BRASS, LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
@@ -21,7 +21,7 @@ const AROUND = 6
 /** Under the glass, a ring of forest this wide stands round all that is built, with the drift of snow at its foot. */
 const FOREST_RING = 5
 /** Seen whole, the globe has this much room in the picture, for its width of glass; the eye then rests this high in it. */
-const [GLOBE_ROOM, GLOBE_HEART] = [2.6, 0.35]
+const [GLOBE_ROOM, GLOBE_HEART] = [2.9, 0.18]
 /** A hexagon reaches this far from its middle, to its corners. */
 const HEX_REACH = 2 / Math.sqrt(3)
 const CANOE_SCALE = 1.5
@@ -39,7 +39,7 @@ const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.085), new THREE.
 /** The village lies in a valley: beyond its last street the forest rises by this much a hexagon, this many times. */
 const [RISE, RISES] = [0.45, 5]
 /** The edge of a lot wears its department's colour, softened this much towards pale stone: told apart, never garish. */
-const [LOT_STONE, LOT_SOFTENED] = [new THREE.Color(0xd8c8a8), 0.4]
+const [LOT_STONE, LOT_SOFTENED] = [new THREE.Color(0xd8c8a8), 0.3]
 
 /** What edges the lots of each land: iron railings for the shots, dry stone for the assets, white pickets for the rest. */
 const FENCES: Record<Quarter, string> = { shots: 'fence_railing', assets: 'fence_wall', others: 'fence_picket' }
@@ -73,7 +73,7 @@ const CAT_SIZE = 1.5
  */
 const CURB = { wide: 0.12, high: 0.15, brass: 0.03 }
 const CURB_STONE = new THREE.Mesh(new THREE.BoxGeometry(CURB.wide, CURB.high, HEX_REACH + CURB.wide * 0.58).translate(0, CURB.high / 2, 0), new THREE.MeshStandardMaterial({ color: 0xd9ccb2, roughness: 0.9 }))
-const CURB_BRASS = new THREE.Mesh(new THREE.BoxGeometry(CURB.brass, 0.012, HEX_REACH).translate(0, CURB.high, 0), new THREE.MeshStandardMaterial({ color: 0xb8975a, roughness: 0.55 }))
+const CURB_BRASS = new THREE.Mesh(new THREE.BoxGeometry(CURB.brass, 0.012, HEX_REACH).translate(0, CURB.high, 0), BRUSHED_BRASS)
 /** What the plaza is open to: its own stones, the streets and the bridge. */
 const PLAZA_OPENS: Ground[] = ['plaza', 'road', 'bridge']
 /**
@@ -437,7 +437,7 @@ export function buildSite(world: World, project: Project): Site {
       digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
       world.onFrame((seconds, delta) => {
         if (isStill()) return
-        for (const fan of fans) fan.rotation.z += delta * (0.4 + windAt(seconds))
+        for (const fan of fans) fan.rotateOnAxis(fan.userData.axis, delta * (0.4 + windAt(seconds)))
       })
       const boat = world.add(copyOf('canoe'))
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
@@ -478,7 +478,7 @@ const QUARRY_BACK = 0.65
 const [WINDING, WHEEL_TURNS] = [0.25, 4]
 /** Where the wheel turns on the quarry's headframe, and how wide it is. */
 const [WHEEL_AT, WHEEL_RADIUS] = [new THREE.Vector3(0.03, 1.9, 0.05), 0.24]
-const [WHEEL_BRASS, WHEEL_TIMBER] = [0xc9a45c, 0x4a3524].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true }))
+const [WHEEL_BRASS, WHEEL_TIMBER] = [BRUSHED_BRASS, new THREE.MeshStandardMaterial({ color: 0x4a3524, flatShading: true })]
 const WHEEL_RIM = new THREE.TorusGeometry(WHEEL_RADIUS, 0.022, 6, 24)
 const WHEEL_HUB = new THREE.CylinderGeometry(0.05, 0.05, 0.07, 8).rotateX(Math.PI / 2)
 const WHEEL_SPOKE = new THREE.BoxGeometry(0.03, 2 * WHEEL_RADIUS, 0.025)

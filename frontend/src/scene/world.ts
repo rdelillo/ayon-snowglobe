@@ -4,7 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
 import { isStill } from './stillness'
-import { Lens } from './lens'
+import { GILDED, Lens } from './lens'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
@@ -16,8 +16,8 @@ const JOURNEY_MS = 1800
  */
 const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [6000, 1.12, 0.15]
 export const ARRIVAL_TURN = 0.45
-/** A view asked to hold something more keeps it this far inside the picture, of its half; it grows this much wider at most, and moves this far at most, in this many steps. */
-const HOLDING = { within: 0.86, wider: 1.3, moved: 3, steps: 30 }
+/** A view asked to hold something more keeps it this far inside the picture, of its half; it grows this much wider at most, in this many steps, and never moves: its middle stays in the middle. */
+const HOLDING = { within: 0.94, wider: 1.15, steps: 15 }
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
 /** Nobody has moved the mouse or touched the page for this long: the cinematic mode takes over, as a screen saver. */
@@ -31,6 +31,8 @@ const TURN_SPEED = 0.25
 const [CINEMA_TURN_SPEED, CINEMA_CLOSE, CINEMA_HOME_MS, CINEMA_CUT_MS] = [0.6, 0.38, 2500, 6000]
 /** Before a cut the director waits this long for all that sets off together, and chooses among it; it may think again for this long after a cut. */
 const [CINEMA_CHOICE_MS, CINEMA_SECOND_THOUGHT_MS] = [900, 3500]
+/** Between two boxes the director visits a workshop and stays this long; with no box under way, it visits one this long after its last cut. */
+const [CINEMA_VISIT_MS, CINEMA_IDLE_MS] = [5000, 12_000]
 /**
  * The director's camera glides: it closes this fast on what it follows, in shares of the gap left a second, where a
  * player's own follow holds on tight; it comes closer at its own pace, and takes this long to go back home.
@@ -48,17 +50,29 @@ const SHARPNESS_STEPS = [2, 1.5, 1.25, 1]
 const FRAMES_JUDGED = 120
 /** The dark of the room the globe stands in, where its walls are not drawn. */
 const ROOM = 0x120d0a
-/** A cool light from behind, as from a window of the room, picks out the edges of the roofs and the trees. */
-const [RIM_LIGHT, RIM_FROM] = [new THREE.Color(0x9fbaff), new THREE.Vector3(10, 9, -14)]
-const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xc2cdee)]
+/**
+ * The village is lit as a model in a photographer's studio. A warm lamp behind it, low and a little to one side of
+ * wherever the camera stands, picks out the edges of the roofs and the trees: this far behind, aside and up.
+ */
+const [RIM_LIGHT, RIM_FROM] = [new THREE.Color(0xffc890), new THREE.Vector3(8, 5, -14)]
+/** The key light is a large soft one, a warm white by day: its shadows have soft edges, this many points of the shadow's own picture wide. */
+const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffecd2), new THREE.Color(0xc2cdee)]
+const SHADOW_EDGE = 2.5
 /**
  * What the sky lends to the shadows, and the ground to what faces down: by day, and by night,
  * when the land dims and greys so that the warm light of the lamps carries the picture.
  */
-const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xb4d4ff), new THREE.Color(0x8c96b6)]
-const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xc9b28a), new THREE.Color(0x39353d)]
+const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xc6d3ea), new THREE.Color(0x8c96b6)]
+const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xcdb692), new THREE.Color(0x39353d)]
 /** The sun stands to the west: seen from the south, as at first, shadows fall across the picture, to the east. */
 const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
+/**
+ * The picture of the shadows is this many points wide. So that their edges do not shimmer while the camera moves, the
+ * stretch of map it covers grows by steps, this many to a doubling, and moves by whole points, across and up as the sun sees it.
+ */
+const [SHADOW_POINTS, SHADOW_STEPS] = [2048, 4]
+const SUN_ACROSS = new THREE.Vector3(0, 1, 0).cross(SUNWARDS).normalize()
+const SUN_UP = SUNWARDS.clone().cross(SUN_ACROSS).normalize()
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
 const UNDER_PX = 46
 /** What a label names: places give way to one another, a reward passes over them. */
@@ -103,6 +117,9 @@ export interface Shape {
  */
 const [GILT, PALE_GILT] = [new THREE.Color(0xcf9f45), new THREE.Color(0xffe6b0)]
 const SHOWN = { value: 0 }
+/** By night the gold is paler, to read on the dark: 0 by day, 1 in the middle of the night, and this much of the way to the pale gold then. */
+const NIGHT = { value: 0 }
+const PALER_BY_NIGHT = 0.5
 const SHOWN_IN_S = 0.3
 /** The size of the picture, in pixels of the page: a line keeps its width on the screen, however far the camera stands. */
 const VIEW = { value: new THREE.Vector2(1, 1) }
@@ -113,7 +130,7 @@ const VIEW = { value: new THREE.Vector2(1, 1) }
  */
 const EDGE_PX = 1.6
 const EDGE = new THREE.ShaderMaterial({
-  uniforms: { uShown: SHOWN, uView: VIEW, uColour: { value: GILT } },
+  uniforms: { uShown: SHOWN, uView: VIEW, uColour: { value: GILT }, uGlint: { value: PALE_GILT }, uNight: NIGHT },
   vertexShader: `uniform vec2 uView;
 varying float vSquarely;
 void main() {
@@ -123,12 +140,15 @@ void main() {
   gl_Position.xy += outwards.xy * (${(2 * EDGE_PX).toFixed(1)} / uView) * gl_Position.w;
 }`,
   fragmentShader: `uniform float uShown;
+uniform float uNight;
 uniform vec3 uColour;
+uniform vec3 uGlint;
 varying float vSquarely;
 void main() {
-  gl_FragColor = vec4(uColour, uShown * (1.0 - smoothstep(0.5, 0.85, vSquarely)));
+  gl_FragColor = vec4(mix(uColour, uGlint, uNight * ${PALER_BY_NIGHT}), uShown * (1.0 - smoothstep(0.5, 0.85, vSquarely)));
   #include <colorspace_fragment>
 }`,
+  ...GILDED,
   side: THREE.BackSide,
   transparent: true,
   depthWrite: false,
@@ -196,7 +216,7 @@ const BEADS_PER_LINK = 3
 const LINK_SPEED = 0.22
 const LINK_TIME = { value: 0 }
 const LINK = new THREE.ShaderMaterial({
-  uniforms: { uShown: SHOWN, uTime: LINK_TIME, uColour: { value: GILT }, uGlint: { value: PALE_GILT } },
+  uniforms: { uShown: SHOWN, uTime: LINK_TIME, uColour: { value: GILT }, uGlint: { value: PALE_GILT }, uNight: NIGHT },
   vertexShader: `varying float vAlong;
 void main() {
   vAlong = uv.x;
@@ -204,6 +224,7 @@ void main() {
 }`,
   fragmentShader: `uniform float uShown;
 uniform float uTime;
+uniform float uNight;
 uniform vec3 uColour;
 uniform vec3 uGlint;
 varying float vAlong;
@@ -211,16 +232,17 @@ void main() {
   // A glint where each pearl runs; the thread fades out at both ends.
   float glint = pow(0.5 + 0.5 * cos(6.2832 * ${BEADS_PER_LINK.toFixed(1)} * (vAlong - uTime)), 6.0);
   float ends = smoothstep(0.0, 0.06, vAlong) * smoothstep(1.0, 0.94, vAlong);
-  gl_FragColor = vec4(mix(uColour, uGlint, glint), uShown * ends);
+  gl_FragColor = vec4(mix(uColour, uGlint, max(glint, uNight * ${PALER_BY_NIGHT})), uShown * ends);
   #include <colorspace_fragment>
 }`,
+  ...GILDED,
   transparent: true,
   depthTest: false,
   depthWrite: false,
 })
 /** A pearl: a heart of cream in a soft round of gold, gone at its edge. This wide. */
 const BEAD_WIDE = 0.3
-const BEAD = new THREE.SpriteMaterial({ map: pearl(), transparent: true, depthTest: false, depthWrite: false, toneMapped: false })
+const BEAD = new THREE.SpriteMaterial({ map: pearl(), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, ...GILDED })
 function pearl(): THREE.Texture {
   const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
   const pen = canvas.getContext('2d')!
@@ -298,6 +320,7 @@ export class World {
   private readonly controls: MapControls
   private readonly sky = new THREE.HemisphereLight()
   private readonly sun = new THREE.DirectionalLight()
+  private readonly rim = new THREE.DirectionalLight(RIM_LIGHT, 0.7)
   private readonly labels = document.createElement('div')
 
   /** Whether what is being added stays for good. */
@@ -319,19 +342,18 @@ export class World {
     const { renderer, scene, camera } = this
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // The kind of shadow whose edge can be made as soft as wished.
+    renderer.shadowMap.type = THREE.PCFShadowMap
     // Bright colours stay bright without burning out.
     renderer.toneMapping = THREE.NeutralToneMapping
     parent.append(renderer.domElement, this.labels)
     scene.background = new THREE.Color(ROOM)
-    const rim = new THREE.DirectionalLight(RIM_LIGHT, 0.5)
-    rim.position.copy(RIM_FROM)
-    scene.add(rim)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.radius = SHADOW_EDGE
+    this.sun.shadow.mapSize.set(SHADOW_POINTS, SHADOW_POINTS)
     this.sun.shadow.bias = -0.0005
     this.sun.shadow.normalBias = 0.03
-    scene.add(this.sky, this.sun, this.sun.target, this.kept.group, this.view.group)
+    scene.add(this.sky, this.sun, this.sun.target, this.rim, this.kept.group, this.view.group)
 
     this.controls = new MapControls(camera, renderer.domElement)
     this.controls.enableDamping = true
@@ -370,7 +392,8 @@ export class World {
     renderer.shadowMap.autoUpdate = false
     const [lastSeenFrom, lastLookedAt] = [new THREE.Vector3(), new THREE.Vector3()]
     let shadowFrame = 0
-    const sharpest = renderer.getPixelRatio()
+    // A sharpness found too slow is not gone back up to: the picture would change every few seconds.
+    let sharpest = renderer.getPixelRatio()
     // F shows how fast the screen draws, as many games do: frames a second, and how sharp the picture is drawn.
     const meter = document.createElement('div')
     meter.id = 'fps'
@@ -395,7 +418,7 @@ export class World {
         const ratio = renderer.getPixelRatio()
         const lower = SHARPNESS_STEPS.find((step) => step < ratio)
         const higher = [...SHARPNESS_STEPS].reverse().find((step) => step > ratio && step <= sharpest)
-        if (typical > SLOW_FRAME_MS && lower) renderer.setPixelRatio(lower)
+        if (typical > SLOW_FRAME_MS && lower) renderer.setPixelRatio((sharpest = lower))
         else if (typical < FAST_FRAME_MS && higher) renderer.setPixelRatio(higher)
         frames = []
       }
@@ -405,6 +428,7 @@ export class World {
         this.setCinematic(true)
         this.isCinematicAlone = true
       }
+      if (this.isCinematic && !this.isArriving && !isReading && !this.isChoosing && !this.followed && !this.journey && time - this.cutAt > CINEMA_IDLE_MS) this.visit()
       this.controls.autoRotate = !isStill() && this.isCinematic && !isReading
       this.controls.autoRotateSpeed = this.isCinematic ? CINEMA_TURN_SPEED : TURN_SPEED
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
@@ -546,8 +570,8 @@ export class World {
   }
 
   /**
-   * The view of `centre`, `width` wide, stepped back and moved over just enough to hold `points` as well, as seen from
-   * the side the camera looks from: never wider than by HOLDING.wider, nor moved further than HOLDING.moved.
+   * The view of `centre`, `width` wide, stepped back just enough to hold `points` as well, as seen from the side the
+   * camera looks from: never wider than by HOLDING.wider, so that what it was framed on stays large, and in the middle.
    */
   holding({ centre, width }: { centre: THREE.Vector3; width: number }, points: THREE.Vector3[]): { centre: THREE.Vector3; width: number } {
     const held = { centre: centre.clone(), width }
@@ -561,11 +585,7 @@ export class World {
         return Math.abs(x) < HOLDING.within && Math.abs(y) < HOLDING.within
       })
     }
-    const towards = points.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(Math.max(1, points.length)).sub(centre).setY(0).normalize()
-    for (let step = 1; step <= HOLDING.steps && !isHeld(); step++) {
-      held.width = width * (1 + ((HOLDING.wider - 1) * step) / HOLDING.steps)
-      held.centre.copy(centre).addScaledVector(towards, (HOLDING.moved * step) / HOLDING.steps)
-    }
+    for (let step = 1; step <= HOLDING.steps && !isHeld(); step++) held.width = width * (1 + ((HOLDING.wider - 1) * step) / HOLDING.steps)
     return held
   }
 
@@ -719,6 +739,23 @@ export class World {
     return best
   }
 
+  /** The workshops the director may visit between two boxes, those at work first: told by the village. */
+  sights: () => { name: string; at: THREE.Vector3 }[] = () => []
+  private visits = 0
+  private readonly visited = new Map<string, number>()
+
+  /** The director visits the workshop it visited longest ago, from close, then goes home; with none, it goes home. */
+  private visit() {
+    this.cutAt = performance.now()
+    const home = () => this.travelTo(this.homeCentre, this.homeWidth, this.room, false, CINEMA_HOME_JOURNEY_MS)
+    const sight = this.sights().reduce<{ name: string; at: THREE.Vector3 } | undefined>((best, sight) => (best && (this.visited.get(best.name) ?? 0) <= (this.visited.get(sight.name) ?? 0) ? best : sight), undefined)
+    if (!sight) return home()
+    const visit = ++this.visits
+    this.visited.set(sight.name, visit)
+    this.travelTo(sight.at, this.homeWidth * CINEMA_CLOSE, this.room, false, CINEMA_HOME_JOURNEY_MS)
+    window.setTimeout(() => this.isCinematic && visit === this.visits && !this.followed && !this.journey && home(), CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS)
+  }
+
   /** The camera follows `thing` until it arrives, gently, keeping the distance and side it looks from. */
   private follow(thing: THREE.Object3D) {
     this.followed = thing
@@ -732,10 +769,8 @@ export class World {
       if (this.followed !== thing || !thing.parent || !this.travelling.has(thing)) {
         if (this.followed === thing) this.followed = undefined
         name.remove()
-        // In the cinematic mode, a moment after it arrived, the view goes home, unless the director found something else.
-        if (this.isCinematic) {
-          window.setTimeout(() => this.isCinematic && !this.followed && !this.journey && this.travelTo(this.homeCentre, this.homeWidth, this.room, false, CINEMA_HOME_JOURNEY_MS), CINEMA_HOME_MS)
-        }
+        // In the cinematic mode, a moment after it arrived, the view goes to a workshop, unless the director found something else.
+        if (this.isCinematic) window.setTimeout(() => this.isCinematic && !this.followed && !this.journey && this.visit(), CINEMA_HOME_MS)
         return stop()
       }
       // The director comes closer to what it follows, little by little.
@@ -772,7 +807,7 @@ export class World {
     camera.lookAt(at)
     this.light()
     this.glow.visible = false
-    this.draw()
+    this.draw(true)
     const picture = document.createElement('canvas')
     ;[picture.width, picture.height] = [PORTRAIT_WIDTH, PORTRAIT_WIDTH / 2]
     picture.getContext('2d')!.drawImage(renderer.domElement, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, picture.width, picture.height)
@@ -781,7 +816,7 @@ export class World {
     camera.position.copy(position)
     camera.quaternion.copy(quaternion)
     this.light()
-    this.draw()
+    this.draw(true)
     return picture
   }
 
@@ -841,23 +876,28 @@ export class World {
   // ----------------------------------------------------------- the light
 
   /** Draw the picture: sharp at the point looked at, softly out of focus nearer and further. */
-  private draw() {
-    this.lens.take(this.scene, this.camera, this.distance, this.distanceFor(this.homeWidth))
+  private draw(isCut = false) {
+    this.lens.take(this.scene, this.camera, this.distance, this.distanceFor(this.homeWidth), isCut)
   }
 
-  /** The sun follows the camera, so that shadows stay sharp where the player looks; the night dims it. */
+  /** The sun follows the camera, so that shadows stay sharp where the player looks; the night dims it. The lamp behind stays behind. */
   private light() {
-    const { sun, sky, controls, darkness } = this
-    const reach = this.distance * 0.7
+    const { sun, sky, rim, controls, darkness } = this
+    const { x, z } = this.camera.position.clone().sub(controls.target).setY(0).normalize()
+    rim.position.set(RIM_FROM.z * x + RIM_FROM.x * z, RIM_FROM.y, RIM_FROM.z * z - RIM_FROM.x * x)
+    const reach = 2 ** (Math.ceil(Math.log2(this.distance * 0.7) * SHADOW_STEPS) / SHADOW_STEPS)
+    const point = (2 * reach) / SHADOW_POINTS
     sun.castShadow = this.distance < SHADOWS_WITHIN
     sun.target.position.copy(controls.target)
-    sun.position.copy(controls.target).addScaledVector(SUNWARDS, reach * 2)
+    for (const along of [SUN_ACROSS, SUN_UP]) sun.target.position.addScaledVector(along, -(sun.target.position.dot(along) % point))
+    sun.position.copy(sun.target.position).addScaledVector(SUNWARDS, reach * 2)
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
     sun.shadow.camera.updateProjectionMatrix()
     // Under rain, the sun is veiled and the shadows soften.
-    sun.intensity = THREE.MathUtils.lerp(3.2, 0.8, darkness) * THREE.MathUtils.lerp(1, 0.6, this.wetness)
+    sun.intensity = THREE.MathUtils.lerp(3, 0.8, darkness) * THREE.MathUtils.lerp(1, 0.6, this.wetness)
     sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
-    sky.intensity = THREE.MathUtils.lerp(1, 1.1, darkness)
+    NIGHT.value = darkness
+    sky.intensity = THREE.MathUtils.lerp(0.7, 1.1, darkness)
     sky.color.lerpColors(DAY_AIR, NIGHT_AIR, darkness)
     sky.groundColor.lerpColors(DAY_EARTH, NIGHT_EARTH, darkness)
     // Snow throws back a lot of light: the picture is taken a little darker.
@@ -926,11 +966,12 @@ export class World {
         const curve = new THREE.QuadraticBezierCurve3(from, from.clone().lerp(to, 0.5).setY(Math.max(from.y, to.y) + 1.2), to)
         const arc = new THREE.Mesh(threadAlong(curve), LINK)
         arc.userData.isLink = true
-        arc.renderOrder = 2
+        // After everything else, the glass too: see GILDED.
+        arc.renderOrder = 4
         glow.add(arc)
         for (let nth = 0; nth < BEADS_PER_LINK; nth++) {
           const bead = new THREE.Sprite(BEAD)
-          bead.renderOrder = 2
+          bead.renderOrder = 4
           glow.add(bead)
           beads.push({ bead, arc: curve, phase: nth / BEADS_PER_LINK })
         }
@@ -943,7 +984,7 @@ export class World {
           wall.geometry = skinOf(wall.geometry)
           wall.material = SHEEN
           wall.castShadow = wall.receiveShadow = false
-          wall.add(new THREE.Mesh(wall.geometry, EDGE))
+          wall.add(Object.assign(new THREE.Mesh(wall.geometry, EDGE), { renderOrder: 4 }))
         }
         outline.position.copy(at)
         outline.rotation.y = turn
