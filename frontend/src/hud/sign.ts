@@ -18,6 +18,11 @@ interface Standing {
 /** A count of versions, as AYON calls them: '1 version', '12 versions'. */
 export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
 
+/** Write what a label over the map says. */
+export function writeCartel(card: HTMLElement, text: string) {
+  card.textContent = text
+}
+
 /**
  * Write a small sign over a place: what it says, and the count it stands for.
  * Where plates would cover one another, the larger count shows; a place that counts nothing is discreet.
