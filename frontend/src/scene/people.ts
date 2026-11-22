@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TRAPPER } from '../art/figures'
+import { artisan } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Place } from '../model/layout'
 import type { World } from './world'
@@ -8,15 +8,20 @@ import type { World } from './world'
 const WALK_S = 3
 /** Someone who just published jumps for joy for this long: three hops. */
 const CHEER_S = 1.2
+/** At most this many stand before one workshop: a few faces, not a crowd. */
+const MOST_AT_WORKSHOP = 4
+/** How far before the middle of their workshop they stand: at the edge of its lot, by the street, not hidden by its walls. */
+const OUT = 1.05
 
-/** The artists who published lately, each standing in front of their department. */
+/** The artists who published lately, each standing in front of their department, dressed in its colour. */
 export class Villagers {
   private readonly people = new Map<string, { body: THREE.Object3D; facing: number; phase: number; floor: number }>()
 
-  /** `floorAt` says how high the ground is where someone stands: on a stage, they stand on it. */
+  /** `colorOf` says the colour of a workshop; `floorAt`, how high the ground is where someone stands: on a stage, they stand on it. */
   constructor(
     private readonly world: World,
     private readonly placeOf: (taskType: string) => Place | undefined,
+    private readonly colorOf: (taskType: string) => THREE.ColorRepresentation,
     private readonly floorAt: (at: THREE.Vector3) => number = () => 0,
   ) {
     // Nobody stands like a statue: each looks about, in their own time.
@@ -35,14 +40,15 @@ export class Villagers {
       const department = this.placeOf(taskType)
       if (!department) continue
       const nth = queues.get(taskType) ?? 0
+      if (nth >= MOST_AT_WORKSHOP) continue
       queues.set(taskType, nth + 1)
-      // People gather between the building and the street, in loose rows of four.
+      // People gather between the building and the street, in one loose row.
       const towardsStreet = toWorld(department.gate).sub(toWorld(department.spot)).normalize()
       const sideways = new THREE.Vector3(-towardsStreet.z, 0, towardsStreet.x)
       const spot = toWorld(department.spot)
-        .addScaledVector(towardsStreet, 0.75 + Math.floor(nth / 4) * 0.25 + (nth % 2) * 0.08)
-        .addScaledVector(sideways, ((nth % 4) - 1.5) * 0.3)
-      this.moveTo(name, spot, towardsStreet)
+        .addScaledVector(towardsStreet, OUT + (nth % 2) * 0.08)
+        .addScaledVector(sideways, (nth - 1.5) * 0.3)
+      this.moveTo(name, spot, towardsStreet, taskType)
       here.add(name)
     }
     for (const [name, { body }] of this.people) {
@@ -64,7 +70,7 @@ export class Villagers {
     })
   }
 
-  private moveTo(name: string, spot: THREE.Vector3, towards: THREE.Vector3) {
+  private moveTo(name: string, spot: THREE.Vector3, towards: THREE.Vector3, taskType: string) {
     const person = this.people.get(name)
     // Wherever they stand, people look down the street.
     const facing = Math.atan2(towards.x, towards.z)
@@ -72,8 +78,7 @@ export class Villagers {
     spot.y = floor
     if (person) Object.assign(person, { facing, floor })
     if (!person) {
-      // The pack has no people: a trapper.
-      const body = this.world.add(TRAPPER.clone())
+      const body = this.world.add(artisan(this.colorOf(taskType)))
       body.position.copy(spot)
       this.people.set(name, { body, facing, phase: Math.random() * Math.PI * 2, floor })
     } else if (person.body.position.distanceTo(spot) > 0.01) {

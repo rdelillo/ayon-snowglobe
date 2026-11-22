@@ -21,42 +21,52 @@ function figure(parts: Part[]): THREE.Mesh {
   return whole
 }
 
-const [FUR, RED, SKIN, LEATHER, BARK] = [0x6b4a2f, 0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a]
+const [RED, SKIN, LEATHER, BARK] = [0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a]
 /** The gold of the game: ribbons, rewards, the renders of the farm, the deliveries. */
 export const GOLD = '#e3bb62'
 /** The one brass of the village and of its base, brushed: gates, masts, curbs, wheels and rings are all of it. */
 export const BRASS = 0xd9b25f
 export const BRUSHED_BRASS = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.3, roughness: 0.45 })
-const [EYE, NOSE, CREAM] = [0x2a1c14, 0xe89a7a, 0xfff3d6]
+const [EYE, CREAM] = [0x2a1c14, 0xfff3d6]
 /** The pale, weathered timber of the review's frame: its stage is of the same wood. */
 const BLOND = 0xa08f72
-/** People are larger than life, to be seen from above the roofs. */
-const TALL = 2.1
+/** People are a little larger than life, to be seen from above the roofs, yet smaller than a door. */
+const TALL = 1.6
 
-/** A face looking south on a head of this radius, at this height: two eyes and a nose. */
-function face(radius: number, y: number): Part[] {
-  return [
-    [new THREE.SphereGeometry(0.013, 6, 5), EYE, -0.032, y + 0.008, radius * 0.92],
-    [new THREE.SphereGeometry(0.013, 6, 5), EYE, 0.032, y + 0.008, radius * 0.92],
-    [new THREE.SphereGeometry(0.015, 6, 5), NOSE, 0, y - 0.012, radius],
-  ]
+/**
+ * An artisan of a workshop, facing south, as a carved santon: boots, a coat in a light shade of the workshop's colour and
+ * a pointed cap in the colour itself,
+ * a cream scarf, a round head, a brass bell at the tip of the cap. From above, one sees the cap: whose workshop it is.
+ */
+function carve(color: Paint): THREE.Mesh {
+  const dyed = lighter(color)
+  const artisan = figure([
+    [new THREE.CylinderGeometry(0.026, 0.03, 0.07, 8), LEATHER, -0.03, 0.035],
+    [new THREE.CylinderGeometry(0.026, 0.03, 0.07, 8), LEATHER, 0.03, 0.035],
+    [new THREE.CylinderGeometry(0.058, 0.09, 0.17, 12), dyed, 0, 0.15],
+    [new THREE.CylinderGeometry(0.03, 0.026, 0.12, 8).rotateZ(0.25), dyed, -0.085, 0.16],
+    [new THREE.CylinderGeometry(0.03, 0.026, 0.12, 8).rotateZ(-0.25), dyed, 0.085, 0.16],
+    [new THREE.TorusGeometry(0.052, 0.02, 6, 14).rotateX(Math.PI / 2), CREAM, 0, 0.24],
+    [new THREE.SphereGeometry(0.075, 14, 12), SKIN, 0, 0.31],
+    [new THREE.SphereGeometry(0.011, 6, 5), EYE, -0.026, 0.315, 0.068],
+    [new THREE.SphereGeometry(0.011, 6, 5), EYE, 0.026, 0.315, 0.068],
+    [new THREE.CylinderGeometry(0.08, 0.08, 0.025, 14), CREAM, 0, 0.36],
+    [new THREE.ConeGeometry(0.074, 0.19, 14).rotateX(-0.35), color, 0, 0.45, -0.03],
+    [new THREE.SphereGeometry(0.022, 8, 6), BRASS, 0, 0.535, -0.065],
+  ])
+  artisan.scale.setScalar(TALL)
+  return artisan
 }
 
-/** A trapper, facing south: boots, a red coat with a belt, a large head with a beard, a fur hat with its tail. */
-export const TRAPPER = figure([
-  [new THREE.BoxGeometry(0.05, 0.12, 0.07), LEATHER, -0.035, 0.06],
-  [new THREE.BoxGeometry(0.05, 0.12, 0.07), LEATHER, 0.035, 0.06],
-  [new THREE.CylinderGeometry(0.065, 0.095, 0.16, 8), RED, 0, 0.19],
-  [new THREE.CylinderGeometry(0.086, 0.09, 0.03, 8), LEATHER, 0, 0.16],
-  [new THREE.BoxGeometry(0.04, 0.13, 0.05), RED, -0.1, 0.2],
-  [new THREE.BoxGeometry(0.04, 0.13, 0.05), RED, 0.1, 0.2],
-  [new THREE.SphereGeometry(0.09, 12, 10), SKIN, 0, 0.35],
-  ...face(0.09, 0.36),
-  [new THREE.SphereGeometry(0.07, 10, 8), FUR, 0, 0.305, 0.035],
-  [new THREE.CylinderGeometry(0.098, 0.094, 0.08, 10), FUR, 0, 0.44],
-  [new THREE.BoxGeometry(0.04, 0.11, 0.03), FUR, 0.03, 0.38, -0.095],
-])
-TRAPPER.scale.setScalar(TALL)
+/** Artisans already carved, by colour: one is carved once, then copied. */
+const artisans = new Map<string, THREE.Mesh>()
+
+/** An artisan dressed in the given colour: someone of that workshop. */
+export function artisan(color: Paint): THREE.Mesh {
+  const key = new THREE.Color(color).getHexString()
+  if (!artisans.has(key)) artisans.set(key, carve(color))
+  return artisans.get(key)!.clone()
+}
 
 
 /**
