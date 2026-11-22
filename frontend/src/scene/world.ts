@@ -160,8 +160,11 @@ const VIEW = { value: new THREE.Vector2(1, 1) }
 /**
  * A building pointed at is traced by a hairline of gold along its outline, this many pixels wide: its back faces,
  * pushed outwards on the screen, show past its own walls and roofs. Only where they turn away from the eye, as at an
- * outline: a thin sheet seen squarely from behind, a pennant or a pane, is left alone.
+ * outline: a thin sheet seen squarely from behind, a pennant or a pane, is left alone. And only round the building,
+ * never across it: its sheen, drawn first, marks where it stands (`TRACED`), and the hairline keeps off there, so that
+ * a roof of a hundred shingles gets one line about it, not one about each shingle.
  */
+const TRACED = 1
 const EDGE_PX = 1.6
 const EDGE = new THREE.ShaderMaterial({
   uniforms: { uShown: SHOWN, uView: VIEW, uColour: { value: GILT }, uGlint: { value: PALE_GILT }, uNight: NIGHT },
@@ -186,6 +189,9 @@ void main() {
   side: THREE.BackSide,
   transparent: true,
   depthWrite: false,
+  stencilWrite: true,
+  stencilRef: TRACED,
+  stencilFunc: THREE.NotEqualStencilFunc,
 })
 /**
  * And it takes a sheen of pale gold, as a thing of lacquer turned under a lamp: faint on what faces the eye, stronger
@@ -213,6 +219,9 @@ void main() {
 }`,
   transparent: true,
   depthWrite: false,
+  stencilWrite: true,
+  stencilRef: TRACED,
+  stencilZPass: THREE.ReplaceStencilOp,
   // Drawn on the building itself: just in front of it, so that the two never flicker.
   polygonOffset: true,
   polygonOffsetFactor: -2,

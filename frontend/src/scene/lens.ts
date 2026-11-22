@@ -151,8 +151,11 @@ const DEVELOPED = new THREE.ShaderMaterial({
 
 /** The camera's lens: it takes the picture of the scene, then shows it with what is out of focus blurred. */
 export class Lens {
-  /** The picture as taken, all sharp, with how far each of its points is. Its edges are as smooth as the screen's were. */
-  private readonly film = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) })
+  /**
+   * The picture as taken, all sharp, with how far each of its points is. Its edges are as smooth as the screen's were.
+   * It also keeps a mark where a gilded building stands, for the hairline round it (see `TRACED` in world.ts).
+   */
+  private readonly film = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, THREE.DepthStencilFormat) })
   private readonly print = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), DEVELOPED)
   /** Where the plane in focus stood at the last picture, and where it stands in this one: each a picture of one point. */
   private readonly aims = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }))

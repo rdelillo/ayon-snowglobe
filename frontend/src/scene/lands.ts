@@ -17,8 +17,8 @@ import type { World } from './world'
  * slim, pale, gone before their end, and lit only as night falls, this bright at most.
  */
 const [SWEEP, BEAM, BEAM_GLOW] = [0.09, 7, 0.085]
-/** This many birds wheel over the village. */
-const BIRDS = 3
+/** This many birds wheel over the village; one that comes this near the camera dwindles to nothing, from this far: never a dark shape across the picture. */
+const [BIRDS, BIRD_TOO_NEAR, BIRD_WHOLE_FROM] = [3, 5, 11]
 const BEAM_SHAPE = fading(new THREE.ConeGeometry(0.34, BEAM, 24, 6, true).translate(0, -BEAM / 2, 0).rotateX(Math.PI))
 const BEAM_LIGHT = new THREE.MeshBasicMaterial({ color: 0xfff0d2, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
 /** A beam is brightest where it leaves its lamp and fades away into the sky. */
@@ -28,7 +28,8 @@ function fading(beam: THREE.BufferGeometry): THREE.BufferGeometry {
   for (let nth = 0; nth < points.count; nth++) lights.fill((1 - points.getY(nth) / BEAM) ** 2, nth * 3, nth * 3 + 3)
   return beam.setAttribute('color', new THREE.BufferAttribute(lights, 3))
 }
-const BIRD = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.25, 0.06, 0), new THREE.Vector3(0, 0, 0.08), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0.25, 0.06, 0), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0, 0, 0.08)])
+/** A bird, seen from above as from below: two slim wings swept back from where they meet, flying towards +z. */
+const BIRD = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.25, 0.06, -0.08), new THREE.Vector3(0, 0, 0.05), new THREE.Vector3(0, 0, -0.025), new THREE.Vector3(0.25, 0.06, -0.08), new THREE.Vector3(0, 0, -0.025), new THREE.Vector3(0, 0, 0.05)])
 BIRD.computeVertexNormals()
 const DARK = new THREE.MeshBasicMaterial({ color: 0x33291f, side: THREE.DoubleSide })
 /**
@@ -37,8 +38,11 @@ const DARK = new THREE.MeshBasicMaterial({ color: 0x33291f, side: THREE.DoubleSi
  * and a small lamp on each post.
  */
 const ROOF_COLOURS = { red: 0x9c4a3a, blue: 0x4c6788, yellow: 0xb8904a, green: 0x5f8358 }
-/** The posts stand this far from the middle of the street and this tall; the arch rises this much above them. */
-const GATE = { half: 0.85, post: 1.05, rise: 0.5 }
+/**
+ * The posts stand this far from the middle of the street and this tall; the arch rises this much above them. The gate
+ * stands this much of the way back from its street's first hexagon to the plaza: well off the plaza's own posts.
+ */
+const GATE = { half: 0.85, post: 1.05, rise: 0.5, back: 0.2 }
 const GATE_POST = new THREE.BoxGeometry(0.075, GATE.post, 0.075).translate(0, GATE.post / 2, 0)
 const GATE_FOOT = new THREE.BoxGeometry(0.16, 0.12, 0.16).translate(0, 0.06, 0)
 /** A brass collar where the arch springs from a post. */
@@ -111,8 +115,8 @@ function gate(world: World, at: THREE.Vector3, from: THREE.Vector3, colour: numb
   const lanterns = [-1, 1].map((side) => new THREE.Group().add(new THREE.Mesh(GATE_LAMP, LAMP_GLASS), new THREE.Mesh(GATE_LAMP_CAP, GATE_BRASS)).translateX(side * GATE_LAMP_AT.x).translateY(GATE_LAMP_AT.y))
   arch.add(...lanterns)
   arch.traverse((part) => (part.castShadow = true))
-  // Halfway between the plaza and the street's first hexagon, across the way.
-  arch.position.copy(at).lerp(from, 0.45)
+  // Across the way, near the street's first hexagon.
+  arch.position.copy(at).lerp(from, GATE.back)
   arch.rotation.y = Math.atan2(at.x - from.x, at.z - from.z)
   world.add(arch)
   arch.updateMatrixWorld()
@@ -144,7 +148,8 @@ export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number)
       bird.position.set(centre.x + Math.cos(angle) * round, height + Math.sin(seconds + nth) * 0.3, centre.z + Math.sin(angle) * round)
       bird.rotation.set(0, -angle, 0)
       // A slow beat of the wings: they glide more than they flap.
-      bird.scale.y = 0.4 + Math.abs(Math.sin(seconds * 2.6 + nth)) * 1.6
+      const whole = THREE.MathUtils.smoothstep(bird.position.distanceTo(world.camera.position), BIRD_TOO_NEAR, BIRD_WHOLE_FROM)
+      bird.scale.set(whole, (0.4 + Math.abs(Math.sin(seconds * 2.6 + nth)) * 1.6) * whole, whole)
     })
   }
 }

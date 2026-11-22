@@ -8,6 +8,7 @@ import type { Publish } from '../model/village'
 import type { Harbour } from './harbour'
 import { flyDrone, lineOf, raiseMast, stringCable, zipline } from './transports'
 import { pileAt, warehouseAt } from './pile'
+import { GARLAND } from './trimmings'
 import { floatDown } from './canals'
 import type { Site } from './site'
 import type { Traveller, World } from './world'
@@ -50,10 +51,12 @@ const [SPARKS, SPARKS_S] = [12, 0.8]
 
 /** The chapel stands this tall, its spire included, and this wide about its middle; a workshop this wide about its own. */
 const [CHURCH_TOP, CHURCH_REACH, WORKSHOP_REACH, WAREHOUSE_REACH] = [4.6, 1.7, 0.9, 1.1]
+/** The screen of the open-air review stands this tall and this wide about its middle: no cable hangs across the picture. */
+const [REVIEW_TOP, REVIEW_REACH] = [2.6, 1.3]
 /** A roof lower than this is a workshop not built yet: no cable is strung from it. */
 const STRUNG_FROM = 0.5
-/** A zipline comes down to a mast this tall, on the rim of the plaza: this far from the middle of its hexagon, towards the workshop. */
-const [MAST_HEIGHT, MAST_OUT] = [1.15, 0.75]
+/** A zipline comes down to the top of a post of the plaza's garlands, or to a mast as tall where none stands. */
+const MAST_HEIGHT = GARLAND.post
 
 /**
  * Where a workshop's zipline comes down: the plaza's hexagon nearest it, off the chapel, the warehouse, the review and
@@ -66,16 +69,16 @@ function landingOf({ site: { village, land } }: Setting, taskType: string): Hex 
   const plaza = [...land.tiles].filter(([key, ground]) => ground === 'plaza' && !taken.has(key)).map(([key]) => hexOf(key))
   return plaza.sort((one, other) => distance(one, department.spot) - distance(other, department.spot))[0]
 }
-/** Where a workshop's mast stands: on the rim of its plaza hexagon, on the workshop's side. */
-function mastAt({ site: { village } }: Setting, taskType: string, landing: Hex): THREE.Vector3 {
-  const [middle, workshop] = [toWorld(landing), toWorld(village.departments.get(taskType)!.spot)]
-  return middle.clone().addScaledVector(workshop.sub(middle).setY(0).normalize(), MAST_OUT)
+/** The post a workshop's zipline comes down to: the corner of the plaza's curb nearest the workshop, shared with the garlands and with its neighbours. */
+function postOf({ site: { village, posts } }: Setting, taskType: string) {
+  const workshop = toWorld(village.departments.get(taskType)!.spot)
+  return posts.reduce((near, post) => (post.at.distanceTo(workshop) < near.at.distanceTo(workshop) ? post : near))
 }
-const mastTop = (setting: Setting, taskType: string, landing: Hex) => mastAt(setting, taskType, landing).setY(toWorld(landing).y + MAST_HEIGHT)
+const mastTop = (setting: Setting, taskType: string) => postOf(setting, taskType).at.clone().setY(postOf(setting, taskType).at.y + MAST_HEIGHT)
 
 /**
- * Whether a workshop's zipline would hang over open air all the way to the pile: never through the chapel, the
- * warehouse or another workshop, as they stand now. Else the workshop sends its work by cart.
+ * Whether a workshop's zipline would hang over open air all the way to its post: never through the chapel, the
+ * warehouse, the review's screen or another workshop, as they stand now. Else the workshop sends its work by cart.
  */
 function isClear(setting: Setting, taskType: string): boolean {
   const { site, roofs } = setting
@@ -84,11 +87,12 @@ function isClear(setting: Setting, taskType: string): boolean {
   if (!roof || roof.y < STRUNG_FROM) return false
   const landing = landingOf(setting, taskType)
   if (!landing) return false
-  const line = lineOf(roof, mastTop(setting, taskType, landing))
+  const line = lineOf(roof, mastTop(setting, taskType))
   const standing = [
     ...[...roofs].filter(([other]) => other !== taskType).map(([, top]) => ({ at: top, top: top.y, reach: WORKSHOP_REACH })),
     { at: toWorld(village.church), top: CHURCH_TOP, reach: CHURCH_REACH },
     { at: warehouseAt(village), top: heightOf('warehouse'), reach: WAREHOUSE_REACH },
+    { at: toWorld(village.tent), top: REVIEW_TOP, reach: REVIEW_REACH },
   ]
   const point = new THREE.Vector3()
   for (let along = 0.05; along <= 0.97; along += 0.04) {
@@ -102,14 +106,20 @@ function isClear(setting: Setting, taskType: string): boolean {
 export function stringCables(setting: Setting) {
   const { world, site, roofs } = setting
   const { village } = site
-  // Each workshop's own mast, standing while its cable hangs.
+  // Each cable comes down to a post of the plaza. A corner where no garland hangs gets a mast of its own, the same as
+  // theirs, standing while a cable comes down to it.
+  const masts = new Map<Site['posts'][number], THREE.Object3D[]>()
   for (const [taskType, department] of village.departments) {
     const isOnCanal = village.canals.some((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     const [roof, landing] = [roofs.get(taskType), landingOf(setting, taskType)]
     if (isOnCanal || !roof || !landing) continue
-    const cable = stringCable(world, roof, mastTop(setting, taskType, landing), () => isClear(setting, taskType))
-    const mast = raiseMast(world, mastAt(setting, taskType, landing), MAST_HEIGHT)
-    world.onFrame(() => void (mast.visible = cable.visible))
+    const cable = stringCable(world, roof, mastTop(setting, taskType), () => isClear(setting, taskType))
+    const post = postOf(setting, taskType)
+    if (!post.isStanding) masts.set(post, [...(masts.get(post) ?? []), cable])
+  }
+  for (const [post, cables] of masts) {
+    const mast = raiseMast(world, post.at, MAST_HEIGHT)
+    world.onFrame(() => void (mast.visible = cables.some((cable) => cable.visible)))
   }
 }
 
@@ -294,7 +304,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     const landing = landingOf(setting, taskType!)
     if (landing && isClear(setting, taskType!)) {
       const load = tracked(box(wrappingOf(taskType)), taskType!)
-      return zipline(world, roof, mastTop(setting, taskType!, landing), load, inHaste, () => carry(setting, placeOf(landing), door, load, inHaste, bounce))
+      return zipline(world, roof, mastTop(setting, taskType!), load, inHaste, () => carry(setting, placeOf(landing), door, load, inHaste, bounce))
     }
     carry(setting, department, door, tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
   }

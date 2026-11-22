@@ -136,6 +136,10 @@ addEventListener('keydown', (event) => {
   periods.hidden = layerMenu.hidden = true
 })
 
+// A button pressed with the mouse does not keep the keyboard: the space bar stays the village's (a click made from the
+// keyboard counts no press of the mouse, and keeps its button).
+addEventListener('click', (event) => event.detail > 0 && event.target instanceof Element && event.target.closest('button')?.blur())
+
 // I shows the activity layer; N and S press the tools, as in a game: the news, the snow. Not while something is typed.
 addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return

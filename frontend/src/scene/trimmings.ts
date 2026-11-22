@@ -224,7 +224,7 @@ export function christmasTree(world: World, at: THREE.Vector3) {
  * A garland of lights: slim brass posts this tall, a dark wire that hangs this much between two of them, a small bulb
  * every so far along it. Warm white and pale gold only.
  */
-const GARLAND = { post: 1.45, sag: 0.3, apart: 0.2 }
+export const GARLAND = { post: 1.45, sag: 0.3, apart: 0.2 }
 const [GARLAND_POST, GARLAND_CAP] = [new THREE.CylinderGeometry(0.025, 0.035, GARLAND.post, 8).translate(0, GARLAND.post / 2, 0), new THREE.SphereGeometry(0.05, 10, 8).translate(0, GARLAND.post, 0)]
 const GARLAND_WIRE = new THREE.LineBasicMaterial({ color: 0x3a2a1c })
 const GARLAND_BULB = new THREE.SphereGeometry(0.032, 8, 6)

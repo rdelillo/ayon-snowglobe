@@ -177,3 +177,18 @@ it('falls back to a full catch-up when a query fails', async () => {
 
   expect(changes).toEqual(['new v1'])
 })
+
+it('tells each failure to load, so that whoever waits knows why', async () => {
+  vi.mocked(fetchPublishesSince).mockRejectedValueOnce(new Error('server down')).mockResolvedValue([anna])
+  const village: Village = { project: 'demo', since: 0, publishes: [] }
+  const [troubles, told]: [string[], string[]] = [[], []]
+  followVillage(session, village, (batch) => told.push(...batch.map(({ publish }) => publish.id)), (error) => troubles.push(error.message))
+  vi.mocked(listen).mock.calls[0][3].onOpen()
+  await vi.advanceTimersByTimeAsync(100)
+
+  expect(troubles).toEqual(['server down'])
+  expect(told).toEqual([])
+
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(told).toEqual(['v1'])
+})

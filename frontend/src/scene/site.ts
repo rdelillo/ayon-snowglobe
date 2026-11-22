@@ -172,6 +172,11 @@ export interface Site {
   quarry: Shape
   pad: Shape
   review: Shape
+  /**
+   * The six corners of the plaza's curb, where a brass post may stand, and whether one of the garlands' stands there
+   * already: the ziplines come down to these same posts, no other.
+   */
+  posts: { at: THREE.Vector3; isStanding: boolean }[]
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
   /** The glass over it all, and the ground under the glass. */
@@ -425,10 +430,12 @@ export function buildSite(world: World, project: Project): Site {
       const posts = DIRECTIONS.map((_, direction) => middle.clone().addScaledVector(sideOf(direction + 0.5), 2 * HEX_REACH))
       const isLit = (side: Hex) => ![village.warehouse, village.fire].some((hex) => keyOf(hex) === keyOf(side))
       const isFree = (post: THREE.Vector3) => post.distanceTo(warehouseAt(village)) > GARLAND_CLEAR
-      stringGarlands(world, DIRECTIONS.flatMap((_, direction): [THREE.Vector3, THREE.Vector3][] => {
+      const garlands = DIRECTIONS.flatMap((_, direction): [THREE.Vector3, THREE.Vector3][] => {
         const span: [THREE.Vector3, THREE.Vector3] = [posts[(direction + 5) % 6], posts[direction]]
         return isLit(step(village.church, direction)) && span.every(isFree) ? [span] : []
-      }))
+      })
+      stringGarlands(world, garlands)
+      const standing = posts.map((at) => ({ at, isStanding: garlands.flat().includes(at) }))
       // The landing pad, out of the village: a disc of cream stone, a brass compass rose let into it, its windsock
       // on a pole at the edge, on the side away from the road: the piece has it to its east.
       const [pad, padRoad] = [toWorld(village.pad.spot), toWorld(village.pad.gate)]
@@ -498,7 +505,7 @@ export function buildSite(world: World, project: Project): Site {
       buildings.add(boathouse.name, boathouse.at, boathouse.turn / SIXTH)
       lamps.push(boathouse.at.clone().addScaledVector(toWater, 0.55).setY(bank.y + 0.3))
 
-      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(village.church), turn: churchTurn(village), size: CHURCH_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE }, pad: landingPad, review: screen }
+      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(village.church), turn: churchTurn(village), size: CHURCH_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE }, pad: landingPad, review: screen, posts: standing }
     }
     world.add(buildings.build())
     world.add(flags(colours))

@@ -61,6 +61,8 @@ export class Projection {
     shape.setAttribute('color', new THREE.Float32BufferAttribute(sides.flatMap((point) => Array(3).fill(point === lens ? BEAM_AT_LENS : BEAM_AT_CANVAS)), 3))
     const light = new THREE.MeshBasicMaterial({ color: BEAM_LIGHT, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     this.beam = new THREE.Mesh(shape, light)
+    // No review yet: no beam.
+    this.beam.visible = false
     const bead = new THREE.Mesh(LENS_BEAD, new THREE.MeshBasicMaterial({ color: BEAM_LIGHT, toneMapped: false }))
     bead.position.copy(lens)
     this.beam.add(bead)

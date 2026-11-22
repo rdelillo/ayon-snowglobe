@@ -16,7 +16,7 @@ const BLOCK = new THREE.BoxGeometry(1, 1, 1)
 const [STONE_LENGTH, STONE_WIDTH, STONE_HEIGHT] = [0.11, 0.07, 0.065]
 /**
  * The water: deep in the middle, lighter by the walls, with ripples running downstream and glints of light.
- * At night it darkens, keeping a warm glimmer of the lamps.
+ * At night it darkens, keeping a faint warm glimmer of the lamps: its ripples are no brighter than by day.
  */
 const flow = { uTime: { value: 0 }, uNight: { value: 0 }, uWater: { value: new THREE.Color(WATER) } }
 const FLOWING = new THREE.ShaderMaterial({
@@ -33,7 +33,7 @@ const FLOWING = new THREE.ShaderMaterial({
       vec3 colour = mix(uWater * vec3(0.6, 0.7, 0.72), uWater * 0.96, across * across * 0.8 + ripple * 0.18);
       vec2 cell = floor(vec2(vUv.x * 5.0, along * 4.0));
       colour += vec3(1.0, 0.95, 0.8) * step(0.97, hash(cell)) * (0.5 + 0.5 * sin(uTime * 1.8 + hash(cell + 3.0) * 6.28)) * 0.5;
-      colour = mix(colour, colour * vec3(0.18, 0.22, 0.45) + vec3(0.10, 0.06, 0.0) * ripple, uNight);
+      colour = mix(colour, colour * vec3(0.18, 0.22, 0.45) + vec3(0.025, 0.016, 0.0) * ripple, uNight);
       gl_FragColor = vec4(colour, 1.0);
       #include <colorspace_fragment>
     }`,

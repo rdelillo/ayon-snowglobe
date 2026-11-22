@@ -136,6 +136,21 @@ describe('a village', () => {
     }
   })
 
+  it('leads the carts of the pad and of the quarry to the pile by road, never across the lots', () => {
+    const names = ['Generic', 'Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Edit', 'Layout', 'Setdress', 'Animation', 'FX', 'Lighting', 'Paint', 'Compositing', 'Roto', 'Matchmove']
+    for (const seed of ['sim_series', 'sim_feature', 'sim_commercial'].map(seedOf)) {
+      const land = layoutVillage(names, seed)
+      const { pad, mill, stock } = land.village
+      for (const { spot, gate } of [pad, mill]) {
+        expect(areNeighbours(spot, gate)).toBe(true)
+        const way = route(land, gate, stock)
+        // Step by step, on streets and stones only: a way made of two far ends would be a straight line through the houses.
+        way.slice(1).forEach((hex, nth) => expect(areNeighbours(way[nth], hex)).toBe(true))
+        for (const hex of way) expect(['road', 'plaza', 'bridge']).toContain(groundAt(land, hex))
+      }
+    }
+  })
+
   it.each([1, 2, 8, 16, 30, 40])('gives each of %i departments its own ground, beside its gate', (count) => {
     const { land, village: { departments, mill } } = village(count)
     const places = [...departments.values(), mill]

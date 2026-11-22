@@ -195,6 +195,8 @@ export class VillageLife {
   private isCut = false
   /** Whether AYON has told the day: until then, nothing is counted. */
   private isTold = false
+  /** Why AYON has not told the span yet, if it failed to: said on the bar of time until it answers. */
+  private trouble = ''
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
@@ -332,7 +334,13 @@ export class VillageLife {
         offerLayers(() => {})
         showLegend('')
       })
-      this.undo.push(followVillage(session, village, (changes) => this.onChange(changes)))
+      this.undo.push(
+        followVillage(session, village, (changes) => this.onChange(changes), (error) => {
+          // Before the day is told, the bar of time is still waiting: it says why, as when the project does not load.
+          this.trouble = `The versions of ${village.project} could not load: ${error.message}. Trying again in a few seconds.`
+          this.updateHud()
+        }),
+      )
       // Who works where, in which application: the workfiles saved lately, read again every minute.
       // Only for today, and never for a tab nobody looks at: a session is news of the moment.
       const watch = () => {
@@ -496,6 +504,7 @@ export class VillageLife {
     // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
     // Until AYON has told the span, the bar says which one was asked for, and that it waits.
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.isFromTheStart && !this.isTold ? 'all' : this.shownSpan, this.replaying > 0 || !!this.history, !this.isTold)
+    if (this.stock && !this.isTold && this.trouble) awaitSpan(this.isFromTheStart ? 'all' : this.span, this.trouble)
     if (this.ledger) this.refillLedger()
   }
 

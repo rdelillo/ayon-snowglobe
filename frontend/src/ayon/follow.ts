@@ -34,9 +34,10 @@ export interface Change {
 /**
  * Keep a village up to date: load its publishes, then follow live events.
  * `onChange` receives the changes one answer from AYON at a time:
- * the whole day first, even when it is empty, then each live batch. Returns a function that stops.
+ * the whole day first, even when it is empty, then each live batch. `onTrouble` is told each time AYON fails to answer,
+ * before it is asked again. Returns a function that stops.
  */
-export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void): () => void {
+export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}): () => void {
   /** Versions to ask AYON about, with what just happened to each. */
   const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
@@ -63,7 +64,8 @@ export function followVillage(session: Session, village: Village, onChange: (cha
         // The whole day is told even when empty: it says that AYON has answered.
         if (!stopped && (changes.length || isWholeDay)) onChange(changes)
       })
-      .catch(() => {
+      .catch((error: Error) => {
+        if (!stopped) onTrouble(error)
         // Each failure in a row waits twice as long, up to a minute: a server in trouble is left alone.
         retry ??= setTimeout(
           () => {
