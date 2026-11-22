@@ -2,11 +2,11 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GOLD, PAD_TOP, box } from '../art/figures'
 import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
-import { keyOf, route, type Hex, type Place } from '../model/layout'
+import { distance, hexOf, keyOf, route, type Hex, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import type { Harbour } from './harbour'
-import { flyDrone, lineOf, stringCable, zipline } from './transports'
+import { flyDrone, lineOf, raiseMast, stringCable, zipline } from './transports'
 import { pileAt, warehouseAt } from './pile'
 import { floatDown } from './canals'
 import type { Site } from './site'
@@ -42,38 +42,56 @@ const FOLD_S = 0.4
 const PILE_TOP = 1.1
 /** A box goes in through the warehouse's door in this long, the next one this long after. */
 const [GOING_IN_S, GOING_IN_MS] = [0.7, 350]
-/** The ways a workshop sends its boxes to the pile, given to the workshops in turn. */
-const WAYS = ['cart', 'zipline'] as const
 /** The wrapping of a render from the farm, with its ribbon, and of what is sent back. */
 const [HARVEST_RIBBON, SENT_BACK_RED] = ['#b5482f', '#c8452f']
 /** A workshop at work throws this many sparks, for this many seconds. */
 const [SPARKS, SPARKS_S] = [12, 0.8]
 
-/** How a workshop sends its boxes to the pile, always the same: on a cart, or down a zipline from its roof. */
-const wayOf = (village: Setting['site']['village'], taskType: string) => WAYS[[...village.departments.keys()].indexOf(taskType) % WAYS.length]
 
 /** The chapel stands this tall, its spire included, and this wide about its middle; a workshop this wide about its own. */
 const [CHURCH_TOP, CHURCH_REACH, WORKSHOP_REACH, WAREHOUSE_REACH] = [4.6, 1.7, 0.9, 1.1]
 /** A roof lower than this is a workshop not built yet: no cable is strung from it. */
 const STRUNG_FROM = 0.5
+/** A zipline comes down to a mast this tall, on the rim of the plaza: this far from the middle of its hexagon, towards the workshop. */
+const [MAST_HEIGHT, MAST_OUT] = [1.15, 0.75]
+
+/**
+ * Where a workshop's zipline comes down: the plaza's hexagon nearest it, off the chapel, the warehouse, the review and
+ * the campfire. From there a cart takes the box on to the pile.
+ */
+function landingOf({ site: { village, land } }: Setting, taskType: string): Hex | undefined {
+  const department = village.departments.get(taskType)
+  if (!department) return undefined
+  const taken = new Set([village.church, village.warehouse, village.tent, village.fire, village.stock].map(keyOf))
+  const plaza = [...land.tiles].filter(([key, ground]) => ground === 'plaza' && !taken.has(key)).map(([key]) => hexOf(key))
+  return plaza.sort((one, other) => distance(one, department.spot) - distance(other, department.spot))[0]
+}
+/** Where a workshop's mast stands: on the rim of its plaza hexagon, on the workshop's side. */
+function mastAt({ site: { village } }: Setting, taskType: string, landing: Hex): THREE.Vector3 {
+  const [middle, workshop] = [toWorld(landing), toWorld(village.departments.get(taskType)!.spot)]
+  return middle.clone().addScaledVector(workshop.sub(middle).setY(0).normalize(), MAST_OUT)
+}
+const mastTop = (setting: Setting, taskType: string, landing: Hex) => mastAt(setting, taskType, landing).setY(toWorld(landing).y + MAST_HEIGHT)
 
 /**
  * Whether a workshop's zipline would hang over open air all the way to the pile: never through the chapel, the
  * warehouse or another workshop, as they stand now. Else the workshop sends its work by cart.
  */
-function isClear({ site, roofs }: Setting, taskType: string): boolean {
+function isClear(setting: Setting, taskType: string): boolean {
+  const { site, roofs } = setting
   const { village } = site
   const roof = roofs.get(taskType)
   if (!roof || roof.y < STRUNG_FROM) return false
-  const line = lineOf(roof, pileAt(village).setY(PILE_TOP))
+  const landing = landingOf(setting, taskType)
+  if (!landing) return false
+  const line = lineOf(roof, mastTop(setting, taskType, landing))
   const standing = [
     ...[...roofs].filter(([other]) => other !== taskType).map(([, top]) => ({ at: top, top: top.y, reach: WORKSHOP_REACH })),
     { at: toWorld(village.church), top: CHURCH_TOP, reach: CHURCH_REACH },
     { at: warehouseAt(village), top: heightOf('warehouse'), reach: WAREHOUSE_REACH },
   ]
   const point = new THREE.Vector3()
-  // Not the very end, which comes down onto the pile before the warehouse.
-  for (let along = 0.05; along <= 0.85; along += 0.04) {
+  for (let along = 0.05; along <= 0.97; along += 0.04) {
     line.getPoint(along, point)
     if (standing.some(({ at, top, reach }) => Math.hypot(point.x - at.x, point.z - at.z) < reach && point.y < top + 0.15)) return false
   }
@@ -84,11 +102,14 @@ function isClear({ site, roofs }: Setting, taskType: string): boolean {
 export function stringCables(setting: Setting) {
   const { world, site, roofs } = setting
   const { village } = site
-  const pileTop = pileAt(village).setY(PILE_TOP)
+  // Each workshop's own mast, standing while its cable hangs.
   for (const [taskType, department] of village.departments) {
     const isOnCanal = village.canals.some((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
-    const roof = roofs.get(taskType)
-    if (!isOnCanal && roof && wayOf(village, taskType) === 'zipline') stringCable(world, roof, pileTop, () => isClear(setting, taskType))
+    const [roof, landing] = [roofs.get(taskType), landingOf(setting, taskType)]
+    if (isOnCanal || !roof || !landing) continue
+    const cable = stringCable(world, roof, mastTop(setting, taskType, landing), () => isClear(setting, taskType))
+    const mast = raiseMast(world, mastAt(setting, taskType, landing), MAST_HEIGHT)
+    world.onFrame(() => void (mast.visible = cable.visible))
   }
 }
 
@@ -269,8 +290,12 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
       const load = tracked(box(wrappingOf(taskType)), taskType!)
       return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
     }
-    const way = wayOf(village, taskType!)
-    if (way === 'zipline' && isClear(setting, taskType!)) return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
+    // Down its zipline whenever its cable hangs over open air; else on a cart.
+    const landing = landingOf(setting, taskType!)
+    if (landing && isClear(setting, taskType!)) {
+      const load = tracked(box(wrappingOf(taskType)), taskType!)
+      return zipline(world, roof, mastTop(setting, taskType!, landing), load, inHaste, () => carry(setting, placeOf(landing), door, load, inHaste, bounce))
+    }
     carry(setting, department, door, tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.

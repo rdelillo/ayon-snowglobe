@@ -11,8 +11,8 @@ const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 1.1, 1]
 /** Over the slopes of the valley it keeps this far above the ground, clear of the tallest trees. */
 const OVER_FOREST = 2.8
 
-/** A zipline is a fine waxed rope, the colour of hemp: drawn, not a black pipe across the sky. */
-const CABLE = new THREE.MeshBasicMaterial({ color: 0xb59a6c })
+/** A zipline is a fine waxed rope of walnut brown: drawn, not a pipe, and never mistaken for the golden threads of the chain. */
+const CABLE = new THREE.MeshBasicMaterial({ color: 0x5e4a36 })
 const CABLE_RADIUS = 0.007
 const DARK = new THREE.MeshStandardMaterial({ color: 0x3a3a44, flatShading: true })
 const ROTOR = new THREE.MeshBasicMaterial({ color: 0xd9e4f0, transparent: true, opacity: 0.55, depthWrite: false })
@@ -34,7 +34,7 @@ export function lineOf(from: THREE.Vector3, to: THREE.Vector3): THREE.QuadraticB
  * The cable of a workshop's zipline, strung for good from its roof to the pile, as a real one is: `roof` moves as the
  * building grows, and the cable with it. `isStrung` says, now and then, whether it may hang: not through a building.
  */
-export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3, isStrung: () => boolean) {
+export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3, isStrung: () => boolean): THREE.Object3D {
   const cable = world.add(new THREE.Mesh(new THREE.BufferGeometry(), CABLE))
   const strung = new THREE.Vector3(NaN)
   let askedAt = -Infinity
@@ -45,6 +45,20 @@ export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3
     cable.geometry.dispose()
     cable.geometry = new THREE.TubeGeometry(lineOf(roof, to), 24, CABLE_RADIUS, 5)
   })
+  return cable
+}
+
+/** The mast a zipline comes down to, at the edge of the plaza: a slim brass pole, a small cap. */
+const MAST_BRASS = new THREE.MeshStandardMaterial({ color: 0xb8945a, metalness: 0.6, roughness: 0.4 })
+const [MAST_POLE, MAST_CAP] = [new THREE.CylinderGeometry(0.03, 0.04, 1, 8).translate(0, 0.5, 0), new THREE.SphereGeometry(0.06, 10, 8)]
+export function raiseMast(world: World, foot: THREE.Vector3, height: number): THREE.Object3D {
+  const pole = new THREE.Mesh(MAST_POLE, MAST_BRASS)
+  pole.scale.y = height
+  const cap = new THREE.Mesh(MAST_CAP, MAST_BRASS)
+  cap.position.y = height
+  const mast = world.add(new THREE.Group().add(pole, cap))
+  mast.position.copy(foot)
+  return mast
 }
 
 /** A load slides down its workshop's cable from the roof to the pile, hanging under its pulley. */
