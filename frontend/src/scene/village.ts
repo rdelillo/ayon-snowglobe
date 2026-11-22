@@ -138,6 +138,9 @@ const [OPEN_RETRY_MS, MOST_OPEN_RETRY_MS] = [3000, 30_000]
 
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
+/** The example boxes are shown once a page: a few, this far apart, once the camera has landed and settled. */
+let areExamplesShown = false
+const [EXAMPLES, EXAMPLE_EVERY_MS, EXAMPLES_AFTER_MS] = [3, 2600, 1200]
 /** The folders last picked in AYON's tree, and their paths: kept from one span to the next. */
 let picked = { ids: '', paths: [] as string[] }
 
@@ -378,6 +381,33 @@ export class VillageLife {
       const again = window.setTimeout(() => !this.hasLeft && void this.open(), Math.min(MOST_OPEN_RETRY_MS, OPEN_RETRY_MS * 2 ** this.failures++))
       this.undo.push(() => clearTimeout(again))
     }
+  }
+
+  /**
+   * Examples on a quiet day, so that the principle is seen at once: a few workshops built and fed by others publish a
+   * version each, in turn. What they were made from rolls in from the warehouse, then the box goes to the pile. Nothing
+   * is counted: they are said to be examples.
+   */
+  private showExamples() {
+    if (areExamplesShown) return
+    areExamplesShown = true
+    const start = () => {
+      if (this.hasLeft) return
+      if (this.world.isArriving) return void this.world.after(500, start)
+      const built = [...this.roofs].filter(([, roof]) => roof.y > 0.5).map(([taskType]) => taskType)
+      // Those fed by others first: their suppliers' sacks show the chain.
+      const fed = built.filter((taskType) => (this.chain.get(taskType)?.size ?? 0) > 0)
+      const chosen = [...fed, ...built.filter((taskType) => !fed.includes(taskType))].slice(0, EXAMPLES)
+      if (!chosen.length) return
+      announce('Example: each version published leaves its workshop for the pile on the plaza, with what it was made from.')
+      chosen.forEach((taskType, nth) =>
+        this.world.after(nth * EXAMPLE_EVERY_MS, () => {
+          if (this.hasLeft) return
+          showArrival(this.setting, 'road', { taskType, inputs: [...(this.chain.get(taskType) ?? [])], name: `${taskType} · example` }, false, () => {})
+        }),
+      )
+    }
+    this.world.after(EXAMPLES_AFTER_MS, start)
   }
 
   /** Remember how the village stood when the player last saw it, to replay only what is new on coming back: once AYON has told the day. */
@@ -1159,6 +1189,8 @@ export class VillageLife {
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
+    // A quiet day: once the camera has landed, a few example boxes show how the village works.
+    if (!this.isTold && !this.village.publishes.length && this.span === 'live') this.showExamples()
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
     if (!this.isTold && this.isCut) warn(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     const isFirst = !this.isTold
