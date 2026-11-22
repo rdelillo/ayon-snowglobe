@@ -62,20 +62,9 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['brass_owl', 'owl', 0.12, 0.22],
   ['robot', 'robot', 0.26, 0.26],
   ['lantern', 'lamp', 0.3, 0.95],
-  // One family of firs, as the forests about Mont-Tremblant; a light version of each for the far forest; a few birches.
-  ['fir', 'fir', 0.62, 1.25],
-  ['tallfir', 'tallfir', 0.5, 1.5],
-  ['youngfir', 'youngfir', 0.5, 0.85],
-  ['widefir', 'widefir', 0.8, 1.2],
+  // A few firs, for the small squares of the village only: the forest is the pack's.
   ['oldfir', 'oldfir', 0.62, 1.6],
   ['firtrio', 'firtrio', 0.85, 1.1],
-  ['pine', 'pine', 0.6, 1.3],
-  ['fir_far', 'fir_far', 0.62, 1.25],
-  ['tallfir_far', 'tallfir_far', 0.5, 1.5],
-  ['youngfir_far', 'youngfir_far', 0.5, 0.85],
-  ['widefir_far', 'widefir_far', 0.8, 1.2],
-  ['pine_far', 'pine_far', 0.6, 1.3],
-  ['birch', 'birch', 0.6, 1.2],
   // Props in place of the pack's, under its names, and new ones.
   ['barrel', 'barrels', 0.24, 0.22],
   ['crate_B_small', 'crates', 0.2, 0.2],
@@ -103,7 +92,7 @@ const LIT = /^(building_|chapel|warehouse)/
 /** What a piece is, for its colours: a building, a tree, or a prop. */
 type Kind = 'building' | 'tree' | 'prop'
 const BUILT = /^(building_|chapel|warehouse|cinema|footbridge)/
-const TREES = new Set(['fir', 'tallfir', 'youngfir', 'widefir', 'oldfir', 'firtrio', 'pine', 'fir_far', 'tallfir_far', 'youngfir_far', 'widefir_far', 'pine_far', 'birch'])
+const TREES = new Set(['oldfir', 'firtrio'])
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
 export const windowsLit = { value: 0 }

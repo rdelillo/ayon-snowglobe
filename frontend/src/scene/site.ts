@@ -33,7 +33,7 @@ const [RISE, RISES] = [0.45, 5]
 const [LOT_STONE, LOT_SOFTENED] = [new THREE.Color(0xd8c8a8), 0.4]
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
-const GROVE: [string, number, number][] = [['fir', -0.35, 0.3], ['youngfir', 0.4, -0.25]]
+const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
 
 /** What the life of the village plays with: built once, and always there. */
