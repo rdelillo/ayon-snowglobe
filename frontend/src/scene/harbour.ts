@@ -39,7 +39,7 @@ export class Harbour {
     // The canoe is drawn larger than life: what it carries is not.
     const board = (thing: THREE.Object3D, x: number) => {
       const seat = new THREE.Group().add(thing)
-      seat.position.set(x, 0.1, 0)
+      seat.position.set(x, 0.02, 0)
       seat.scale.setScalar(1 / this.boat.scale.x)
       this.boat.add(seat)
       return seat

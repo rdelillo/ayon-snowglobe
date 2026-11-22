@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Crowd, kitMaterial, liftOf, riverFor, roadFor, snowCapped, toWorld, WARM_ROCK } from '../art/kit'
+import { Crowd, kitMaterial, liftOf, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
 import { seasonOf } from '../model/season'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land, type Place } from '../model/layout'
 import type { World } from './world'
@@ -211,7 +211,7 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
       // and on each a block or a pile of cut stone, waiting for the cart.
       if (kind === 'field') {
         plaza.add('building_dirt', at, 0, 1, QUARRY_FLOOR)
-        things.add(QUARRIED[Math.floor(noise(hex, 71) * QUARRIED.length)], at.clone().add(new THREE.Vector3(noise(hex, 72) - 0.5, 0, noise(hex, 73) - 0.5)), Math.floor(noise(hex, 74) * 6), 1.3, WARM_ROCK)
+        things.add(QUARRIED[Math.floor(noise(hex, 71) * QUARRIED.length)], at.clone().add(new THREE.Vector3(noise(hex, 72) - 0.5, 0, noise(hex, 73) - 0.5)), Math.floor(noise(hex, 74) * 6), 1.3)
       }
       // Nothing grows on ground kept bare, as the rock of the cascade.
       if (kind !== 'grass' || bare.has(key)) continue
@@ -220,7 +220,7 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
       if (isOpen && !isUnder({ q: hex.q + MOUNTAIN_ROWS / 2, r: hex.r - MOUNTAIN_ROWS }) && what < MOUNTAINS) things.add(`mountain_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_grass_trees`, at, Math.floor(noise(hex, 2) * 6))
       else if (isOpen && what < HILLS) things.add(`hills_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_trees`, at, Math.floor(noise(hex, 2) * 6))
       else {
-        if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5, WARM_ROCK)
+        if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
         // The forest is thick in the wild; in the village, a grove between the streets and the workshops.
         // Thick in the massifs, thin in the clearings; thicker up the slopes of the valley.
         const thickness = (0.3 + 1.4 * massif(at)) * (1 + 0.25 * Math.max(0, at.y))

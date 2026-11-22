@@ -109,7 +109,7 @@ interface Timelapse {
 const SIGNS_EVERY_MS = 250
 
 /** The church stands this tall, its star included: a click on its spire is on it. */
-const CHURCH_HEIGHT = 4.2
+const CHURCH_HEIGHT = 4.5
 /** How tall the quarry of the farm stands, its winding wheel included. */
 const QUARRY_HEIGHT = 3
 

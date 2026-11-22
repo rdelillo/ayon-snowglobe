@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-// What the pack lacks, made of a few simple shapes in its style: people, a canoe, boxes, a lantern.
+// What the pack lacks, made of a few simple shapes in its style: people, boxes, a lantern.
 // Each figure is one shape, each point of which knows its colour: it is drawn in one go.
 
 const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true })
@@ -104,15 +104,6 @@ export const FOX = figure([
   [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, 0.05, 0.05, 0.1],
   [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, -0.05, 0.05, -0.1],
   [new THREE.BoxGeometry(0.03, 0.1, 0.03), 0x3d2a1a, 0.05, 0.05, -0.1],
-])
-
-/** A canoe, lying west to east: a bark hull, dark inside, with two thwarts and a paddle across. */
-export const CANOE = figure([
-  [new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.11, 0.15), BARK, 0, 0.03],
-  [new THREE.SphereGeometry(1, 16, 8).scale(0.44, 0.06, 0.11), LEATHER, 0, 0.09],
-  [new THREE.BoxGeometry(0.03, 0.02, 0.24), SKIN, -0.18, 0.12],
-  [new THREE.BoxGeometry(0.03, 0.02, 0.24), SKIN, 0.18, 0.12],
-  [new THREE.BoxGeometry(0.42, 0.015, 0.03), SKIN, 0, 0.135, 0.02],
 ])
 
 /** A lantern on its post: the lamp is at `LANTERN_HEIGHT`. */

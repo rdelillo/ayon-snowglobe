@@ -246,16 +246,21 @@ function repainted(picture: THREE.Texture, paint: (red: number, green: number, b
  * What a colour of the pack's picture is the colour of: the greens are grass or trees, darker in red;
  * the blues with little red are water. The pack's greys and whites lean to blue, with nearly as much red: stone, plaster, clouds.
  */
-function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'water' | 'other' {
+function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'water' | 'rock' | 'other' {
   if (green > red && green > blue * 1.1) return red > 0.6 * green ? 'grass' : 'tree'
-  return blue > 140 && green > red && blue > 1.5 * red ? 'water' : 'other'
+  if (blue > 140 && green > red && blue > 1.5 * red) return 'water'
+  // The rock of the hills, the mountains and the loose stones: a grey that leans a little to blue.
+  return blue > red && blue - red < ROCK_BLUE ? 'rock' : 'other'
 }
+/** A grey is rock when it has at most this much more blue than red. */
+const ROCK_BLUE = 30
 
 /**
- * The pack's rocks are a dark slate blue, cold among the wood and the cream stone: each copy is tinted by this, to the
- * warm pale stone of the village's walls and of its quarry.
+ * The pack's rock is a slate blue, cold among the wood and the cream stone: it is repainted, lighter and warmer, in the
+ * pale stone of the village's walls and of its quarry.
  */
-export const WARM_ROCK = new THREE.Color(1.9, 1.55, 1.1)
+const WARM_ROCK = [1.3, 1.2, 1.02]
+const rockIn = (colour: number[]) => calm(colour).map((own, nth) => own * WARM_ROCK[nth])
 
 /** The colour of the lake around the map: the rivers take it too, in every season. */
 export const WATER = 0x64acc4
@@ -288,6 +293,7 @@ function inSummer(picture: THREE.Texture, isAutumn = false): THREE.Texture {
     const part = partOf(red, green, blue)
     if (part === 'water') return waterOf(blue)
     if (part === 'grass') return calm([red * 0.72, green * 0.88, blue * 1.2])
+    if (part === 'rock') return rockIn([red, green, blue])
     return calm(part === 'tree' && isAutumn ? leafIn(red, green, blue) : [red, green, blue])
   })
 }
@@ -302,6 +308,7 @@ function underSnow(picture: THREE.Texture): THREE.Texture {
     const snow = [shade - 9, shade - 3, shade + 3]
     if (part === 'grass') return snow
     if (part === 'tree') return calm([red, green, blue]).map((own, nth) => own + (snow[nth] - own) * 0.35)
+    if (part === 'rock') return rockIn([red, green, blue])
     return part === 'water' ? waterOf(blue) : calm([red, green, blue])
   })
 }

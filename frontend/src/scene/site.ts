@@ -4,7 +4,7 @@ import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
-import { CANOE, LANTERN_HEIGHT } from '../art/figures'
+import { LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
@@ -24,12 +24,12 @@ const FOREST_RING = 5
 const [GLOBE_ROOM, GLOBE_HEART] = [2.6, 0.35]
 /** A hexagon reaches this far from its middle, to its corners. */
 const HEX_REACH = 2 / Math.sqrt(3)
-const CANOE_SCALE = 2
+const CANOE_SCALE = 1.5
 const UP = new THREE.Vector3(0, 1, 0)
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
 /** The chapel is drawn this much larger than its piece, and wears this star on its spire. */
-export const CHURCH_SCALE = 2
+export const CHURCH_SCALE = 2.2
 /** The review's projector shines from the belfry, this far up the chapel. */
 export const BELFRY = 0.66
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.1), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
@@ -275,7 +275,7 @@ export function buildSite(world: World, project: Project): Site {
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
-      // The church is the landmark: a chapel twice the size of a workshop, in the middle of the plaza, a golden star
+      // The church is the landmark: a chapel more than twice the size of a workshop, in the middle of the plaza, a golden star
       // turning on its spire, seen from all over the village.
       const church = copyOf('chapel')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
@@ -400,7 +400,7 @@ export function buildSite(world: World, project: Project): Site {
         if (isStill()) return
         for (const fan of fans) fan.rotation.z += delta * (0.4 + windAt(seconds))
       })
-      const boat = world.add(CANOE.clone())
+      const boat = world.add(copyOf('canoe'))
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
       // It lies along the river, as it will leave: the canoe is drawn lying west to east.
       const [mooring, next] = downriver(layout, village.dock.spot, 2).map((hex) => toWorld(hex))

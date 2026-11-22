@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { LANDS, type Quarter } from '../model/quarters'
 import { PAD_TOP } from './figures'
 import { register, snowCapped } from './kit'
 
@@ -14,40 +15,44 @@ const files = import.meta.glob('./rodin/*.glb', { query: '?url', import: 'defaul
 /** A section of fence is this long, a little short of a side of a hexagon, and at most this thick. */
 const [FENCE_LONG, FENCE_THICK] = [1.1, 0.11]
 
-/** Under which name each file is drawn, how wide its largest side on the ground, and at most how tall. */
+/**
+ * Under which name each file is drawn, how wide its largest side on the ground, and at most how tall.
+ * Workshops come in three builds, each of one size in every land: halls, low and wide; houses; towers, none taller than
+ * 2.3, so that the chapel, drawn more than twice its size, stands over all of them, also over a workshop grown on a large parcel.
+ */
 const PIECES: [name: string, file: string, width: number, height: number][] = [
   // The workshops of each land, of its roof colour as the code names them.
   ['building_sawmill_red', 'sawmill', 1.75, 2],
   ['building_forge_red', 'forge', 1.7, 1.9],
-  ['building_tower_blue', 'tower', 1.6, 2.4],
-  ['building_glasshouse_blue', 'glasshouse', 1.75, 1.8],
+  ['building_tower_blue', 'tower', 1.6, 2.3],
+  ['building_glasshouse_blue', 'glasshouse', 1.9, 1.8],
   ['building_projector_blue', 'projector', 1.65, 2.3],
   ['building_clockmarket_yellow', 'clockmarket', 1.75, 2],
   ['building_windcottage_yellow', 'windcottage', 1.5, 2.2],
   ['building_observatory_yellow', 'observatory', 1.65, 2.2],
-  ['building_lumberyard_red', 'lumberyard', 1.75, 2.0],
-  ['building_gearworks_red', 'gearworks', 1.5, 2.4],
-  ['building_studio_blue', 'studio', 1.75, 2.0],
+  ['building_lumberyard_red', 'lumberyard', 1.9, 2.0],
+  ['building_gearworks_red', 'gearworks', 1.5, 2.2],
+  ['building_studio_blue', 'studio', 1.9, 2.0],
   ['building_animhall_blue', 'animhall', 1.7, 2.2],
   ['building_gramophone_blue', 'gramophone', 1.65, 2.3],
   ['building_editinghouse_blue', 'editinghouse', 1.7, 2.2],
   ['building_markethall_yellow', 'markethall', 1.75, 2.0],
   ['building_tradingpost_yellow', 'tradingpost', 1.75, 2.0],
-  ['building_inventor_yellow', 'inventor', 1.4, 2.4],
+  ['building_inventor_yellow', 'inventor', 1.4, 2.3],
   ['building_teashop_yellow', 'teashop', 1.75, 2.0],
   ['building_bakery_yellow', 'bakery', 1.7, 2.0],
   ['building_postoffice_yellow', 'postoffice', 1.6, 2.3],
   ['building_glassworks_red', 'glassworks', 1.75, 2.2],
   ['building_dyeworks_red', 'dyeworks', 1.7, 2.2],
-  ['building_belltower_red', 'belltower', 1.6, 2.6],
-  ['building_lighthouse_blue', 'lighthouse', 1.4, 2.7],
-  ['building_clocktower_blue', 'clocktower', 1.3, 2.8],
+  ['building_belltower_red', 'belltower', 1.6, 2.3],
+  ['building_lighthouse_blue', 'lighthouse', 1.4, 2.3],
+  ['building_clocktower_blue', 'clocktower', 1.3, 2.3],
   ['building_domeobs_blue', 'domeobs', 1.7, 2.1],
-  ['building_stilthouse_yellow', 'stilthouse', 1.6, 2.4],
-  ['building_treehouse_yellow', 'treehouse', 1.7, 2.7],
+  ['building_stilthouse_yellow', 'stilthouse', 1.6, 2.2],
+  ['building_treehouse_yellow', 'treehouse', 1.7, 2.0],
   ['building_mushroom_yellow', 'mushroom', 1.6, 2.0],
   ['building_windbakery_yellow', 'windbakery', 1.7, 2.2],
-  ['building_townhouse_yellow', 'townhouse', 1.3, 2.7],
+  ['building_townhouse_yellow', 'townhouse', 1.3, 2.3],
   // The plaza.
   // The chapel of the light slate roof, as tall as the dark one it replaces; the warehouse, the largest house of the plaza.
   ['chapel', 'chapel_light', 1.23, 1.9],
@@ -59,6 +64,8 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   // The stone bridge where the road crosses the river, its arch sunk into the river bed as the pack's.
   ['building_bridge_A', 'stonebridge', 2.0, 1.0],
   ['footbridge', 'footbridge', 0.9, 0.35],
+  // The canoe of the deliveries: varnished cedar, leather seats. The village draws it larger than life.
+  ['canoe', 'canoe_luxe', 1.0, 0.2],
   ['building_windmill_yellow', 'windmill', 1.4, 2.0],
   // The render farm: a quarry in the mountain. The village draws it larger still, so that its rock runs into the slopes.
   ['quarry', 'quarry', 2.6, 2.3],
@@ -96,7 +103,11 @@ type Kind = 'building' | 'tree' | 'prop'
 const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry)/
 /** How much of the landing pad's file is its disc of stone, of its whole height: the rest is the pole and its windsock. */
 const PAD_DISC = 0.318
+/** How much of the canoe's height lies under the water. */
+const CANOE_DRAUGHT = 0.3
 const TREES = new Set(['oldfir', 'firtrio'])
+/** Workshops painted in candy colours, a red and white lighthouse, a blue and pink bakery, a pastel town house: calmed more than the others. */
+const LOUD = /lighthouse|windbakery|townhouse/
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
 export const windowsLit = { value: 0 }
@@ -115,7 +126,7 @@ function lit(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 ${shader.fragmentShader}`.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
-      float warm = smoothstep(0.55, 0.85, diffuseColor.r) * smoothstep(0.05, 0.25, diffuseColor.r - diffuseColor.b);
+      float warm = smoothstep(0.55, 0.85, asPainted.r) * smoothstep(0.05, 0.25, asPainted.r - asPainted.b);
       totalEmissiveRadiance += diffuseColor.rgb * warm * uLit * 3.0;`,
     )
   }
@@ -126,29 +137,62 @@ ${shader.fragmentShader}`.replace(
  * One grading for every piece, so that they look of one hand with each other and with the pack: their pictures read a
  * little softer, as painted in flat colours; colours a little calmer; all in the same warm light.
  */
-function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean): THREE.MeshStandardMaterial {
+function graded(material: THREE.MeshStandardMaterial, kind: Kind | 'loud', isLit: boolean, lift = 1): THREE.MeshStandardMaterial {
   const before = material.onBeforeCompile
   // How much of its own colour each kind keeps, and how much it leans to the village's warm timber: buildings most of
-  // all, so that they match one another; trees keep calm greens.
-  const [keeps, leans] = { building: [0.6, 0.3], tree: [0.62, 0.1], prop: [0.75, 0.15] }[kind]
+  // all, so that they match one another, and the loud ones more still; trees keep calm greens.
+  const [keeps, leans] = { building: [0.66, 0.3], loud: [0.42, 0.4], tree: [0.62, 0.1], prop: [0.75, 0.15] }[kind]
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
-    shader.fragmentShader = shader.fragmentShader.replace(
+    shader.uniforms.uLift = { value: lift }
+    shader.fragmentShader = `uniform float uLift;
+vec3 graded(vec3 own) {
+  float light = dot(own, vec3(0.299, 0.587, 0.114));
+  vec3 calm = mix(vec3(light), own, ${keeps.toFixed(2)});
+  return mix(calm, light * vec3(1.12, 0.95, 0.76), ${leans.toFixed(2)}) * vec3(1.04, 1.0, 0.92);
+}
+${shader.fragmentShader}`.replace(
       '#include <map_fragment>',
-      `#ifdef USE_MAP
-        diffuseColor *= texture2D(map, vMapUv, 1.2);
-      #endif
-      {
-        float light = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        vec3 calm = mix(vec3(light), diffuseColor.rgb, ${keeps.toFixed(2)});
-        diffuseColor.rgb = mix(calm, light * vec3(1.12, 0.95, 0.76), ${leans.toFixed(2)}) * vec3(1.04, 1.0, 0.92);
-      }`,
+      `vec4 painted = texture2D(map, vMapUv, 1.2);
+      // The colours before the lift tell the windows from the walls: a lifted wall is not a lit window.
+      vec3 asPainted = graded(diffuseColor.rgb * painted.rgb);
+      diffuseColor *= vec4(pow(painted.rgb, vec3(uLift)), painted.a);
+      diffuseColor.rgb = graded(diffuseColor.rgb);
+      totalEmissiveRadiance += diffuseColor.rgb * ${(kind === 'building' || kind === 'loud' ? FILL : 0).toFixed(2)};`,
     )
   }
   // three.js tells programs apart by the text of this function, the same for every piece: each kind, lit or not, gets
   // a program of its own, or one would be drawn with another's.
   material.customProgramCacheKey = () => `rodin ${kind}${isLit ? ' lit' : ''}`
   return material
+}
+
+/** Buildings glow with this much of their own colours, as a fill light: their shaded sides are not black. */
+const FILL = 0.29
+
+/** The land each workshop is built in, by the name of its piece. */
+const LAND_OF = new Map(Object.entries(LANDS).flatMap(([land, { buildings, roof }]) => buildings.map((kind): [string, Quarter] => [`building_${kind}_${roof}`, land as Quarter])))
+/**
+ * Rodin painted some workshops nearly black and others nearly white. Each is brought to the same light on the whole,
+ * from 0 to 1, and nearly all the way: dark timber stays a little darker, pale plaster a little paler.
+ */
+const [WORKSHOP_LIGHT, LEVELLED] = [0.44, 0.85]
+/** A faint tint shared by the workshops of a land: russet for the makers of assets, slate for the shots, honey for the rest. */
+const LAND_TINT: Record<Quarter, THREE.Color> = {
+  assets: new THREE.Color(1.06, 0.98, 0.92),
+  shots: new THREE.Color(0.95, 0.99, 1.07),
+  others: new THREE.Color(1.04, 1.01, 0.93),
+}
+
+/** How light a picture is on the whole, from 0 to 1: the mean of its colours, read small. */
+function lightOf(picture: THREE.Texture): number {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 })
+  const context = canvas.getContext('2d')!
+  context.drawImage(picture.image as CanvasImageSource, 0, 0, 32, 32)
+  const { data } = context.getImageData(0, 0, 32, 32)
+  let light = 0
+  for (let at = 0; at < data.length; at += 4) light += 0.299 * data[at] + 0.587 * data[at + 1] + 0.114 * data[at + 2]
+  return light / (data.length / 4) / 255
 }
 
 /** What the warehouse's pale colours are multiplied by: a deeper honey. */
@@ -176,31 +220,37 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const isFence = name.startsWith('fence_')
   const thin = Math.min(across, FENCE_THICK / Math.min(size.x, size.z))
   const scale = !isFence ? new THREE.Vector3(wide, tall, wide) : size.x > size.z ? new THREE.Vector3(across, height / size.y, thin) : new THREE.Vector3(thin, height / size.y, across)
-  const lying = (isBridge || isFence) && size.x > size.z ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
+  // The canoe lies along x instead: the river steers it as a thing drawn west to east.
+  const isTurned = isBridge || isFence ? size.x > size.z : name === 'canoe' && size.z > size.x
+  const lying = isTurned ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
   // The landing pad's thick disc is let into the ground: its top is where a parachute puts its load down.
-  const sunk = name === 'building_bridge_A' ? -0.75 : name === 'landing_pad' ? PAD_TOP - PAD_DISC * size.y * wide : 0
+  // The canoe floats: this much of its hull is under the water.
+  const sunk = name === 'building_bridge_A' ? -0.75 : name === 'landing_pad' ? PAD_TOP - PAD_DISC * size.y * wide : name === 'canoe' ? -CANOE_DRAUGHT * size.y * wide : 0
   const middle = box.getCenter(new THREE.Vector3())
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
   const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
   const material = meshes[0].material as THREE.MeshStandardMaterial
-  // Rodin's materials are two-sided; the village's are not, and the backs of walls are never seen.
-  material.side = THREE.FrontSide
+  // Rodin's materials are two-sided; the village's are not, and the backs of walls are never seen. The canoe is open:
+  // one looks into its hull.
+  material.side = name === 'canoe' ? THREE.DoubleSide : THREE.FrontSide
   // Matte: Rodin's maps make parts of metal, which with nothing to reflect come out black. Everything is painted wood and stone.
   Object.assign(material, { metalness: 0, metalnessMap: null, roughness: 0.85, roughnessMap: null })
   const kind: Kind = TREES.has(name) ? 'tree' : BUILT.test(name) ? 'building' : 'prop'
   // Buildings are painted in the dim light of a dusk: among the pack's bright colours, a little lighter, with a fill
   // light of their own colours so that their shaded sides are not black. Trees and props keep their own light: lit
   // up as well, their bright leaves and paints would glare.
-  if (kind === 'building') {
-    material.color.multiplyScalar(1.45)
-    Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.42 })
-  }
+  if (kind === 'building') material.color.multiplyScalar(1.45)
   // The warehouse is painted in pale honey wood already, with no lit window: lightened as the others, it would be
   // washed out by day and glow whole at night. It is deepened a little instead, towards the chapel's timber.
-  if (name === 'warehouse') Object.assign(material, { color: new THREE.Color(HONEY), emissiveIntensity: 0.2 })
+  if (name === 'warehouse') material.color.copy(HONEY)
+  // A workshop is levelled with the others: a power under 1 lifts a dark picture, over 1 deepens a pale one, and
+  // neither burns out its lights. Then it takes the tint of its land.
+  const land = LAND_OF.get(name)
+  const lift = land ? 1 + (Math.log(WORKSHOP_LIGHT) / Math.log(lightOf(material.map!)) - 1) * LEVELLED : 1
+  if (land) material.color.multiply(LAND_TINT[land])
   // The quarry's rock is painted a cold blue-grey: warmed to the stone of the village.
   if (name === 'quarry') material.color.multiply(WARM_STONE)
-  const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name))
+  const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), LOUD.test(name) ? 'loud' : kind, LIT.test(name), lift)
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })
   // A mill: its body, and its sails on a hub that turns about the axis they face.
