@@ -28,7 +28,7 @@ import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 ROOT = Path(__file__).parent
 FRONTEND = ROOT / "frontend"
@@ -40,6 +40,8 @@ GRAPHQL, API = "/graphql", "/api/"
 # Headers of an answer that are passed back to the page as they are.
 KEPT = ("Cache-Control", "ETag", "Last-Modified")
 READ_ONLY = b"This viewer only reads."
+# Every request is told in the terminal, as to understand a login that does not come through.
+VERBOSE = False
 
 
 class State:
@@ -47,6 +49,8 @@ class State:
 
     def __init__(self, server: str | None, project: str | None, api_key: str | None, port: int):
         self.server, self.project, self.api_key, self.token, self.port = server, project, api_key, None, port
+        # How the session handed back is shown to AYON: as a session, or, if that is refused, as a key.
+        self.token_as_key = False
 
     @property
     def is_signed_in(self) -> bool:
@@ -60,6 +64,8 @@ class State:
     def sign(self, request: urllib.request.Request) -> None:
         if self.api_key:
             request.add_header("x-api-key", self.api_key)
+        elif self.token and self.token_as_key:
+            request.add_header("x-api-key", self.token)
         elif self.token:
             request.add_header("Authorization", f"Bearer {self.token}")
 
@@ -113,7 +119,9 @@ class Relay(SimpleHTTPRequestHandler):
         query = {name: values[0] for name, values in parse_qs(url.query).items()}
         # Back from AYON's login page: the session comes as ?token=, kept here only, and the address is cleaned of it.
         if "token" in query and state.server and not state.api_key:
-            state.token = query["token"]
+            # Read as it came: a + in it is a +, not a space.
+            raw = next(part.split("=", 1)[1] for part in url.query.split("&") if part.startswith("token="))
+            state.token, state.token_as_key = unquote(raw), False
             return self.go_to("/")
         if url.path == "/connect":
             return self.connect(query)
@@ -169,7 +177,14 @@ class Relay(SimpleHTTPRequestHandler):
             projects = self.read_projects()
         except urllib.error.HTTPError as error:
             if error.code == 401:
-                state.token = None
+                said = error.read()[:300].decode("utf-8", "replace")
+                # Refused as a session, it may be a key: tried once that way before logging in again.
+                if state.token and not state.token_as_key:
+                    print(f"{state.server} refused the session (401: {said}); trying it as a key.", flush=True)
+                    state.token_as_key = True
+                    return self.ask_project()
+                print(f"{state.server} refused it again (401: {said}): logging in again.", flush=True)
+                state.token, state.token_as_key = None, False
                 return self.go_to("/")
             return self.ask_server(f"{state.server} answered {error.code}.")
         except (urllib.error.URLError, OSError, ValueError) as error:
@@ -258,9 +273,12 @@ class Relay(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_message(self, format, *args):
-        # Quiet, but for what went wrong.
-        if args and str(args[1]).startswith(("4", "5")):
-            super().log_message(format, *args)
+        # Quiet, but for what went wrong; with --verbose, every request, any session in it hidden.
+        if VERBOSE or (args and str(args[1]).startswith(("4", "5"))):
+            line = format % args
+            for name in ("token", "access_token"):
+                line = __import__("re").sub(rf"({name}=)[^&\s\"]+", r"\1•••", line)
+            print(f"{self.address_string()} {line}", flush=True)
 
 
 def main() -> None:
@@ -271,7 +289,10 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=5180)
     parser.add_argument("--build", action="store_true", help="build the page first, as after changing it")
     parser.add_argument("--no-browser", action="store_true", help="do not open the page")
+    parser.add_argument("--verbose", action="store_true", help="tell every request in the terminal, sessions hidden")
     args = parser.parse_args()
+    global VERBOSE
+    VERBOSE = args.verbose
     if args.build or not (DIST / "index.html").exists():
         subprocess.run("npm run build", cwd=FRONTEND, shell=True, check=True)
 
