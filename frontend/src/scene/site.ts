@@ -3,7 +3,7 @@ import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorl
 import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
-import { cascadeOf, dryUp, scatterDetails, sightsOf } from './details'
+import { cascadeOf, dryUp, massifOf, scatterDetails, sightsOf } from './details'
 import { BRUSHED_BRASS, LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
@@ -216,7 +216,7 @@ export function buildSite(world: World, project: Project): Site {
   // How many hexagons each one is from the nearest thing made: counted outwards from all of them at once.
   const away = new Map([...layout.tiles].filter(([, kind]) => kind !== 'grass').map(([key]) => [key, 0]))
   for (const [key, steps] of away) for (const next of neighbours(hexOf(key))) if (layout.tiles.has(keyOf(next)) && !away.has(keyOf(next))) away.set(keyOf(next), steps + 1)
-  const raise = (low: Hex[] = []) => {
+  const raise = (low: Hex[] = [], massif = new Map<string, number>()) => {
     const drops = new Map<string, number>()
     for (const [key, kind] of layout.tiles) {
       const beyond = Math.min(distance(hexOf(key), church) - worked, away.get(key)!)
@@ -224,6 +224,9 @@ export function buildSite(world: World, project: Project): Site {
       // the drift of snow, and the rim of the globe is never flat. The ground cut by the glass is the base's own.
       const toGlass = RIM_RISES + Math.floor((radius - HEX_REACH - outOf(dome, toWorld(hexOf(key)))) / 2)
       if (beyond > 0 && isUnder(hexOf(key)) && kind === 'grass' && !low.some((hex) => keyOf(hex) === key)) drops.set(key, Math.min(RISES, beyond, toGlass) * RISE)
+      // About the cascade the ground climbs into its mountain, in the valley's own steps.
+      const climb = massif.get(key)
+      if (climb && isUnder(hexOf(key)) && kind === 'grass' && !low.some((hex) => keyOf(hex) === key)) drops.set(key, Math.max(drops.get(key) ?? 0, Math.round(climb / RISE) * RISE))
     }
     setLifts(drops)
   }
@@ -241,7 +244,7 @@ export function buildSite(world: World, project: Project): Site {
     if (cascade) {
       dryUp(layout, cascade)
       // The ground at its foot stays as low as the river: the fall lands in it, not on a terrace.
-      raise(cascade.low)
+      raise(cascade.low, massifOf(cascade))
     }
     layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade?.clear.map(keyOf)), (at) => outOf(dome, at) < radius - RIM_CLEAR)
     scatterDetails(world, layout, isUnder, cascade)

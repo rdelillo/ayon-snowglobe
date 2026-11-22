@@ -84,6 +84,32 @@ function isAtFoot(cascade: Pick<Cascade, 'bank' | 'river' | 'face'>, hex: Hex): 
   return aside < FOOT_ASIDE && out > 0
 }
 
+/**
+ * The mountain the cascade comes out of: the ground about its rock rises steeply, highest behind it, less to its sides,
+ * not at all before it where the water runs; as high as this share of the rock at its heart, fading over this many
+ * hexagons. So the rock stands in a slope, the fall springs from the hillside, not from a tap on flat ground.
+ */
+const [MASSIF_HIGH, MASSIF_REACH] = [0.8, 3]
+export function massifOf(cascade: Cascade): Map<string, number> {
+  const [rock, out] = [rockOf(cascade), fallOf(cascade)]
+  const peak = heightOf(CASCADE_ROCK) * MASSIF_HIGH
+  const heights = new Map<string, number>()
+  const near = new Set([keyOf(cascade.bank)])
+  // Every hexagon within reach of the bank, counted outwards.
+  let ring = [cascade.bank]
+  for (let steps = 1; steps <= MASSIF_REACH; steps++) {
+    ring = ring.flatMap(neighbours).filter((hex) => !near.has(keyOf(hex)) && near.add(keyOf(hex)))
+    for (const hex of ring) {
+      const towards = toWorld(hex).sub(rock).setY(0).normalize()
+      // Behind the rock and beside it, nearly all; before it, towards the river, nothing.
+      const behind = THREE.MathUtils.clamp(0.9 - 1.2 * Math.max(0, towards.dot(out)) + 0.1 * Math.max(0, -towards.dot(out)), 0, 1)
+      const fading = 1 - (0.7 * (steps - 1)) / MASSIF_REACH
+      if (behind > 0.05) heights.set(keyOf(hex), peak * behind * fading)
+    }
+  }
+  return heights
+}
+
 /** What of a cascade the first view must hold: the top of its rock, from side to side, and where its water lands. */
 export function sightsOf(cascade: Cascade): THREE.Vector3[] {
   const [rock, out, tall] = [rockOf(cascade), fallOf(cascade), heightOf(CASCADE_ROCK)]
