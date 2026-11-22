@@ -178,15 +178,18 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material))
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })
-  // The windmill: its tower, and its sails on a hub that turns about the axis they face.
+  // A mill: its body, and its sails on a hub that turns about the axis they face.
   const [tower, sails] = parts
   sails.geometry.computeBoundingBox()
   const hub = sails.geometry.boundingBox!.getCenter(new THREE.Vector3())
   sails.geometry.translate(-hub.x, -hub.y, -hub.z)
   const fan = new THREE.Group().add(sails)
-  fan.name = FAN
   fan.position.copy(hub)
-  return Object.assign(new THREE.Group().add(tower, fan), { name })
+  // The big windmill is drawn whole, its fan under the name the pack gave it.
+  if (name === 'building_windmill_yellow') return Object.assign(new THREE.Group().add(tower, Object.assign(fan, { name: FAN })), { name })
+  // A workshop is drawn among others of its kind, in one piece: its sails are a model of their own, to set on it.
+  register(`${name}_fan`, Object.assign(new THREE.Group().add(fan), { name: `${name}_fan` }))
+  return Object.assign(tower, { name })
 }
 
 /** Fetch every piece, all at once, and draw each under its name. Call after `loadKit`. */

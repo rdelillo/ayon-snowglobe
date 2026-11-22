@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { buildingFor, copyOf, Crowd, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
+import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, noise, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
@@ -90,6 +90,7 @@ export function buildSite(world: World, project: Project): Site {
     const flames: THREE.Object3D[] = []
     const lamps: THREE.Vector3[] = []
     const propellers: THREE.Vector3[] = []
+    const fans: THREE.Object3D[] = []
     {
       const { village } = layout
       const { departments } = project
@@ -131,6 +132,13 @@ export function buildSite(world: World, project: Project): Site {
         })
         buildings.add('paving', at, 0, 1, new THREE.Color(ground))
         lamps.push(toWorld(spot, 0.6))
+        // A workshop with sails of its own: they are set on it, and the wind turns them.
+        if (hasModel(`${building}_fan`)) {
+          const sails = world.add(copyOf(`${building}_fan`))
+          sails.position.copy(at).add(nudge)
+          sails.rotation.y = Math.atan2(door.x - at.x, door.z - at.z)
+          fans.push(sails.children[0])
+        }
         // One workshop in two has a propeller turning on its roof.
         if (noise(spot, 51) < 0.5) propellers.push(toWorld(spot, heightOf(building) * 0.97).add(nudge))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
@@ -198,6 +206,10 @@ export function buildSite(world: World, project: Project): Site {
       digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
       addWaterWheels(world, village.canals)
       addPropellers(world, propellers)
+      world.onFrame((seconds, delta) => {
+        if (isStill()) return
+        for (const fan of fans) fan.rotation.z += delta * (0.4 + windAt(seconds))
+      })
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
       // It lies along the river, as it will leave: the canoe is drawn lying west to east.

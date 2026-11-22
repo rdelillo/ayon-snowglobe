@@ -48,6 +48,9 @@ export function register(name: string, model: THREE.Object3D) {
   models.set(name, model)
 }
 
+/** Whether there is a model of this name. */
+export const hasModel = (name: string) => models.has(name)
+
 /** A copy of a model, casting its shadow. Its parts keep their names: `getObjectByName` finds them. */
 export function copyOf(name: string): THREE.Object3D {
   const copy = models.get(name)!.clone()
