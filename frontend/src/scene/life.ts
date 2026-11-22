@@ -258,7 +258,7 @@ export function bustle(world: World, roof: THREE.Vector3) {
  * An ingest comes down under a parachute; a render from the farm leaves the quarry, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
-export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void) {
+export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void, more: Pick<Traveller, 'about' | 'picture'> = {}) {
   const { world, site, wrappingOf, roofs } = setting
   const { village } = site
   // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
@@ -267,7 +267,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   // The box answers the pointer all the way, whatever carries it: a click follows it and opens its version.
   let untrack = () => {}
   // One that leaves a workshop says which: the director's camera goes to those first, and to each workshop in turn.
-  const tracked = (load: THREE.Object3D, from?: string) => ((untrack = world.track(load, { name, onOpen, from })), load)
+  const tracked = (load: THREE.Object3D, from?: string) => ((untrack = world.track(load, { name, onOpen, from, ...more })), load)
   const bounce = () => {
     untrack()
     onArrival()

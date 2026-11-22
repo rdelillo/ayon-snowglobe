@@ -840,3 +840,86 @@ body:has(#ledger:not([hidden])) #legend {
     display: none;
   }
 }
+
+/* The cinematic mode: the screen is the film's. The tools and the news step aside; a press on the map brings them back. */
+body.cinema #tools,
+body.cinema #feed,
+body.cinema #timeline,
+body.cinema .label {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+/* A cut dips to the dark of the room the globe stands in, and back up more slowly. */
+#dip {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: #120d0a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.52s ease-out;
+}
+
+#dip.down {
+  opacity: 1;
+  transition: opacity 0.32s ease-in;
+}
+
+/* The card of a shot, at the bottom left: the picture of a version, what it is, where it was made. */
+#cartel {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 14px 8px 8px;
+  max-width: min(440px, calc(100% - 48px));
+  color: var(--text);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
+}
+
+#cartel.shown {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.6s;
+}
+
+#cartel canvas {
+  width: 144px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: calc(var(--radius) - 6px);
+}
+
+#cartel figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 6px;
+  min-width: 0;
+}
+
+#cartel strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+#cartel span {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

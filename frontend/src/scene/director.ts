@@ -1,0 +1,334 @@
+import * as THREE from 'three'
+import { nextSight } from '../model/view'
+import { isStill } from './stillness'
+import type { Traveller, World } from './world'
+
+/**
+ * The cinematic mode, for a screen on a wall: a director takes the camera and cuts from shot to shot, as a film would.
+ * The village whole, a workshop from close, a lane at the height of the passers-by, the river, the plaza, the chapel:
+ * each a short slow move, and between two of them, whatever sets off across the village, followed for a while.
+ * Kept apart from the world, so that it can be told otherwise without touching the camera's own code.
+ */
+
+/** A place the director may cut to: what it is called, where it stands, what its card says. */
+export interface Sight {
+  name: string
+  at: THREE.Vector3
+  caption?: string
+}
+
+/** What the director can show of the village: told by the village, asked again at each shot. */
+export interface Script {
+  /** The workshops, those that made the most first. */
+  workshops: () => Sight[]
+  chapel?: Sight
+  plaza?: () => Sight
+  /** The river, from upstream to downstream, along the village. */
+  river: THREE.Vector3[]
+}
+
+/** Where a shot holds the camera at a moment of it: looking at `target`, from `heading`, `tilt` from the vertical, `distance` (a share of the home view's) away. */
+interface Pose {
+  target: THREE.Vector3
+  heading: number
+  tilt: number
+  distance: number
+}
+
+interface Shot {
+  kind: 'whole' | 'workshop' | 'lane' | 'river' | 'plaza' | 'chapel' | 'box'
+  seconds: number
+  /** The pose at `t`, from 0 to 1 of the shot, `delta` seconds after the last. */
+  at: (t: number, delta: number) => Pose
+  caption?: { title: string; line?: string; picture?: () => Promise<ImageBitmap | null> }
+  /** Whether the shot has nothing more to show: what it followed has arrived. */
+  isDone?: () => boolean
+}
+
+/** Left alone this long, mouse and keys untouched, the village plays as a screen saver. */
+const ALONE_MS = 60_000
+/** A cut dips to the dark of the room and back: this long down (as #dip in hud.css says), and up again more slowly. */
+const DIP_DOWN_MS = 320
+/** What sets off may interrupt a shot this long after it started, not before: the eye has time to settle. */
+const SETTLED_S = 3
+/** A box is followed this long at most; once it has arrived, the shot stays on it this long. */
+const [BOX_MOST_S, BOX_AFTER_S] = [6, 1.2]
+/** The shots between two boxes come in this order; a workshop between each two of the others. */
+const ROUND: Shot['kind'][] = ['whole', 'workshop', 'lane', 'workshop', 'river', 'workshop', 'plaza', 'workshop', 'chapel', 'workshop']
+/** The camera's tilt from the vertical: as the player sees the map, from rather low, from the height of the passers-by. */
+const [HIGH, LOW, LOWEST] = [0.72, 1.0, 1.12]
+
+const ease = (t: number) => t * t * (3 - 2 * t)
+const lerp = THREE.MathUtils.lerp
+
+export class Director {
+  isOn = false
+  /** Told each time the mode starts or ends, also when the player's hand ends it. */
+  onChange: (isOn: boolean) => void = () => {}
+
+  private shot?: Shot
+  private since = 0
+  private turn = 0
+  private readonly visited = new Map<string, number>()
+  private visits = 0
+  private readonly shownFrom = new Map<string, number>()
+  private isDipping = false
+  private readonly dip = document.createElement('div')
+  private readonly cartel = document.createElement('figure')
+  private isAlone = false
+  /** The plaza shot that awaits a box still on its way: no other box cuts in on it. */
+  private awaiting?: Shot
+
+  constructor(private readonly world: World) {
+    this.dip.id = 'dip'
+    this.cartel.id = 'cartel'
+    this.cartel.hidden = true
+    document.body.append(this.dip, this.cartel)
+    // A hand on the map, or a journey of the player's, takes the camera back.
+    // Before the map itself hears of it: the same press already drags, the same turn of the wheel already zooms.
+    for (const doing of ['pointerdown', 'wheel'] as const) {
+      for (const surface of world.surfaces) surface.addEventListener(doing, (event) => event.isTrusted && this.set(false), true)
+    }
+    world.onTakeBack = () => this.set(false)
+    // Come on by itself, it ends as soon as the mouse moves again over the map.
+    for (const surface of world.surfaces) surface.addEventListener('pointermove', () => this.isAlone && this.set(false))
+    let stirredAt = performance.now()
+    for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
+    world.onSetOff = (_thing, traveller) => this.isOn && this.shot?.kind !== 'box' && traveller.from !== undefined && this.cutToBoxSoon()
+    world.keep(() =>
+      world.onFrame((_seconds, delta) => {
+        const isReading = !!document.querySelector('#ledger:not([hidden])')
+        if (!this.isOn && !world.isArriving && !isReading && performance.now() - stirredAt > ALONE_MS) {
+          this.set(true)
+          this.isAlone = true
+        }
+        if (this.isOn && !world.isArriving && !isReading) this.play(delta)
+      }),
+    )
+  }
+
+  /** Start or end the cinematic mode. Ended, the camera is the player's where it is, at once. */
+  set(isOn: boolean) {
+    this.isAlone = false
+    if (isOn === this.isOn) return
+    this.isOn = isOn
+    this.onChange(isOn)
+    document.body.classList.toggle('cinema', isOn)
+    if (isOn) return
+    this.shot = undefined
+    this.showCaption(undefined)
+    this.dip.classList.remove('down')
+    this.isDipping = false
+    this.world.handBack()
+  }
+
+  /** One picture of the shot under way; at its end, the next. */
+  private play(delta: number) {
+    if (!this.shot) return this.cut(this.next(), true)
+    this.since += delta
+    const shot = this.shot
+    // Held still, as the system asks: each shot is a still picture, its middle.
+    const t = isStill() ? 0.5 : Math.min(1, this.since / shot.seconds)
+    const pose = shot.at(t, delta)
+    const { distance } = this.world.home
+    this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * distance)
+    if (this.since >= shot.seconds || shot.isDone?.()) this.cut(this.next())
+  }
+
+  /**
+   * What comes next: a box on its way after any other shot, if there is one; else the next of the round. A box still
+   * on its way when its shot ends is awaited on the plaza, where it is going; then the round goes on.
+   */
+  private next(): Shot {
+    if (this.shot?.kind === 'box' && !this.shot.isDone?.()) {
+      this.awaiting = this.shotOf('plaza')
+      if (this.awaiting) return this.awaiting
+    }
+    if (this.shot?.kind !== 'box' && this.shot !== this.awaiting) {
+      const box = this.boxShot()
+      if (box) return box
+    }
+    for (let tries = 0; tries < ROUND.length; tries++) {
+      const kind = ROUND[this.turn++ % ROUND.length]
+      const shot = this.shotOf(kind)
+      if (shot) return shot
+    }
+    return this.whole()
+  }
+
+  /** A box sets off: the shot under way gives way to it once it has been seen a little. */
+  private cutToBoxSoon() {
+    const waiting = Math.max(0, SETTLED_S - this.since)
+    window.setTimeout(() => {
+      if (!this.isOn || this.shot?.kind === 'box' || this.shot === this.awaiting || this.isDipping) return
+      const box = this.boxShot()
+      if (box) this.cut(box)
+    }, waiting * 1000)
+  }
+
+  /** Cut to `shot`: down to the dark of the room, the camera moved, and up again. */
+  private cut(shot: Shot, isFirst = false) {
+    if (this.isDipping) return
+    const start = () => {
+      this.shot = shot
+      this.since = 0
+      // The first picture of the shot is posed before the screen shows it.
+      const pose = shot.at(isStill() ? 0.5 : 0, 0)
+      this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * this.world.home.distance)
+      this.showCaption(shot.caption)
+    }
+    if (isFirst) {
+      start()
+      return
+    }
+    this.isDipping = true
+    this.dip.classList.add('down')
+    this.showCaption(undefined)
+    window.setTimeout(() => {
+      this.isDipping = false
+      if (!this.isOn) return
+      start()
+      this.dip.classList.remove('down')
+    }, DIP_DOWN_MS)
+  }
+
+  /** The shot of a kind, made of what the village has now; none if it has nothing of the kind. */
+  private shotOf(kind: Shot['kind']): Shot | undefined {
+    const { script } = this.world
+    const { heading } = this.world.looking
+    const home = this.world.home.centre
+    switch (kind) {
+      case 'whole':
+        return this.whole()
+      case 'workshop': {
+        const sight = nextSight(script.workshops(), this.visited)
+        if (!sight) return undefined
+        this.visited.set(sight.name, ++this.visits)
+        // From its front, the side of the plaza, coming slowly closer and round a little.
+        const front = Math.atan2(home.x - sight.at.x, home.z - sight.at.z)
+        return {
+          kind,
+          seconds: 7,
+          at: (t) => ({ target: sight.at, heading: front + lerp(-0.3, 0.3, ease(t)), tilt: lerp(0.95, LOW, t), distance: lerp(0.42, 0.3, ease(t)) }),
+          caption: { title: sight.name, line: sight.caption },
+        }
+      }
+      case 'lane': {
+        // Along the way from the plaza to a workshop, at the height of the passers-by, seen from its side.
+        const [from, to] = [script.plaza?.().at, script.workshops()[this.turn % Math.max(1, script.workshops().length)]?.at]
+        if (!from || !to) return undefined
+        const side = Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2
+        return {
+          kind,
+          seconds: 7,
+          at: (t) => ({ target: from.clone().lerp(to, lerp(0.15, 0.85, t)).setY(0.2), heading: side, tilt: LOW + 0.04, distance: 0.3 }),
+        }
+      }
+      case 'river': {
+        if (script.river.length < 3) return undefined
+        const curve = new THREE.CatmullRomCurve3(script.river)
+        const across = Math.atan2(home.x - script.river[1].x, home.z - script.river[1].z)
+        return {
+          kind,
+          seconds: 8,
+          // A crane: high over the water, coming down as it goes along it.
+          at: (t) => ({ target: curve.getPointAt(lerp(0.1, 0.9, t)), heading: across, tilt: lerp(HIGH, LOW, ease(t)), distance: lerp(0.4, 0.28, ease(t)) }),
+        }
+      }
+      case 'plaza': {
+        const plaza = script.plaza?.()
+        if (!plaza) return undefined
+        return {
+          kind,
+          seconds: 6,
+          at: (t) => ({ target: plaza.at, heading: heading + lerp(0, 0.35, t), tilt: LOW, distance: lerp(0.32, 0.27, ease(t)) }),
+          caption: { title: plaza.name, line: plaza.caption },
+        }
+      }
+      case 'chapel': {
+        const chapel = script.chapel
+        if (!chapel) return undefined
+        const front = Math.atan2(home.x - chapel.at.x, home.z - chapel.at.z) || heading
+        // From low, looking up a little at it, going round it slowly.
+        return {
+          kind,
+          seconds: 6,
+          at: (t) => ({ target: chapel.at, heading: front + lerp(-0.25, 0.25, t), tilt: LOWEST, distance: lerp(0.3, 0.26, t) }),
+          caption: { title: chapel.name, line: chapel.caption },
+        }
+      }
+      case 'box':
+        return this.boxShot()
+    }
+  }
+
+  /** The village whole, as the player first saw it, turning slowly. */
+  private whole(): Shot {
+    const { heading } = this.world.looking
+    const centre = this.world.home.centre
+    return { kind: 'whole', seconds: 9, at: (t) => ({ target: centre, heading: heading + lerp(0, 0.4, t), tilt: lerp(HIGH + 0.05, HIGH - 0.03, t), distance: lerp(1.1, 1, ease(t)) }) }
+  }
+
+  /**
+   * Of what travels, a box that left a workshop, of the workshop shown longest ago; followed from close, its picture
+   * on the card, for a few seconds at most, and a moment after it arrived.
+   */
+  private boxShot(): Shot | undefined {
+    let [best, shown]: [[THREE.Object3D, Traveller] | undefined, number] = [undefined, Infinity]
+    for (const [thing, traveller] of this.world.travellers) {
+      if (!thing.parent || traveller.from === undefined) continue
+      const was = this.shownFrom.get(traveller.from) ?? 0
+      if (was <= shown) [best, shown] = [[thing, traveller], was]
+    }
+    if (!best) return undefined
+    const [thing, traveller] = best
+    this.shownFrom.set(traveller.from!, ++this.visits)
+    const heading = this.world.looking.heading
+    const [target, seen] = [new THREE.Vector3(), new THREE.Vector3()]
+    thing.getWorldPosition(target).setY(0)
+    let arrivedFor = 0
+    return {
+      kind: 'box',
+      seconds: BOX_MOST_S,
+      // The camera glides after it along the ground, a little behind: a drone or a zipline's box is in its picture too.
+      at: (t, delta) => {
+        if (thing.parent && this.world.travellers.has(thing)) {
+          thing.getWorldPosition(seen)
+          target.lerp(seen.setY(0), 1 - Math.exp(-2.5 * delta))
+        } else arrivedFor += delta
+        return { target, heading: heading + lerp(0, 0.2, t), tilt: 0.95, distance: Math.max(0.3, (seen.y * 4.4) / this.world.home.distance) }
+      },
+      isDone: () => arrivedFor > BOX_AFTER_S,
+      caption: { title: traveller.name, line: traveller.about, picture: traveller.picture },
+    }
+  }
+
+  /** The card of the shot, at the bottom left: what it shows, and the picture of a version. */
+  private showCaption(caption: Shot['caption']) {
+    const card = this.cartel
+    if (!caption) {
+      card.classList.remove('shown')
+      return
+    }
+    const [title, line] = [document.createElement('strong'), document.createElement('span')]
+    title.textContent = caption.title
+    line.textContent = caption.line ?? ''
+    const words = document.createElement('figcaption')
+    words.append(title, ...(caption.line ? [line] : []))
+    card.replaceChildren(words)
+    card.hidden = false
+    card.classList.add('shown')
+    // The picture comes when AYON has given it; a version without one has its words alone.
+    const shot = this.shot
+    caption.picture?.().then(
+      (image) => {
+        if (!image || this.shot !== shot || !this.isOn) return
+        const picture = document.createElement('canvas')
+        ;[picture.width, picture.height] = [image.width, image.height]
+        picture.getContext('2d')!.drawImage(image, 0, 0)
+        card.prepend(picture)
+      },
+      () => {},
+    )
+  }
+}

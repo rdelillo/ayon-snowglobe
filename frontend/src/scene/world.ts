@@ -3,9 +3,10 @@ import { isModified, isTyping } from '../hud/keys'
 import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
-import { nextSight, reachAt, shadowReach } from '../model/view'
+import { reachAt, shadowReach } from '../model/view'
 import { isStill } from './stillness'
 import { GILDED, Lens } from './lens'
+import type { Script } from './director'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
@@ -54,26 +55,8 @@ export const ARRIVAL_TURN = 0.45
 const HOLDING = { within: 0.94, wider: 1.15, steps: 15 }
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
-/** Nobody has moved the mouse or touched the page for this long: the cinematic mode takes over, as a screen saver. */
-const ALONE_CINEMA_MS = 60_000
-const TURN_SPEED = 0.25
-/**
- * The cinematic mode, for a screen on a wall: the view turns a little faster, and whatever sets off across the village
- * is followed from closer, this share of the home view wide; then, this long after it arrived, the view goes home.
- * Two cuts are at least this far apart, so that the eye is never thrown from one thing to the next.
- */
-const [CINEMA_TURN_SPEED, CINEMA_CLOSE, CINEMA_HOME_MS, CINEMA_CUT_MS] = [0.6, 0.38, 2500, 6000]
-/** Before a cut the director waits this long for all that sets off together, and chooses among it; it may think again for this long after a cut. */
-const [CINEMA_CHOICE_MS, CINEMA_SECOND_THOUGHT_MS] = [900, 3500]
-/** Between two boxes the director visits a workshop and stays this long; with no box under way, it visits one this long after its last cut. */
-const [CINEMA_VISIT_MS, CINEMA_IDLE_MS] = [5000, 12_000]
-/**
- * The director's camera glides: it closes this fast on what it follows, in shares of the gap left a second, where a
- * player's own follow holds on tight; it comes closer at its own pace, and takes this long to go back home.
- */
-const [CINEMA_GLIDE, FOLLOW_HOLD, CINEMA_NEARING, CINEMA_HOME_JOURNEY_MS] = [1.8, 7.5, 0.9, 4200]
-/** It sets off gently, reaching that pace over this many seconds; and stays this far back for each unit of height of what it follows, so that a drone or a parachute is in its picture too. */
-const [CINEMA_SETS_OFF_S, CINEMA_BACK_PER_HEIGHT] = [2, 4.4]
+/** A thing the player follows is held tight: the view closes this share of the gap a second. */
+const FOLLOW_HOLD = 7.5
 /**
  * A screen that draws too slowly is drawn less sharply: when the frames of the last few seconds came, half of them,
  * further apart than the first, the picture takes the next step down, down to one pixel per pixel; when they come
@@ -249,6 +232,10 @@ export interface Traveller {
   onOpen?: () => void
   /** The workshop it left, if it is a box on its way from one to the pile. */
   from?: string
+  /** What else the director's card says of it: where it was made. */
+  about?: string
+  /** The picture of the version it carries, if AYON has one. */
+  picture?: () => Promise<ImageBitmap | null>
 }
 /**
  * A link of the chain: a gilded thread over the roofs, fine at both ends and this thick in the middle, with glints of
@@ -346,10 +333,14 @@ export class World {
   arrived = 1
   /** While a day is replayed, the light is that of the hour replayed: the real hour waits. */
   isLightHeld = false
-  /** Whether the camera is the director's: it turns on its own and goes to what happens. */
-  isCinematic = false
-  /** Told each time the cinematic mode starts or ends, also when a press on the map ends it. */
-  onCinematic: (isOn: boolean) => void = () => {}
+  /** Whether the camera is the director's, posed by it at each picture: the player's controls wait. */
+  isDirected = false
+  /** Told when the player moves the camera themselves while it is the director's: a journey, a follow. */
+  onTakeBack = () => {}
+  /** What the director can show of the village: set by the village. */
+  script: Script = { workshops: () => [], river: [] }
+  /** Told of whatever sets off across the village, as it does: the director may go to it. */
+  onSetOff: (thing: THREE.Object3D, traveller: Traveller) => void = () => {}
   /** The point of the map the camera looks at. */
   get lookedAt(): THREE.Vector3 {
     return this.controls.target
@@ -422,17 +413,6 @@ export class World {
     // A name over the map must not stop the wheel from zooming.
     this.labels.addEventListener('wheel', (event) => renderer.domElement.dispatchEvent(new WheelEvent('wheel', event)))
 
-    // Left alone a while, the view turns slowly, as a screen saver: the first touch hands it back.
-    let stirredAt = performance.now()
-    for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
-    // A hand on the map takes the camera back from the director.
-    // Before the map itself hears of it: the same press already drags, the same turn of the wheel already zooms.
-    for (const doing of ['pointerdown', 'wheel'] as const) {
-      for (const surface of [renderer.domElement, this.labels]) surface.addEventListener(doing, (event) => event.isTrusted && this.setCinematic(false), true)
-    }
-    // Come on by itself, it ends as soon as the mouse moves again over the map.
-    for (const surface of [renderer.domElement, this.labels]) surface.addEventListener('pointermove', () => this.isCinematicAlone && this.setCinematic(false))
-
     let last = 0
     let frames: number[] = []
     // The shadows are drawn by hand: when the camera moves, else now and then (see SHADOW_EVERY).
@@ -469,15 +449,6 @@ export class World {
         else if (typical < FAST_FRAME_MS && higher) renderer.setPixelRatio(higher)
         frames = []
       }
-      // Not under someone reading a ledger.
-      const isReading = !!document.querySelector('#ledger:not([hidden])')
-      if (!this.isCinematic && !this.isArriving && !isReading && time - stirredAt > ALONE_CINEMA_MS) {
-        this.setCinematic(true)
-        this.isCinematicAlone = true
-      }
-      if (this.isCinematic && !this.isArriving && !isReading && !this.isChoosing && !this.followed && !this.journey && time - this.cutAt > CINEMA_IDLE_MS) this.visit()
-      this.controls.autoRotate = !isStill() && this.isCinematic && !isReading
-      this.controls.autoRotateSpeed = this.isCinematic ? CINEMA_TURN_SPEED : TURN_SPEED
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
@@ -701,7 +672,8 @@ export class World {
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
   travelTo(centre: THREE.Vector3, width: number, room = width, isGlance = false, lasting = JOURNEY_MS) {
-    // A journey that starts ends the one under way.
+    // A journey that starts ends the one under way, and the director's hold on the camera.
+    if (this.isDirected) this.onTakeBack()
     this.endJourney()
     const from = { centre: this.controls.target.clone(), distance: this.distance }
     const to = { centre, distance: this.distanceFor(width) }
@@ -733,29 +705,6 @@ export class World {
   /** The width of the view framed last, before any glance closer, and its middle. */
   private homeWidth = 1
   private readonly homeCentre = new THREE.Vector3()
-  /** When the director last cut to something. */
-  private cutAt = -Infinity
-
-  /** Whether the cinematic mode came on by itself, the mouse left alone: the mouse moving again ends it. */
-  private isCinematicAlone = false
-
-  /** Start or end the cinematic mode: started, the view first goes home, the whole village in sight. */
-  setCinematic(isOn: boolean) {
-    this.isCinematicAlone = false
-    if (isOn === this.isCinematic) return
-    this.isCinematic = isOn
-    this.onCinematic(isOn)
-    if (!isOn) {
-      this.followed = undefined
-      // The camera is handed back where it is, at once: a journey of the director's is not seen to its end.
-      if (!this.isArriving) this.endJourney()
-      return
-    }
-    // The village is first seen whole for a moment, as after a box.
-    this.cutAt = performance.now() - CINEMA_IDLE_MS + CINEMA_HOME_MS + JOURNEY_MS
-    if (!this.isArriving) this.travelTo(this.homeCentre, this.homeWidth, this.room)
-  }
-
   /** Stop the journey under way, if any, where it is. */
   private endJourney() {
     this.journey?.()
@@ -780,112 +729,72 @@ export class World {
   /** Say that `thing` travels, named `name`, until it is told to stop: it can then be pointed at and followed. */
   track(thing: THREE.Object3D, traveller: Traveller): () => void {
     this.travelling.set(thing, traveller)
-    // The director goes to what sets off, unless the eye is already on something, or only just left it. It takes a
-    // moment to choose: in a replay several things set off together. And it leaves a drone, a parachute or a cart of
-    // the plaza it has only just cut to for a box that then leaves a workshop: its camera has hardly moved yet.
-    if (this.isCinematic && !this.isArriving && !this.isChoosing) {
-      this.isChoosing = true
-      window.setTimeout(() => {
-        this.isChoosing = false
-        const [now, thing] = [performance.now(), this.choice()]
-        const from = thing && this.travelling.get(thing)!.from
-        // A visit to a workshop is seen to its end: the box is taken up after it.
-        const isFree = !this.followed && !this.journey && now - this.cutAt > CINEMA_CUT_MS && now > this.visitingUntil
-        const isLeaving = !!this.followed && !this.travelling.get(this.followed)?.from && !!from && now - this.cutAt < CINEMA_SECOND_THOUGHT_MS
-        if (!thing || !this.isCinematic || this.isArriving || !(isFree || isLeaving)) return
-        if (isFree) this.cutAt = now
-        if (from) this.shown.set(from, ++this.cuts)
-        this.follow(thing)
-      }, CINEMA_CHOICE_MS)
-    }
+    this.onSetOff(thing, traveller)
     return () => this.travelling.delete(thing)
   }
-  /** Whether the director is choosing what to cut to; how many cuts it made to workshops, and which cut last showed each. */
-  private isChoosing = false
-  private cuts = 0
-  private readonly shown = new Map<string, number>()
-
-  /**
-   * What the director cuts to, of all that travels: a box that left a workshop rather than a drone, a parachute or a
-   * cart of the plaza; of those, one from the workshop shown longest ago, never shown first; then the last to set off,
-   * the nearest to its door.
-   */
-  private choice(): THREE.Object3D | undefined {
-    let [best, shownBest]: [THREE.Object3D | undefined, number] = [undefined, Infinity]
-    for (const [thing, { from }] of this.travelling) {
-      if (!thing.parent) continue
-      const shown = from ? (this.shown.get(from) ?? 0) : Number.MAX_VALUE
-      if (shown <= shownBest) [best, shownBest] = [thing, shown]
-    }
-    return best
-  }
-
-  /** The workshops the director may visit between two boxes, those at work first: told by the village. */
-  sights: () => { name: string; at: THREE.Vector3 }[] = () => []
-  private visits = 0
-  private readonly visited = new Map<string, number>()
-  /** Until when the director stays on the workshop it visits. */
-  private visitingUntil = 0
-
-  /** The director visits the workshop it visited longest ago, from close, then goes home; with none, it goes home. */
-  private visit() {
-    this.cutAt = performance.now()
-    // Going home is a cut as any other: the village is seen whole for a while before the next visit.
-    const home = () => {
-      this.cutAt = performance.now()
-      this.travelTo(this.homeCentre, this.homeWidth, this.room, false, CINEMA_HOME_JOURNEY_MS)
-    }
-    const sight = nextSight(this.sights(), this.visited)
-    if (!sight) return home()
-    const visit = ++this.visits
-    this.visited.set(sight.name, visit)
-    this.visitingUntil = performance.now() + CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS
-    // A glance: home stays the whole village, which the director goes back to.
-    this.travelTo(sight.at, this.homeWidth * CINEMA_CLOSE, this.room, true, CINEMA_HOME_JOURNEY_MS)
-    // Then a box, if one is on its way, so that boxes and workshops come in turn; else home.
-    window.setTimeout(() => {
-      if (!this.isCinematic || visit !== this.visits || this.followed || this.journey) return
-      const next = this.choice()
-      if (!next) return home()
-      this.cutAt = performance.now()
-      const from = this.travelling.get(next)?.from
-      if (from) this.shown.set(from, ++this.cuts)
-      this.follow(next)
-    }, CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS)
-  }
-
-  /** The camera follows `thing` until it arrives, gently, keeping the distance and side it looks from. */
+  /** The camera follows `thing` until it arrives, keeping the distance and side it looks from. */
   private follow(thing: THREE.Object3D) {
+    if (this.isDirected) this.onTakeBack()
     this.followed = thing
     // Its name rides above it all the way, so that the eye knows which one it follows.
     const [over, step] = [new THREE.Vector3(), new THREE.Vector3()]
     const name = this.label('', over)
     name.textContent = this.travelling.get(thing)?.name ?? ''
-    let since = 0
     const stop = this.onFrame((_seconds, delta) => {
-      since += delta
       // Arrived, it is no longer travelling, though what it carried may stay where it was put down.
       if (this.followed !== thing || !thing.parent || !this.travelling.has(thing)) {
         if (this.followed === thing) this.followed = undefined
         name.remove()
-        // In the cinematic mode, a moment after it arrived, the view goes to a workshop, unless the director found something else.
-        if (this.isCinematic) window.setTimeout(() => this.isCinematic && !this.followed && !this.journey && this.visit(), CINEMA_HOME_MS)
         return stop()
-      }
-      // The director comes closer to what it follows, little by little.
-      if (this.isCinematic) {
-        const back = step.copy(this.camera.position).sub(this.controls.target)
-        const close = Math.max(this.distanceFor(this.homeWidth * CINEMA_CLOSE), CINEMA_BACK_PER_HEIGHT * (thing.getWorldPosition(over).y - this.controls.target.y))
-        back.setLength(THREE.MathUtils.damp(back.length(), Math.min(close, this.distanceFor(this.homeWidth)), CINEMA_NEARING, delta))
-        this.camera.position.copy(this.controls.target).add(back)
       }
       thing.getWorldPosition(over).y += 0.9
       // Along the ground: following a parachute or a drone does not lift the eye into the sky.
       // By the clock, not by the pictures drawn: as soft on a slow screen as on a fast one.
-      thing.getWorldPosition(step).sub(this.controls.target).multiplyScalar(1 - Math.exp(-(this.isCinematic ? CINEMA_GLIDE * THREE.MathUtils.smoothstep(since, 0, CINEMA_SETS_OFF_S) : FOLLOW_HOLD) * delta)).setY(0)
+      thing.getWorldPosition(step).sub(this.controls.target).multiplyScalar(1 - Math.exp(-FOLLOW_HOLD * delta)).setY(0)
       this.controls.target.add(step)
       this.camera.position.add(step)
     })
+  }
+
+  /** What travels now, and what each is. */
+  get travellers(): ReadonlyMap<THREE.Object3D, Traveller> {
+    return this.travelling
+  }
+  /** What the player presses on to move the camera: the map and the names over it. */
+  get surfaces(): HTMLElement[] {
+    return [this.renderer.domElement, this.labels]
+  }
+  /** The view first framed, the village whole: its middle, and how far the camera stood from it. */
+  get home(): { centre: THREE.Vector3; distance: number } {
+    return { centre: this.homeCentre.clone(), distance: this.distanceFor(this.homeWidth) }
+  }
+  /** From which side the camera looks now, as a heading round the vertical, and how far from it, as a tilt. */
+  get looking(): { heading: number; tilt: number } {
+    const back = this.camera.position.clone().sub(this.controls.target).normalize()
+    return { heading: Math.atan2(back.x, back.z), tilt: Math.acos(THREE.MathUtils.clamp(back.y, -1, 1)) }
+  }
+
+  /** The director poses the camera: looking at `target` from `heading`, `tilt` from the vertical, `distance` away. */
+  pose(target: THREE.Vector3, heading: number, tilt: number, distance: number) {
+    if (!this.isDirected) {
+      this.endJourney()
+      this.followed = undefined
+      this.forgetPointer()
+    }
+    this.isDirected = true
+    this.controls.enabled = false
+    this.bearing.set(Math.sin(heading) * Math.sin(tilt), Math.cos(tilt), Math.cos(heading) * Math.sin(tilt))
+    this.lookAt(target, distance)
+  }
+
+  /** The director hands the camera back where it is: the player moves and zooms from there. */
+  handBack() {
+    if (!this.isDirected) return
+    this.isDirected = false
+    this.bearing.copy(this.camera.position).sub(this.controls.target).normalize()
+    const width = this.distance * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(this.camera.aspect, UPRIGHT)
+    this.frame(this.controls.target.clone(), width, this.room, true)
+    this.controls.enabled = !this.isArriving
   }
 
   /**

@@ -967,16 +967,27 @@ export class VillageLife {
     this.undo.push(() => this.growth.undo())
     // The ziplines' cables are strung for good, from each roof as it grows.
     stringCables(this.setting)
-    // Between two boxes the director's camera visits a workshop: those at work in the span first, built ones only.
-    this.world.sights = () => {
+    // What the director's camera shows: the workshops, built ones only, those that made the most in the span first;
+    // the chapel, the plaza and its warehouse, the river.
+    const { site } = this.setting
+    const madeOf = () => {
       const made = new Map<string, number>()
       for (const { taskType } of this.inView.publishes) if (taskType) made.set(taskType, (made.get(taskType) ?? 0) + 1)
-      return [...this.roofs]
-        .filter(([, roof]) => roof.y > 0.5)
-        .sort(([one], [other]) => (made.get(other) ?? 0) - (made.get(one) ?? 0))
-        .map(([taskType, roof]) => ({ name: taskType, at: this.growth.middleOf(taskType).setY(roof.y / 2) }))
+      return made
     }
-    this.undo.push(() => (this.world.sights = () => []))
+    this.world.script = {
+      workshops: () => {
+        const made = madeOf()
+        return [...this.roofs]
+          .filter(([, roof]) => roof.y > 0.5)
+          .sort(([one], [other]) => (made.get(other) ?? 0) - (made.get(one) ?? 0))
+          .map(([taskType, roof]) => ({ name: taskType, at: this.growth.middleOf(taskType).setY(roof.y / 2), caption: made.has(taskType) ? versions(made.get(taskType)!) : undefined }))
+      },
+      chapel: { name: this.village.project, at: site.chapel.at.clone().setY(0.6), caption: `${this.roofs.size} workshops` },
+      plaza: () => ({ name: 'Warehouse', at: warehouseAt(site.village).setY(0.3), caption: versions(this.inView.publishes.length) }),
+      river: downriver(site.land, site.village.dock.spot, 7).map((hex) => toWorld(hex, WATER_LEVEL)),
+    }
+    this.undo.push(() => (this.world.script = { workshops: () => [], river: [] }))
     // The secrets: fireworks for who types the code, and now and then a fox in the streets.
     this.undo.push(
       watchSecret(() => {
@@ -1557,7 +1568,8 @@ export class VillageLife {
     if (!isSeen) return arrive(false)
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {
-      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed, true), this.showing(publish))
+      const about = { about: [publish.folderPath, publish.taskType].filter(Boolean).join(' · '), picture: () => this.thumbnailOf(publish) }
+      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed, true), this.showing(publish), about)
     } catch (error) {
       console.error(error)
       arrive(false)

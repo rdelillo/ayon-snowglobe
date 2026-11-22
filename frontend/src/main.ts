@@ -8,6 +8,7 @@ import type { Span } from './model/span'
 import { arrivalSide, buildSite } from './scene/site'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
+import { Director } from './scene/director'
 import { greySmoke } from './scene/trimmings'
 
 /**
@@ -80,7 +81,8 @@ async function start() {
   site.stage = world.holding(site.stage, site.sights)
   world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)
   // The cinematic mode, remembered from the last visit, takes over once the camera has landed.
-  world.onCinematic = offerCinema((isOn) => world.setCinematic(isOn))
+  const director = new Director(world)
+  director.onChange = offerCinema((isOn) => director.set(isOn))
 }
 
 start().catch((error: Error) => {
