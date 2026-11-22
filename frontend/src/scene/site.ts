@@ -8,7 +8,7 @@ import { BRUSHED_BRASS, LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
-import { dyed, flame, flags, hearth } from './trimmings'
+import { dyed, flame, flags, hearth, stringGarlands } from './trimmings'
 import { addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
@@ -90,6 +90,8 @@ const PLAZA_OPENS: Ground[] = ['plaza', 'road', 'bridge']
  * larger than their pieces, the bench this far inside the corner of the curb, the fir this far outside it, on the grass.
  */
 const PLAZA_SEAT = { bench: 1.9, fir: 1.45, benchIn: 0.4, firOut: 0.3 }
+/** A post of the plaza's garlands keeps this far from the middle of the warehouse. */
+const GARLAND_CLEAR = 1.5
 /** A bench keeps this far from the warehouse and from the other bench; the second one, at least this far. */
 const SEATS_APART = { wanted: 2, least: 1.1 }
 
@@ -418,6 +420,15 @@ export function buildSite(world: World, project: Project): Site {
         buildings.add(fir, corner.clone().addScaledVector(inwards, -PLAZA_SEAT.firOut), taken.length, PLAZA_SEAT.fir)
         buildings.add('bench', corner.clone().addScaledVector(inwards, PLAZA_SEAT.benchIn), Math.atan2(inwards.x, inwards.z) / SIXTH, PLAZA_SEAT.bench)
       }
+      // Garlands of lights round the plaza, from post to post at the corners of its curb, over the streets that leave
+      // it: not over the warehouse nor the campfire, and no post against the warehouse's walls.
+      const posts = DIRECTIONS.map((_, direction) => middle.clone().addScaledVector(sideOf(direction + 0.5), 2 * HEX_REACH))
+      const isLit = (side: Hex) => ![village.warehouse, village.fire].some((hex) => keyOf(hex) === keyOf(side))
+      const isFree = (post: THREE.Vector3) => post.distanceTo(warehouseAt(village)) > GARLAND_CLEAR
+      stringGarlands(world, DIRECTIONS.flatMap((_, direction): [THREE.Vector3, THREE.Vector3][] => {
+        const span: [THREE.Vector3, THREE.Vector3] = [posts[(direction + 5) % 6], posts[direction]]
+        return isLit(step(village.church, direction)) && span.every(isFree) ? [span] : []
+      }))
       // The landing pad, out of the village: a disc of cream stone, a brass compass rose let into it, its windsock
       // on a pole at the edge, on the side away from the road: the piece has it to its east.
       const [pad, padRoad] = [toWorld(village.pad.spot), toWorld(village.pad.gate)]

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BRUSHED_BRASS } from '../art/figures'
 import { sway } from './ground'
 import { windAt } from './sky'
 import type { World } from './world'
@@ -217,4 +218,43 @@ export function christmasTree(world: World, at: THREE.Vector3) {
     // Each bulb rests a moment in turn, slowly: a garland that breathes, not one that blinks.
     bulbs.forEach((bulb, nth) => (bulb.visible = Math.sin(seconds * 0.5 + nth * 1.7) > -0.7))
   })
+}
+
+/**
+ * A garland of lights: slim brass posts this tall, a dark wire that hangs this much between two of them, a small bulb
+ * every so far along it. Warm white and pale gold only.
+ */
+const GARLAND = { post: 1.45, sag: 0.3, apart: 0.2 }
+const [GARLAND_POST, GARLAND_CAP] = [new THREE.CylinderGeometry(0.025, 0.035, GARLAND.post, 8).translate(0, GARLAND.post / 2, 0), new THREE.SphereGeometry(0.05, 10, 8).translate(0, GARLAND.post, 0)]
+const GARLAND_WIRE = new THREE.LineBasicMaterial({ color: 0x3a2a1c })
+const GARLAND_BULB = new THREE.SphereGeometry(0.032, 8, 6)
+/** A bulb by day, barely seen, and by night, lit; it breathes by this much, very slowly: it never blinks. */
+const [BULB_BY_DAY, BULB_BY_NIGHT, BULB_BREATH] = [new THREE.Color(0xd9c9a4), new THREE.Color(0xffe6b8), 0.08]
+
+/** String garlands of lights between posts, each span from one foot to the other: all drawn together. */
+export function stringGarlands(world: World, spans: [THREE.Vector3, THREE.Vector3][]) {
+  if (!spans.length) return
+  const feet = new Map(spans.flat().map((foot) => [foot.toArray().join(), foot]))
+  for (const shape of [GARLAND_POST, GARLAND_CAP]) {
+    const posts = world.add(new THREE.InstancedMesh(shape, BRUSHED_BRASS, feet.size))
+    ;[...feet.values()].forEach((foot, nth) => posts.setMatrixAt(nth, new THREE.Matrix4().setPosition(foot)))
+    posts.castShadow = true
+  }
+  // Where the wire hangs, `share` of the way along a span: lowest in the middle.
+  const hung = ([from, to]: THREE.Vector3[], share: number) => from.clone().lerp(to, share).setY(THREE.MathUtils.lerp(from.y, to.y, share) + GARLAND.post - GARLAND.sag * 4 * share * (1 - share))
+  const wire = spans.flatMap((span) => Array.from({ length: 16 }, (_, nth) => [hung(span, nth / 16), hung(span, (nth + 1) / 16)]).flat())
+  world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), GARLAND_WIRE))
+  const hangs = spans.flatMap((span) => {
+    const count = Math.round(span[0].distanceTo(span[1]) / GARLAND.apart)
+    return Array.from({ length: count - 1 }, (_, nth) => hung(span, (nth + 1) / count).setY(hung(span, (nth + 1) / count).y - 0.035))
+  })
+  // Lit as it is: neither shaded nor toned down, so that it glows by night.
+  const light = new THREE.MeshBasicMaterial({ toneMapped: false })
+  const bulbs = world.add(new THREE.InstancedMesh(GARLAND_BULB, light, hangs.length))
+  hangs.forEach((at, nth) => {
+    bulbs.setMatrixAt(nth, new THREE.Matrix4().setPosition(at))
+    // One bulb in three is pale gold.
+    bulbs.setColorAt(nth, new THREE.Color(nth % 3 ? 0xffffff : 0xffe2a0))
+  })
+  world.onFrame((seconds) => void light.color.lerpColors(BULB_BY_DAY, BULB_BY_NIGHT, world.darkness).multiplyScalar(1 - BULB_BREATH + BULB_BREATH * Math.sin(seconds * 0.4)))
 }
