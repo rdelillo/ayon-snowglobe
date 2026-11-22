@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { isModified, isTyping } from '../hud/keys'
+import { writeCartel } from '../hud/sign'
 import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
@@ -44,6 +45,8 @@ function letterbox(): () => void {
 
 /** The arrival hands the camera back as soon as it has as good as landed: its last steps are too slow to be seen. */
 const LANDED = 0.97
+/** The arrival cannot be skipped before this long: a stray event as the page appears would cut it short. */
+const SKIPPABLE_AFTER_MS = 1500
 export const ARRIVAL_TURN = 0.45
 /** A view asked to hold something more keeps it this far inside the picture, of its half; it grows this much wider at most, in this many steps, and never moves: its middle stays in the middle. */
 const HOLDING = { within: 0.94, wider: 1.15, steps: 15 }
@@ -644,7 +647,7 @@ export class World {
     const land = () => {
       stop()
       this.isArriving = false
-      for (const doing of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(doing, land, true)
+      for (const doing of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(doing, skip, true)
       this.journey = undefined
       this.bearing.copy(home)
       this.frame(centre, width, room)
@@ -662,7 +665,11 @@ export class World {
       if (eased >= LANDED || progress >= 1) land()
     })
     this.journey = land
-    for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, land, true)
+    // Only the player's own press, key or wheel lands at once, and not in the very first moments, when the page is
+    // still being shown and may pass on a stray one.
+    const arrivedAt = performance.now()
+    const skip = (event: Event) => event.isTrusted && performance.now() - arrivedAt > SKIPPABLE_AFTER_MS && land()
+    for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, skip, true)
   }
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
@@ -806,7 +813,8 @@ export class World {
     this.followed = thing
     // Its name rides above it all the way, so that the eye knows which one it follows.
     const [over, step] = [new THREE.Vector3(), new THREE.Vector3()]
-    const name = this.label(this.travelling.get(thing)?.name ?? '', over)
+    const name = this.label('', over)
+    writeCartel(name, this.travelling.get(thing)?.name ?? '')
     let since = 0
     const stop = this.onFrame((_seconds, delta) => {
       since += delta
@@ -1097,7 +1105,7 @@ export class World {
       ring.scale.setScalar(target?.reach ?? 1)
       if (!target) return
       // Written only when it changes: measuring it below would lay the page out again each time.
-      if (hint.textContent !== target.hint) hint.textContent = target.hint
+      if (hint.dataset.said !== target.hint) writeCartel(hint, (hint.dataset.said = target.hint))
       // Beside the pointer, and wholly on the screen.
       const half = hint.offsetWidth / 2 + 4
       const x = THREE.MathUtils.clamp(event.offsetX, half, Math.max(half, canvas.clientWidth - half))
