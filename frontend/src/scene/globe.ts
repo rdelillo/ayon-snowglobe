@@ -12,7 +12,11 @@ const DRAWN_FOR = 6.88
 const PROFILE = [[0, -2.6], [7.9, -2.6], [8, -2.5], [7.95, -2.3], [7.62, -2.2], [7.6, -1.6], [7.38, -1.3], [7.35, -0.6], [7.5, -0.35], [7.55, -0.05], [7.2, 0]]
 /** The leather band lies in the waist of the base; the brass plaque, under it, on the straight of the foot. */
 const [BAND_HEIGHT, BAND_WIDTH, BAND_OUT] = [-0.95, 0.55, 7.42]
-const [PLAQUE_HEIGHT, PLAQUE_WIDTH, PLAQUE_OUT, PLAQUE_ARC] = [-1.9, 0.5, 7.64, 0.5]
+const [PLAQUE_HEIGHT, PLAQUE_WIDTH, PLAQUE_OUT, PLAQUE_ARC] = [-1.9, 0.5, 7.64, 0.62]
+/** A fine ring of brass is let into the shoulder of the foot: this far out, this high, this thick. */
+const [FILLET_OUT, FILLET_HEIGHT, FILLET] = [7.6, -1.6, 0.045]
+/** The leather is padded: it swells this much at its middle, and its edges are turned in to the wood. */
+const BAND_SWELL = 0.035
 /** A stitch of the saddle stitching is this long, the next this far on; each slants a little, as sewn by hand. */
 const [STITCH, STITCH_APART, STITCH_SLANT] = [0.1, 0.17, 0.3]
 /**
@@ -24,11 +28,15 @@ const REFLECTED_FROM = [1.6, 3]
 const [DRIFT_WIDTH, DRIFT_HEIGHT] = [2.7, 0.75]
 /** The ground of the village is a slab this deep, set into the top of the base. */
 const SLAB = 0.98
-const [BLOND_WOOD, TAN_LEATHER, ORANGE] = [0xc9a073, 0x9a6a43, 0xe8641c]
+const [BLOND_WOOD, TAN_LEATHER, ORANGE, BRASS] = ['#c8a57c', '#8a5632', 0xe8641c, 0xd9b25f]
+/** The brass and the polish of the wood throw back the room, this many times brighter than it is: it is a dark room. */
+const [BRASS_SHINE, POLISH_SHINE] = [5, 1.2]
 /** The room behind is this far away, and holds this many lights, all out of focus. */
 const [ROOM, ROOM_LIGHTS] = [2000, 70]
 /** By night the room's own light still falls on the base: this much of its colours shows whatever the hour. */
 const ROOM_LIGHT = 0.3
+/** The top of the table goes on this many times further than its pool of light. */
+const TABLE_TOP = 8
 
 /** The glass over a village: the middle of its ground, how far that ground reaches, how wide the ball of glass is, and how high its middle floats. */
 export interface Dome {
@@ -108,6 +116,53 @@ function tablePicture(foot: number): THREE.Texture {
   return picture
 }
 
+/**
+ * Wood turned on a lathe, in `colour`: its grain runs round it in fine lines, a little lighter or darker, never quite
+ * level. The picture goes round the base without a seam.
+ */
+function turnedWood(colour: string): THREE.Texture {
+  const [wide, high] = [1024, 512]
+  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high })
+  const pen = canvas.getContext('2d')!
+  pen.fillStyle = colour
+  pen.fillRect(0, 0, wide, high)
+  const random = sameEveryTime(23)
+  for (let line = 0; line < 420; line++) {
+    const [height, waves, swell, start] = [random() * high, 1 + Math.floor(random() * 3), 1 + random() * 5, random() * Math.PI * 2]
+    pen.strokeStyle = random() < 0.6 ? `rgba(104, 66, 30, ${0.04 + random() * 0.12})` : `rgba(255, 236, 200, ${0.04 + random() * 0.09})`
+    pen.lineWidth = 0.6 + random() * random() * 5
+    pen.beginPath()
+    for (let x = 0; x <= wide; x += 16) pen.lineTo(x, height + Math.sin((x / wide) * Math.PI * 2 * waves + start) * swell)
+    pen.stroke()
+  }
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  picture.wrapS = THREE.RepeatWrapping
+  picture.anisotropy = 8
+  return picture
+}
+
+/** Leather in `colour`, with its grain: small pebbles pressed close together, a little lighter or darker. */
+function grainedLeather(colour: string): THREE.Texture {
+  const side = 256
+  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side })
+  const pen = canvas.getContext('2d')!
+  pen.fillStyle = colour
+  pen.fillRect(0, 0, side, side)
+  const random = sameEveryTime(31)
+  for (let pebble = 0; pebble < 2600; pebble++) {
+    pen.fillStyle = random() < 0.55 ? `rgba(52, 28, 12, ${0.06 + random() * 0.14})` : `rgba(255, 214, 170, ${0.04 + random() * 0.1})`
+    pen.beginPath()
+    pen.arc(random() * side, random() * side, 1 + random() * 2.4, 0, Math.PI * 2)
+    pen.fill()
+  }
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  picture.wrapS = picture.wrapT = THREE.RepeatWrapping
+  picture.anisotropy = 8
+  return picture
+}
+
 /** The brass of the plaque, brushed, with a fine line round it and the name engraved in spaced capitals. */
 function engraving(name: string): THREE.Texture {
   // As long for its height as the plaque itself.
@@ -126,16 +181,20 @@ function engraving(name: string): THREE.Texture {
     pen.fillStyle = random() < 0.5 ? `rgba(255, 240, 200, ${random() * 0.1})` : `rgba(70, 45, 10, ${random() * 0.1})`
     pen.fillRect(0, line, wide, 1)
   }
-  pen.strokeStyle = pen.fillStyle = '#5d421d'
+  pen.strokeStyle = '#5d421d'
   pen.lineWidth = 2
   pen.strokeRect(10, 10, wide - 20, high - 20)
   const spaced = [...name.toUpperCase().replace(/[_-]+/g, ' ')].join('  ')
   pen.textAlign = 'center'
   pen.textBaseline = 'middle'
   // A long name is engraved smaller, to fit between the lines.
-  let size = 60
+  let size = 64
   do pen.font = `500 ${size}px Georgia, 'Times New Roman', serif`
   while (pen.measureText(spaced).width > wide - 110 && (size -= 4) > 20)
+  // Cut into the metal: the lower lip of each letter catches the light.
+  pen.fillStyle = 'rgba(255, 240, 205, 0.55)'
+  pen.fillText(spaced, wide / 2, high / 2 + 5)
+  pen.fillStyle = '#3d2a10'
   pen.fillText(spaced, wide / 2, high / 2 + 3)
   const picture = new THREE.CanvasTexture(canvas)
   picture.colorSpace = THREE.SRGBColorSpace
@@ -212,34 +271,61 @@ export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.
   const reach = glass * 5
   const table = world.add(new THREE.Mesh(new THREE.CircleGeometry(reach, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tablePicture((PROFILE[2][0] * scale) / reach), transparent: true, depthWrite: false, toneMapped: false })))
   table.position.y = PROFILE[0][1] * scale
+  // What shows nothing, but tells the lens how far things are: the top of the table, far beyond its pool of light,
+  // which is drawn before anything else that is seen through.
+  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })
+  const tableTop = world.add(new THREE.Mesh(new THREE.CircleGeometry(reach * TABLE_TOP, 64).rotateX(-Math.PI / 2), unseen))
+  tableTop.position.y = table.position.y
+  tableTop.renderOrder = -0.5
 
   // The base: turned wood from its foot to its lip, then down inside to the bed the ground of the village lies in.
-  const [wood, leather, thread] = [
-    new THREE.MeshStandardMaterial({ color: BLOND_WOOD, emissive: BLOND_WOOD, roughness: 0.45 }),
-    new THREE.MeshStandardMaterial({ color: TAN_LEATHER, emissive: TAN_LEATHER, roughness: 0.7 }),
+  // Polished wood and brass throw back the room they stand in.
+  const reflected = Object.assign(roomPicture(), { mapping: THREE.EquirectangularReflectionMapping })
+  const [grain, pebbles] = [turnedWood(BLOND_WOOD), grainedLeather(TAN_LEATHER)]
+  grain.repeat.set(2, 1)
+  pebbles.repeat.set(72, 1)
+  const [wood, leather, thread, brass] = [
+    new THREE.MeshPhysicalMaterial({ map: grain, emissiveMap: grain, emissive: 0xffffff, roughness: 0.5, bumpMap: grain, bumpScale: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3, envMap: reflected, envMapIntensity: POLISH_SHINE }),
+    new THREE.MeshPhysicalMaterial({ map: pebbles, emissiveMap: pebbles, emissive: 0xffffff, roughness: 0.78, bumpMap: pebbles, bumpScale: 1.2, sheen: 0.5, sheenColor: 0xe0a070, sheenRoughness: 0.6 }),
     new THREE.MeshStandardMaterial({ color: ORANGE, emissive: ORANGE, roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.85, roughness: 0.32, envMap: reflected, envMapIntensity: BRASS_SHINE }),
   ]
   const turned = [...PROFILE.map(([out, height]) => new THREE.Vector2(out * scale, height * scale)), new THREE.Vector2(ground - 0.3, 0), new THREE.Vector2(ground - 0.3, -SLAB), new THREE.Vector2(0, -SLAB)]
   world.add(new THREE.Mesh(new THREE.LatheGeometry(turned, 128), wood))
-  const band = world.add(new THREE.Mesh(new THREE.CylinderGeometry(BAND_OUT * scale, BAND_OUT * scale, BAND_WIDTH * scale, 128, 1, true), leather))
+  const fillet = world.add(new THREE.Mesh(new THREE.TorusGeometry(FILLET_OUT * scale, FILLET * scale, 8, 128).rotateX(Math.PI / 2), brass))
+  fillet.position.y = FILLET_HEIGHT * scale
+  const padded = [[-0.05, -0.5], [0, -0.47], [BAND_SWELL, -0.3], [BAND_SWELL, 0.3], [0, 0.47], [-0.05, 0.5]].map(([out, up]) => new THREE.Vector2((BAND_OUT + out) * scale, up * BAND_WIDTH * scale))
+  const band = world.add(new THREE.Mesh(new THREE.LatheGeometry(padded, 128), leather))
   band.position.y = BAND_HEIGHT * scale
   // Two seams, one along each edge of the band.
-  for (const edge of [-1, 1]) world.add(seam(BAND_OUT + 0.012, BAND_HEIGHT + edge * (BAND_WIDTH / 2 - 0.07), scale, thread))
-  const brass = engraving(name)
+  for (const edge of [-1, 1]) world.add(seam(BAND_OUT + BAND_SWELL + 0.008, BAND_HEIGHT + edge * (BAND_WIDTH / 2 - 0.1), scale, thread))
+  const engraved = engraving(name)
   const plaque = world.add(
     new THREE.Mesh(
       new THREE.CylinderGeometry(PLAQUE_OUT * scale, PLAQUE_OUT * scale, PLAQUE_WIDTH * scale, 48, 1, true, heading - PLAQUE_ARC / 2, PLAQUE_ARC),
-      new THREE.MeshStandardMaterial({ map: brass, emissiveMap: brass, emissive: 0xffffff, emissiveIntensity: 0.25, metalness: 0.5, roughness: 0.35 }),
+      new THREE.MeshStandardMaterial({ map: engraved, emissiveMap: engraved, emissive: 0xffffff, emissiveIntensity: 0.2, metalness: 0.6, roughness: 0.35, envMap: reflected, envMapIntensity: BRASS_SHINE }),
     ),
   )
   plaque.position.y = PLAQUE_HEIGHT * scale
+  // Held by a brass pin at each end.
+  for (const end of [-1, 1]) {
+    const bearing = heading + end * (PLAQUE_ARC / 2 - 0.022)
+    const pin = world.add(new THREE.Mesh(new THREE.SphereGeometry(0.05 * scale, 12, 8), brass))
+    pin.position.set(Math.sin(bearing) * PLAQUE_OUT * scale, PLAQUE_HEIGHT * scale, Math.cos(bearing) * PLAQUE_OUT * scale)
+  }
 
   // Snow has gathered all along the inside of the glass: the ground of the village ends under it.
   const slope = [[ground - DRIFT_WIDTH, 0.03], [ground - DRIFT_WIDTH * 0.6, 0.12], [ground - DRIFT_WIDTH * 0.2, 0.42], [ground, DRIFT_HEIGHT]].map(([out, height]) => new THREE.Vector2(out, height))
-  const drift = world.add(new THREE.Mesh(new THREE.LatheGeometry(slope, 128), new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 1, side: THREE.DoubleSide })))
+  // Only its top is drawn: from outside and below, its underside was a dark line across the forest.
+  const drift = world.add(new THREE.Mesh(new THREE.LatheGeometry(slope, 128), new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 1, side: THREE.BackSide })))
   drift.receiveShadow = true
 
-  world.add(glassOf(dome))
+  const glassed = world.add(glassOf(dome))
+  // So does the far side of the glass: what plays on the glass (its rim, its reflections, the snow before it) is
+  // then as sharp as the globe, not lost with the room far behind.
+  const farSide = world.add(new THREE.Mesh(glassed.geometry, Object.assign(unseen.clone(), { side: THREE.BackSide })))
+  farSide.position.copy(glassed.position)
+  farSide.renderOrder = 2
   outside.onFrame(() => {
     for (const material of [wood, leather, thread]) material.emissiveIntensity = ROOM_LIGHT * outside.darkness
   })

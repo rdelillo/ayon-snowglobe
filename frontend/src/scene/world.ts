@@ -4,6 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
 import { isStill } from './stillness'
+import { Lens } from './lens'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
@@ -290,7 +291,9 @@ export class World {
   }
   /** What is where on the map: set by whoever is in charge of the map at the moment. */
   pick: Pick = () => undefined
-  private readonly renderer = new THREE.WebGLRenderer({ antialias: true })
+  // The lens smooths the edges of the picture it takes: the screen itself need not.
+  private readonly renderer = new THREE.WebGLRenderer()
+  private readonly lens = new Lens(this.renderer)
   private readonly scene = new THREE.Scene()
   private readonly controls: MapControls
   private readonly sky = new THREE.HemisphereLight()
@@ -416,7 +419,7 @@ export class World {
       renderer.shadowMap.needsUpdate = hasMoved || ++shadowFrame % SHADOW_EVERY === 0
       lastSeenFrom.copy(camera.position)
       lastLookedAt.copy(this.controls.target)
-      renderer.render(scene, camera)
+      this.draw()
       this.placeLabels()
     })
   }
@@ -769,7 +772,7 @@ export class World {
     camera.lookAt(at)
     this.light()
     this.glow.visible = false
-    renderer.render(this.scene, camera)
+    this.draw()
     const picture = document.createElement('canvas')
     ;[picture.width, picture.height] = [PORTRAIT_WIDTH, PORTRAIT_WIDTH / 2]
     picture.getContext('2d')!.drawImage(renderer.domElement, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, picture.width, picture.height)
@@ -778,7 +781,7 @@ export class World {
     camera.position.copy(position)
     camera.quaternion.copy(quaternion)
     this.light()
-    renderer.render(this.scene, camera)
+    this.draw()
     return picture
   }
 
@@ -836,6 +839,11 @@ export class World {
   }
 
   // ----------------------------------------------------------- the light
+
+  /** Draw the picture: sharp at the point looked at, softly out of focus nearer and further. */
+  private draw() {
+    this.lens.take(this.scene, this.camera, this.distance, this.distanceFor(this.homeWidth))
+  }
 
   /** The sun follows the camera, so that shadows stay sharp where the player looks; the night dims it. */
   private light() {
