@@ -28,13 +28,13 @@ export interface Land {
 }
 
 /**
- * Each quarter is a land with its own theme: the makers of assets work in forges, sawmills and gear works on sawdust,
+ * Each quarter is a land with its own theme: the makers of assets work in forges, sawmills and gear works on pale sawdust,
  * the shots are made in towers, glasshouses, studios and projection halls on grey paving among tents, the rest keep
  * markets, shops, cottages and an observatory on pale flagstones.
  */
 export const LANDS: Record<Quarter, Land> = {
-  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'anvil', 'gear_crates', 'barrel'] },
-  shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse', 'lighthouse', 'clocktower', 'domeobs'], roof: 'blue', ground: 0x9a9aa6, props: ['crate_B_small', 'bench', 'boiler'] },
-  others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice', 'stilthouse', 'treehouse', 'mushroom', 'windbakery', 'townhouse'], roof: 'yellow', ground: 0xe6d6a8, props: ['flower_cart', 'beehives', 'well', 'pumpkins', 'wheelbarrow'] },
+  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc4a985, props: ['resource_lumber', 'anvil', 'gear_crates', 'barrel'] },
+  shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse', 'lighthouse', 'clocktower', 'domeobs'], roof: 'blue', ground: 0xa9a8a6, props: ['crate_B_small', 'bench', 'boiler'] },
+  others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice', 'stilthouse', 'treehouse', 'mushroom', 'windbakery', 'townhouse'], roof: 'yellow', ground: 0xdfd2b4, props: ['flower_cart', 'beehives', 'well', 'pumpkins', 'wheelbarrow'] },
 }
 

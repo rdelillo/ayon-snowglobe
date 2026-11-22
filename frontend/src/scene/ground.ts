@@ -26,8 +26,8 @@ export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
 /** The pack's patch of earth is smaller than a hexagon: drawn this much larger, the patches of the plaza run into one another. */
 const PLAZA_FILL = 1.2
-/** What turns it into the pale stone floor of the quarry, and what lies on that floor. */
-const QUARRY_FLOOR = new THREE.Color(1.5, 1.75, 1.9)
+/** What turns it into the pale stone floor of the quarry, a little greyer than the plaza and as warm, and what lies on that floor. */
+const QUARRY_FLOOR = new THREE.Color(1.45, 1.6, 1.62)
 const QUARRIED = ['resource_stone', 'rock_single_B', 'rock_single_D']
 
 

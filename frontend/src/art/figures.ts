@@ -25,6 +25,8 @@ const [FUR, RED, SKIN, LEATHER, BARK] = [0x6b4a2f, 0xe0452f, 0xf1c9a5, 0x4a3524,
 /** The gold of the game: ribbons, rewards, the renders of the farm, the deliveries. */
 export const GOLD = '#ffd75e'
 const [EYE, NOSE, CREAM] = [0x2a1c14, 0xe89a7a, 0xfff3d6]
+/** The pale, weathered timber of the review's frame: its stage is of the same wood. */
+const BLOND = 0xa08f72
 /** People are larger than life, to be seen from above the roofs. */
 const TALL = 2.1
 
@@ -87,7 +89,7 @@ export const STAGE = { z: 0.62, depth: 0.4, width: 1.2, height: 0.18 }
 export const CANVAS_SIZE: [number, number] = [1.16, 0.66]
 export const SCREEN = figure([
   [new THREE.BoxGeometry(1.22, 0.72, 0.03), CREAM, 0, 0.98, -0.47],
-  [new THREE.BoxGeometry(STAGE.width, STAGE.height, STAGE.depth), BARK, 0, STAGE.height / 2, STAGE.z],
+  [new THREE.BoxGeometry(STAGE.width, STAGE.height, STAGE.depth), BLOND, 0, STAGE.height / 2, STAGE.z],
   [new THREE.BoxGeometry(0.9, 0.07, 0.13), LEATHER, 0, STAGE.height + 0.035, 0.7],
 ])
 

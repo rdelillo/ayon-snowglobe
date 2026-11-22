@@ -98,14 +98,17 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
 
 /** The pieces whose warm, bright windows light up at night. */
 const LIT = /^(building_|chapel|quarry)/
-/** What a piece is, for its colours: a building, a tree, or a prop. */
-type Kind = 'building' | 'tree' | 'prop'
+/** What a piece is, for its colours: a building, a tree, a thing of pale stone or white paint, or any other prop. */
+type Kind = 'building' | 'tree' | 'stone' | 'prop'
 const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry)/
 /** How much of the landing pad's file is its disc of stone, of its whole height: the rest is the pole and its windsock. */
 const PAD_DISC = 0.318
 /** How much of the canoe's height lies under the water. */
 const CANOE_DRAUGHT = 0.3
-const TREES = new Set(['oldfir', 'firtrio'])
+/** What keeps its greens: the firs of the squares, and the hedge. */
+const TREES = new Set(['oldfir', 'firtrio', 'fence_hedge'])
+/** What keeps its pale, cool colours: leaning to timber as the rest, cream stone and white paint would turn pink. */
+const STONE = new Set(['fence_wall', 'fence_picket', 'landing_pad'])
 /** Workshops painted in candy colours, a red and white lighthouse, a blue and pink bakery, a pastel town house: calmed more than the others. */
 const LOUD = /lighthouse|windbakery|townhouse/
 
@@ -141,7 +144,8 @@ function graded(material: THREE.MeshStandardMaterial, kind: Kind | 'loud', isLit
   const before = material.onBeforeCompile
   // How much of its own colour each kind keeps, and how much it leans to the village's warm timber: buildings most of
   // all, so that they match one another, and the loud ones more still; trees keep calm greens.
-  const [keeps, leans] = { building: [0.66, 0.3], loud: [0.42, 0.4], tree: [0.62, 0.1], prop: [0.75, 0.15] }[kind]
+  // Things of the yards are graded as the buildings they stand by, with less of a fill light: they are small, and lie low.
+  const [keeps, leans, fill] = { building: [0.66, 0.3, FILL], loud: [0.42, 0.4, FILL], tree: [0.62, 0.1, 0], stone: [0.6, 0.08, FILL / 2], prop: [0.66, 0.25, FILL / 2] }[kind]
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     shader.uniforms.uLift = { value: lift }
@@ -158,7 +162,7 @@ ${shader.fragmentShader}`.replace(
       vec3 asPainted = graded(diffuseColor.rgb * painted.rgb);
       diffuseColor *= vec4(pow(painted.rgb, vec3(uLift)), painted.a);
       diffuseColor.rgb = graded(diffuseColor.rgb);
-      totalEmissiveRadiance += diffuseColor.rgb * ${(kind === 'building' || kind === 'loud' ? FILL : 0).toFixed(2)};`,
+      totalEmissiveRadiance += diffuseColor.rgb * ${fill.toFixed(2)};`,
     )
   }
   // three.js tells programs apart by the text of this function, the same for every piece: each kind, lit or not, gets
@@ -169,6 +173,8 @@ ${shader.fragmentShader}`.replace(
 
 /** Buildings glow with this much of their own colours, as a fill light: their shaded sides are not black. */
 const FILL = 0.29
+/** Every piece is painted in the dim light of a dusk: among the pack's bright colours, all are drawn this much lighter. */
+const BRIGHT = 1.45
 
 /** The land each workshop is built in, by the name of its piece. */
 const LAND_OF = new Map(Object.entries(LANDS).flatMap(([land, { buildings, roof }]) => buildings.map((kind): [string, Quarter] => [`building_${kind}_${roof}`, land as Quarter])))
@@ -184,6 +190,25 @@ const LAND_TINT: Record<Quarter, THREE.Color> = {
   others: new THREE.Color(1.04, 1.01, 0.93),
 }
 
+/**
+ * What is not a workshop is levelled the same way, to the light of what it is made of, so that a barrel by a door is
+ * of the same timber as the door: the first that fits. The chapel is left as painted, the lightest house of the village.
+ */
+const MADE_OF: [piece: RegExp, light: number][] = [
+  [/^chapel$/, 0],
+  // Wrought iron: dark, never black.
+  [/^(fence_railing|anvil)$/, 0.22],
+  // Pale stone and painted wood.
+  [/^fence_picket$/, 0.64],
+  [/^(fence_wall|landing_pad|lantern)$/, 0.54],
+  // Greens: the firs of the squares and the hedge, as deep as the forest.
+  [/^(oldfir|firtrio|fence_hedge)$/, 0.26],
+  // Rock and old stone.
+  [/^(quarry|building_bridge_A)$/, 0.38],
+  // Everything else is timber, a little deeper than the walls of the workshops.
+  [/./, 0.42],
+]
+
 /** How light a picture is on the whole, from 0 to 1: the mean of its colours, read small. */
 function lightOf(picture: THREE.Texture): number {
   const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 })
@@ -195,8 +220,8 @@ function lightOf(picture: THREE.Texture): number {
   return light / (data.length / 4) / 255
 }
 
-/** What the warehouse's pale colours are multiplied by: a deeper honey. */
-const HONEY = new THREE.Color(0.86, 0.76, 0.66)
+/** What the warehouse's colours are multiplied by: less of the pink of its roof, a honey as the chapel's timber. */
+const HONEY = new THREE.Color(1, 0.93, 0.8)
 /** What the quarry's colours are multiplied by: less blue, a little more red. */
 const WARM_STONE = new THREE.Color(1.18, 0.98, 0.7)
 
@@ -235,18 +260,15 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   material.side = name === 'canoe' ? THREE.DoubleSide : THREE.FrontSide
   // Matte: Rodin's maps make parts of metal, which with nothing to reflect come out black. Everything is painted wood and stone.
   Object.assign(material, { metalness: 0, metalnessMap: null, roughness: 0.85, roughnessMap: null })
-  const kind: Kind = TREES.has(name) ? 'tree' : BUILT.test(name) ? 'building' : 'prop'
-  // Buildings are painted in the dim light of a dusk: among the pack's bright colours, a little lighter, with a fill
-  // light of their own colours so that their shaded sides are not black. Trees and props keep their own light: lit
-  // up as well, their bright leaves and paints would glare.
-  if (kind === 'building') material.color.multiplyScalar(1.45)
-  // The warehouse is painted in pale honey wood already, with no lit window: lightened as the others, it would be
-  // washed out by day and glow whole at night. It is deepened a little instead, towards the chapel's timber.
-  if (name === 'warehouse') material.color.copy(HONEY)
-  // A workshop is levelled with the others: a power under 1 lifts a dark picture, over 1 deepens a pale one, and
-  // neither burns out its lights. Then it takes the tint of its land.
+  const kind: Kind = TREES.has(name) ? 'tree' : STONE.has(name) ? 'stone' : BUILT.test(name) ? 'building' : 'prop'
+  material.color.multiplyScalar(BRIGHT)
+  // The warehouse is painted in pale honey wood, its roof a pale pink: its colours are pulled to the chapel's timber.
+  if (name === 'warehouse') material.color.multiply(HONEY)
+  // Every piece is levelled with the others of its kind: a power under 1 lifts a dark picture, over 1 deepens a pale
+  // one, and neither burns out its lights. A workshop then takes the tint of its land.
   const land = LAND_OF.get(name)
-  const lift = land ? 1 + (Math.log(WORKSHOP_LIGHT) / Math.log(lightOf(material.map!)) - 1) * LEVELLED : 1
+  const light = land ? WORKSHOP_LIGHT : MADE_OF.find(([piece]) => piece.test(name))![1]
+  const lift = light ? 1 + (Math.log(light) / Math.log(lightOf(material.map!)) - 1) * LEVELLED : 1
   if (land) material.color.multiply(LAND_TINT[land])
   // The quarry's rock is painted a cold blue-grey: warmed to the stone of the village.
   if (name === 'quarry') material.color.multiply(WARM_STONE)

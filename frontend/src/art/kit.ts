@@ -287,6 +287,18 @@ const calm = ([red, green, blue]: number[]) => {
   return [red, green, blue].map((own, nth) => (light + (own - light) * KEEPS) * WARMTH[nth])
 }
 
+/**
+ * The flagstones of the pack's roads are orange and salmon, and orange is kept for what lives: every light, warm
+ * colour of the pack leans this much to the pale sand of the plaza's stone. Trunks and earth, darker, keep theirs.
+ */
+const [PAVING_LIGHT, PAVING_SAND, SANDED] = [140, [1.06, 1.0, 0.86], 0.55]
+const sanded = (colour: number[]) => {
+  const [red, green, blue] = colour
+  const light = 0.299 * red + 0.587 * green + 0.114 * blue
+  const isPaving = red > green && green >= blue && light > PAVING_LIGHT
+  return isPaving ? colour.map((own, nth) => own + (light * PAVING_SAND[nth] - own) * SANDED) : colour
+}
+
 /** The pack's grass is an acid yellow: ours is a soft meadow green. Trees keep their own, unless `isAutumn`. */
 function inSummer(picture: THREE.Texture, isAutumn = false): THREE.Texture {
   return repainted(picture, (red, green, blue) => {
@@ -294,7 +306,8 @@ function inSummer(picture: THREE.Texture, isAutumn = false): THREE.Texture {
     if (part === 'water') return waterOf(blue)
     if (part === 'grass') return calm([red * 0.72, green * 0.88, blue * 1.2])
     if (part === 'rock') return rockIn([red, green, blue])
-    return calm(part === 'tree' && isAutumn ? leafIn(red, green, blue) : [red, green, blue])
+    if (part === 'tree') return calm(isAutumn ? leafIn(red, green, blue) : [red, green, blue])
+    return sanded(calm([red, green, blue]))
   })
 }
 
@@ -309,7 +322,7 @@ function underSnow(picture: THREE.Texture): THREE.Texture {
     if (part === 'grass') return snow
     if (part === 'tree') return calm([red, green, blue]).map((own, nth) => own + (snow[nth] - own) * 0.35)
     if (part === 'rock') return rockIn([red, green, blue])
-    return part === 'water' ? waterOf(blue) : calm([red, green, blue])
+    return part === 'water' ? waterOf(blue) : sanded(calm([red, green, blue]))
   })
 }
 
