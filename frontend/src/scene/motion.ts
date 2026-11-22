@@ -65,25 +65,21 @@ function waterWheel(): THREE.Object3D {
   return wheel
 }
 
-/** Along each canal, a water wheel this often, dipping into the water by its wall, turned by the stream. */
-const WHEEL_EVERY = 2.6
+/** Halfway along each canal, one water wheel, dipping into the water by its wall, turned by the stream. */
 export function addWaterWheels(world: World, canals: Hex[][]) {
   const wheels: THREE.Object3D[] = []
   for (const canal of canals) {
     const line = courseOf(canal)
-    const length = line.getLength()
-    for (let walked = WHEEL_EVERY / 2; walked < length; walked += WHEEL_EVERY) {
-      const [at, along] = [line.getPointAt(walked / length), line.getTangentAt(walked / length)]
-      const holder = new THREE.Group()
-      // Its axle across the canal, its rim along the flow; it stands by a wall, its bottom in the water.
-      holder.position.copy(at).setY(0.12)
-      holder.rotation.y = Math.atan2(along.x, along.z) + Math.PI / 2
-      const wheel = waterWheel()
-      wheel.position.z = 0.06
-      holder.add(wheel)
-      world.add(holder)
-      wheels.push(wheel)
-    }
+    const [at, along] = [line.getPointAt(0.5), line.getTangentAt(0.5)]
+    const holder = new THREE.Group()
+    // Its axle across the canal, its rim along the flow; it stands by a wall, its bottom in the water.
+    holder.position.copy(at).setY(0.12)
+    holder.rotation.y = Math.atan2(along.x, along.z) + Math.PI / 2
+    const wheel = waterWheel()
+    wheel.position.z = 0.06
+    holder.add(wheel)
+    world.add(holder)
+    wheels.push(wheel)
   }
   world.onFrame((_, delta) => {
     if (isStill()) return

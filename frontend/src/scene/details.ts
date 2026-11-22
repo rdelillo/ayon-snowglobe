@@ -1,19 +1,15 @@
 import * as THREE from 'three'
 import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
-import { isWinding, lanternSideOf, swaying } from './ground'
+import { isWinding, swaying } from './ground'
 import { glow } from './sky'
 import { morningMist } from '../model/weather'
 import { isStill } from './stillness'
 import type { World } from './world'
 
-// What makes the village lived in and the land alive: the small things of the streets and the river, butterflies, fireflies,
+// What makes the village lived in and the land alive: the small things of the river, butterflies, fireflies,
 // a fish now and then, a cascade. All drawn in two crowds and a handful of meshes, moved by a few cheap lines a frame.
 
-/** What lies about beside a street: one of these on a side of grass, now and then. */
-const CLUTTER = ['barrel', 'crate_A_small', 'crate_B_small', 'crate_long_A', 'sack', 'bucket_water', 'bucket_empty', 'wheelbarrow', 'resource_lumber', 'resource_stone', 'pallet']
-/** The share of a street's sides of grass that has something lying there. */
-const CLUTTERED = 0.2
 /** On a hexagon of river: the share with water lilies, with reeds by a bank; on its banks, the share with a rock. */
 const [LILIES, REEDS, BANK_ROCKS] = [0.35, 0.45, 0.12]
 const FLAGS = ['flag_blue', 'flag_green', 'flag_red', 'flag_yellow']
@@ -67,15 +63,8 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
   for (const [key, ground] of tiles) {
     const hex = hexOf(key)
     if (toWorld(hex).length() >= within) continue
-    if (ground === 'road' && distance(hex, village.church) <= village.reach) {
-      // Beside a street, on its edge of grass: never in a doorway.
-      const lantern = lanternSideOf(layout, hex)
-      neighbours(hex).forEach((next, direction) => {
-        if (groundAt(next) !== 'grass' || direction === lantern || noise(hex, 20 + direction) >= CLUTTERED) return
-        const name = CLUTTER[Math.floor(noise(hex, 30 + direction) * CLUTTER.length)]
-        things.add(name, towards(hex, direction, 0.42, (noise(hex, 40 + direction) - 0.5) * 0.6), noise(hex, 50 + direction) * 6, 0.9)
-      })
-    } else if (ground === 'river') {
+    // Nothing is strewn along the streets: what stands there is set where streets meet, with the land.
+    if (ground === 'river') {
       if (noise(hex, 21) < LILIES) things.add(noise(hex, 22) < 0.5 ? 'waterlily_A' : 'waterlily_B', toWorld(hex, WATER).add(new THREE.Vector3((noise(hex, 23) - 0.5) * 0.5, 0, (noise(hex, 24) - 0.5) * 0.5)), noise(hex, 25) * 6, 1.5)
       const banks = neighbours(hex).flatMap((next, direction) => (groundAt(next) === 'grass' ? [direction] : []))
       if (banks.length && noise(hex, 26) < REEDS) {

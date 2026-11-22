@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, noise, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
+import { distance, downriver, hexOf, keyOf, layoutVillage, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
@@ -24,11 +24,13 @@ const SEEN_THROUGH = 4
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
 /** The chapel is drawn this much larger than its piece, perched on its rock, and wears this star on its spire. */
-const CHURCH_SCALE = 2
+export const CHURCH_SCALE = 2
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
 
 /** The village lies in a valley: beyond its last street the forest rises by this much a hexagon, this many times. */
 const [RISE, RISES] = [0.45, 5]
+/** The edge of a lot wears its department's colour, softened this much towards pale stone: told apart, never garish. */
+const [LOT_STONE, LOT_SOFTENED] = [new THREE.Color(0xd8c8a8), 0.4]
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['oak', -0.35, 0.3], ['pine', 0.4, -0.25]]
@@ -116,20 +118,15 @@ export function buildSite(world: World, project: Project): Site {
         const things: [Copy, number][] = []
         const own = (isShown: boolean) => things.forEach(([thing, size]) => buildings.resize(thing, isShown ? size : 0))
         workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
-        // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
+        // Its yard: a thing of the trade on each side of the building, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
-        const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86), ahead.clone().multiplyScalar(-0.84), across.clone().multiplyScalar(0.6).addScaledVector(ahead, -0.62), across.clone().multiplyScalar(-0.6).addScaledVector(ahead, -0.62)]
+        const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86)]
         corners.forEach((corner, index) => {
           const thing = props[(nth * 3 + index * 2) % props.length]
           things.push([buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4), 1.4])
         })
         // Its lot is edged in its colour, on the ground of its land.
-        things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color)), 1])
-        // A wooden fence round the edge of its terrace, but where its door opens and where its lots go on.
-        const open = new Set([keyOf(gate), ...yard.map(keyOf)])
-        DIRECTIONS.forEach((step, direction) => {
-          if (!open.has(keyOf({ q: spot.q + step.q, r: spot.r + step.r }))) buildings.add('fence_wood_straight', at, direction - 3)
-        })
+        things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color).lerp(LOT_STONE, LOT_SOFTENED)), 1])
         buildings.add('paving', at, 0, 1, new THREE.Color(ground))
         lamps.push(toWorld(spot, 0.6))
         // A workshop with sails of its own: they are set on it, and the wind turns them.
@@ -139,8 +136,8 @@ export function buildSite(world: World, project: Project): Site {
           sails.rotation.y = Math.atan2(door.x - at.x, door.z - at.z)
           fans.push(sails.children[0])
         }
-        // One workshop in two has a propeller turning on its roof.
-        if (noise(spot, 51) < 0.5) propellers.push(toWorld(spot, heightOf(building) * 0.97).add(nudge))
+        // The makers of assets work with machines: a propeller turns on each of their roofs, and on no other.
+        if (quarterOf(taskType) === 'assets') propellers.push(toWorld(spot, heightOf(building) * 0.97).add(nudge))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 

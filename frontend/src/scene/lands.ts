@@ -1,15 +1,17 @@
 import * as THREE from 'three'
 import { distance, keyOf, neighbours, towards, type Hex, type Land as Ground } from '../model/layout'
-import { toWorld } from '../art/kit'
+import { heightOf, toWorld } from '../art/kit'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { courseOf } from './canals'
 import { bustle } from './life'
+import { warehouseAt } from './pile'
+import { CHURCH_SCALE } from './site'
 import { isStill } from './stillness'
 import type { World } from './world'
 
 // The lands of a village, as in a theme park, and what keeps it alive: each land shows its theme, birds fly over, ducks swim.
 
-/** A searchlight over the shots sweeps the sky this fast, and its beam is this long. */
+/** The searchlights of the church and of the warehouse sweep the sky this fast, and their beams are this long. */
 const [SWEEP, BEAM] = [0.5, 7]
 /** A forge of the assets throws sparks about this often, in seconds. */
 const FORGE_S = 4
@@ -22,11 +24,18 @@ PENNANT.computeVertexNormals()
 const BIRD = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.25, 0.06, 0), new THREE.Vector3(0, 0, 0.08), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0.25, 0.06, 0), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0, 0, 0.08)])
 BIRD.computeVertexNormals()
 const DARK = new THREE.MeshBasicMaterial({ color: 0x33263a, side: THREE.DoubleSide })
-/** The gate of a land: two posts and a beam over its street, the beam in the land's roof colour. */
-const ROOF_COLOURS = { red: 0xc8402f, blue: 0x3a6fc4, yellow: 0xe8b830, green: 0x4a9a4a }
-const GATE_POST = new THREE.BoxGeometry(0.12, 1.5, 0.12).translate(0, 0.75, 0)
-const GATE_BEAM = new THREE.BoxGeometry(1.9, 0.22, 0.16)
-const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, flatShading: true })
+/**
+ * The gate of a land: a timber gate over its street, two stout posts, a lintel, and a small pitched roof of shingles
+ * in the land's roof colour, as faded as an old roof.
+ */
+const ROOF_COLOURS = { red: 0x9c4a3a, blue: 0x4c6788, yellow: 0xb8904a, green: 0x5f8358 }
+const GATE_POST = new THREE.BoxGeometry(0.16, 1.45, 0.16).translate(0, 0.725, 0)
+const GATE_LINTEL = new THREE.BoxGeometry(2.1, 0.12, 0.14).translate(0, 1.4, 0)
+/** The braces that hold the lintel, slanting from each post. */
+const GATE_BRACE = new THREE.BoxGeometry(0.07, 0.42, 0.07)
+/** The roof: a long prism lying across the street, its ridge up, wider than the lintel. */
+const GATE_ROOF = new THREE.CylinderGeometry(0.3, 0.3, 2.3, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.75, 1).translate(0, 1.575, 0)
+const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x7a5636, flatShading: true })
 const DUCK = new THREE.MeshStandardMaterial({ color: 0xfff6e6, flatShading: true })
 const BEAK = new THREE.MeshStandardMaterial({ color: 0xff9a3c, flatShading: true })
 const [DUCK_BODY, DUCK_HEAD, DUCK_BEAK] = [new THREE.SphereGeometry(0.09, 6, 4).scale(1.3, 0.8, 1), new THREE.SphereGeometry(0.05, 6, 4), new THREE.ConeGeometry(0.02, 0.05, 4).rotateZ(-Math.PI / 2)]
@@ -40,12 +49,14 @@ const plainOf = (color: number) => {
 }
 
 /**
- * Each land of a village shows its theme: a gate over its street, searchlights sweeping the sky over the shots,
- * sparks flying from the forges of the assets, pennants strung between the other shops.
+ * Each land of a village shows its theme: a gate over its street, sparks flying from the forges of the assets,
+ * pennants strung between the other shops. Two searchlights sweep the sky: the church's and the warehouse's, no other.
  * `roofs` gives the top of each department's building. Returns the middle of each land's workshops.
  */
-export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, church: Hex): Map<Quarter, THREE.Vector3> {
+export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, { church, warehouse }: { church: Hex; warehouse: Hex }): Map<Quarter, THREE.Vector3> {
   const shown = new Map<Quarter, THREE.Vector3>()
+  searchlight(world, toWorld(church, heightOf('chapel') * CHURCH_SCALE), 0)
+  searchlight(world, warehouseAt({ church, warehouse }).setY(toWorld(warehouse, heightOf('warehouse')).y), 1)
   // The streets that leave the plaza: where a land's gate can stand, each used once.
   const entrances = neighbours(church).flatMap((side) => neighbours(side).filter((hex) => distance(hex, church) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))?.includes(towards(side, hex))).map((hex) => ({ hex, from: side })))
   const taken = new Set<string>()
@@ -63,7 +74,6 @@ export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, grou
       gate(world, toWorld(entrance.hex), toWorld(entrance.from), ROOF_COLOURS[LANDS[land].roof])
     }
     shown.set(land, middle.setY(0))
-    if (land === 'shots') tops.slice(0, 2).forEach((top, nth) => searchlight(world, top, nth))
     if (land === 'assets') tops.forEach((top, nth) => forge(world, top, nth))
     if (land === 'others') for (let nth = 1; nth < tops.length; nth++) if (tops[nth].distanceTo(tops[nth - 1]) < 7) bunting(world, tops[nth - 1], tops[nth])
   }
@@ -73,10 +83,13 @@ export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, grou
 /** A gate over a street, across it, from the plaza at `from`. */
 function gate(world: World, at: THREE.Vector3, from: THREE.Vector3, colour: number) {
   const arch = new THREE.Group()
-  for (const side of [-0.85, 0.85]) arch.add(new THREE.Mesh(GATE_POST, POST_WOOD).translateX(side))
-  const beam = new THREE.Mesh(GATE_BEAM, plainOf(colour))
-  beam.position.y = 1.5
-  arch.add(beam)
+  for (const side of [-0.85, 0.85]) {
+    const brace = new THREE.Mesh(GATE_BRACE, POST_WOOD)
+    brace.position.set(side * 0.83, 1.22, 0)
+    brace.rotation.z = side > 0 ? -0.8 : 0.8
+    arch.add(new THREE.Mesh(GATE_POST, POST_WOOD).translateX(side), brace)
+  }
+  arch.add(new THREE.Mesh(GATE_LINTEL, POST_WOOD), new THREE.Mesh(GATE_ROOF, plainOf(colour)))
   arch.traverse((part) => (part.castShadow = true))
   // Halfway between the plaza and the street's first hexagon, across the way.
   arch.position.copy(at).lerp(from, 0.45)
@@ -98,7 +111,6 @@ function forge(world: World, top: THREE.Vector3, nth: number) {
 /** A searchlight on a roof: a pale beam that sweeps round the sky. */
 function searchlight(world: World, top: THREE.Vector3, nth: number) {
   const beam = world.add(new THREE.Mesh(BEAM_SHAPE, BEAM_LIGHT))
-  // On the roof as it is: a workshop grows and shrinks.
   world.onFrame((seconds) => {
     beam.position.copy(top)
     beam.rotation.set(0.5 + 0.15 * Math.sin(seconds * 0.7 + nth), seconds * SWEEP + nth * Math.PI, 0, 'YXZ')

@@ -763,7 +763,7 @@ export class VillageLife {
     }
 
     // Each land shows its theme; birds wheel over the village and ducks swim the canals.
-    const lands = themeLands(world, this.roofs, this.setting.site.land, place.church)
+    const lands = themeLands(world, this.roofs, this.setting.site.land, place)
     // The keyboard, as in any game on a computer (Escape is handled above): R replays, the space bar shows the whole village again,
     // the arrows move a replay back or forth, D starts the showcase. Not while something is being typed or chosen.
     const onKey = (event: KeyboardEvent) => {

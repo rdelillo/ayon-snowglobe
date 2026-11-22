@@ -252,7 +252,7 @@ function partOf(red: number, green: number, blue: number): 'grass' | 'tree' | 'w
 }
 
 /** The colour of the lake around the map: the rivers take it too, in every season. */
-export const WATER = 0x56bee2
+export const WATER = 0x64acc4
 /** The blue of the surface of the pack's rivers: what is bluer still comes out as bright as a colour can be. */
 const PACK_WATER = 217
 /** The water of the rivers in our colour, as light or dark as the pack shaded it. */
@@ -266,13 +266,23 @@ const leafIn = (red: number, green: number, blue: number) => {
   return [red, green, blue].map((own, nth) => own + (turned[nth] - own) * AUTUMN)
 }
 
-/** The pack's grass is an acid yellow: ours is a meadow green. Trees keep their own, unless `isAutumn`. */
+/**
+ * The pack is painted in bright, pure colours, Rodin's pieces in soft ones: every colour of the pack keeps this much
+ * of its own, and leans a little to the warm light of the village, so that both look of one hand.
+ */
+const [KEEPS, WARMTH] = [0.62, [1.03, 0.98, 0.9]]
+const calm = ([red, green, blue]: number[]) => {
+  const light = 0.299 * red + 0.587 * green + 0.114 * blue
+  return [red, green, blue].map((own, nth) => (light + (own - light) * KEEPS) * WARMTH[nth])
+}
+
+/** The pack's grass is an acid yellow: ours is a soft meadow green. Trees keep their own, unless `isAutumn`. */
 function inSummer(picture: THREE.Texture, isAutumn = false): THREE.Texture {
   return repainted(picture, (red, green, blue) => {
     const part = partOf(red, green, blue)
-    if (part === 'grass') return [red * 0.72, green * 0.95, Math.min(255, blue * 1.2)]
-    if (part === 'tree' && isAutumn) return leafIn(red, green, blue)
-    return part === 'water' ? waterOf(blue) : [red, green, blue]
+    if (part === 'water') return waterOf(blue)
+    if (part === 'grass') return calm([red * 0.72, green * 0.88, blue * 1.2])
+    return calm(part === 'tree' && isAutumn ? leafIn(red, green, blue) : [red, green, blue])
   })
 }
 
@@ -285,8 +295,8 @@ function underSnow(picture: THREE.Texture): THREE.Texture {
     const shade = 226 + (26 * (red + green + blue)) / 765
     const snow = [shade - 9, shade - 3, shade + 3]
     if (part === 'grass') return snow
-    if (part === 'tree') return [red, green, blue].map((own, nth) => own + (snow[nth] - own) * 0.35)
-    return part === 'water' ? waterOf(blue) : [red, green, blue]
+    if (part === 'tree') return calm([red, green, blue]).map((own, nth) => own + (snow[nth] - own) * 0.35)
+    return part === 'water' ? waterOf(blue) : calm([red, green, blue])
   })
 }
 

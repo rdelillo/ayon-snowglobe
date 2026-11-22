@@ -185,8 +185,8 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   // light of their own colours so that their shaded sides are not black. Trees and props keep their own light: lit
   // up as well, their bright leaves and paints would glare.
   if (kind === 'building') {
-    material.color.multiplyScalar(1.2)
-    Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.35 })
+    material.color.multiplyScalar(1.45)
+    Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.42 })
   }
   const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name))
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))

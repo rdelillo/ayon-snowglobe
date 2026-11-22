@@ -15,10 +15,10 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
-/** The side of a road hexagon its lantern stands on, if it has one: one road hexagon out of two, on a side where there
- * is only grass, never in a doorway. Nothing else is put there. */
+/** The side of a road hexagon its lantern stands on, if it has one: where three streets or more meet, on a side where
+ * there is only grass, never in a doorway. Nothing else is put there. */
 export function lanternSideOf(land: Land, hex: Hex): number | undefined {
-  if (noise(hex, 7) >= LANTERNS) return undefined
+  if ((land.roads.get(keyOf(hex))?.length ?? 0) < 3) return undefined
   return [1, 4, 2, 5, 0, 3].find((direction) => (land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) ?? 'grass') === 'grass')
 }
 
@@ -169,12 +169,8 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
   return new THREE.Box3().setFromPoints(hexes.map((hex) => toWorld(hex)))
 }
 
-/** Share of the road hexagons with something of the street beside them, and what. */
-const STREET_THINGS = 0.35
-const STREET = ['bench', 'signpost', 'postbox', 'flower_cart', 'barrel', 'crate_B_small', 'well']
-
-/** Share of the road hexagons that have a lantern. */
-const LANTERNS = 0.5
+/** What stands where streets meet, across from the lantern: one of these, in turn. Nothing is strewn along the streets. */
+const STREET = ['signpost', 'bench', 'well', 'flower_cart']
 
 /** The point of a hexagon this far from its middle towards a neighbour: 1 is their common side. */
 function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vector3 {
@@ -225,9 +221,9 @@ export function layLand(world: World, land: Land, within: number, places: Place[
         things.add('lantern', post)
         lamps.push(post.clone().setY(post.y + LANTERN_HEIGHT))
       }
-      // Now and then, on another grassy side, something of the street, facing the road.
+      // Where streets meet, on another grassy side, something of the street, facing the road.
       const aside = [4, 1, 5, 2, 3, 0].find((direction) => direction !== side && (land.tiles.get(keyOf({ q: hex.q + DIRECTIONS[direction].q, r: hex.r + DIRECTIONS[direction].r })) ?? 'grass') === 'grass')
-      if (aside !== undefined && noise(hex, 61) < STREET_THINGS) things.add(STREET[Math.floor(noise(hex, 62) * STREET.length)], towards(at, aside, 0.78), aside - 3, 1.4)
+      if (side !== undefined && aside !== undefined) things.add(STREET[Math.floor(noise(hex, 62) * STREET.length)], towards(at, aside, 0.78), aside - 3, 1.4)
     } else if (kind === 'river') {
       // A straight reach of river winds in its bed one time in two.
       const { name, turn } = riverFor(land.rivers.get(key) ?? [])
