@@ -86,16 +86,7 @@ export const CANVAS = new THREE.Vector3(0, 0.98, -0.43)
 export const STAGE = { z: 0.62, depth: 0.4, width: 1.2, height: 0.18 }
 export const CANVAS_SIZE: [number, number] = [1.16, 0.66]
 export const SCREEN = figure([
-  [new THREE.BoxGeometry(0.06, 1.38, 0.06), LEATHER, -0.63, 0.69, -0.47],
-  [new THREE.BoxGeometry(0.06, 1.38, 0.06), LEATHER, 0.63, 0.69, -0.47],
-  [new THREE.BoxGeometry(1.32, 0.06, 0.06), LEATHER, 0, 1.35, -0.47],
   [new THREE.BoxGeometry(1.22, 0.72, 0.03), CREAM, 0, 0.98, -0.47],
-  [new THREE.BoxGeometry(0.9, 0.07, 0.13), BARK, 0, 0.16, 0],
-  [new THREE.BoxGeometry(0.9, 0.07, 0.13), BARK, 0, 0.16, 0.24],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, -0.4, 0.06, 0],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, 0.4, 0.06, 0],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, -0.4, 0.06, 0.24],
-  [new THREE.BoxGeometry(0.05, 0.13, 0.1), LEATHER, 0.4, 0.06, 0.24],
   [new THREE.BoxGeometry(STAGE.width, STAGE.height, STAGE.depth), BARK, 0, STAGE.height / 2, STAGE.z],
   [new THREE.BoxGeometry(0.9, 0.07, 0.13), LEATHER, 0, STAGE.height + 0.035, 0.7],
   [new THREE.CylinderGeometry(0.025, 0.03, 0.3, 6), LEATHER, 0, 0.33, 0.52],

@@ -13,7 +13,7 @@ const [CLOUD_HEIGHT, GROUND_PER_CLOUD, FEWEST_CLOUDS, MOST_CLOUDS] = [6.5, 700, 
 const [CLOUD_SIZE, CLOUD_FLATNESS] = [0.8, 0.6]
 /** A cloud is a ring of soft round puffs, white, warmed a little from within: greyer under rain, dim at night. */
 const PUFF = new THREE.IcosahedronGeometry(1, 2)
-const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe3d0, emissiveIntensity: 0.3, roughness: 1, transparent: true, opacity: 0.92 })
+const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe3d0, emissiveIntensity: 0.3, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false })
 const [CLEAR_CLOUD, RAIN_CLOUD] = [new THREE.Color(0xffffff), new THREE.Color(0x9aa0a8)]
 
 /** A soft cloud: a few puffs around its middle, the largest in the middle of the ring, sitting on a flattish bottom. */

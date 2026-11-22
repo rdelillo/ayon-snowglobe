@@ -143,7 +143,7 @@ export interface Workshop {
 const cornersOf = (middle: THREE.Vector3) =>
   Array.from({ length: 6 }, (_, nth) => {
     const angle = Math.PI / 6 + (nth * Math.PI) / 3
-    return new THREE.Vector3(middle.x + Math.cos(angle) * CORNER, 0.035, middle.z - Math.sin(angle) * CORNER)
+    return new THREE.Vector3(middle.x + Math.cos(angle) * CORNER, middle.y + 0.035, middle.z - Math.sin(angle) * CORNER)
   })
 
 /** The edge around hexagons taken together: only their sides that face no other of them, as one band. */

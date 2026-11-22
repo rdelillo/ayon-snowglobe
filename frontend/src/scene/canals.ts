@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { WATER, toWorld } from '../art/kit'
+import { copyOf, WATER, toWorld } from '../art/kit'
 import { DIRECTIONS, keyOf, type Hex, type Land, type Place } from '../model/layout'
 import type { World } from './world'
 
@@ -7,9 +7,6 @@ import type { World } from './world'
 const FLOW = 0.24
 /** A canal runs this far to one side of its street: the middle of the street stays a road. */
 const ASIDE = 0.55
-/** A footbridge over a canal, where a street or a door crosses it: planks between two rails. */
-const BRIDGE_WOOD = new THREE.MeshStandardMaterial({ color: 0x8a5a33, flatShading: true })
-const [DECK, RAIL] = [new THREE.BoxGeometry(0.42, 0.05, 0.86), new THREE.BoxGeometry(0.04, 0.08, 0.86)]
 /** A raft glides this far in a second: slower than a box hops, it is a boat. */
 const GLIDE = 0.45
 /** The banks are low walls of hand-cut stones, each a little different in size and grey, along both sides of the water. */
@@ -87,9 +84,7 @@ function bridgesOf(canal: Hex[], land: Land, places: Place[]): THREE.Object3D[] 
       const towardsCanal = heading.dot(sides[nth])
       // A way leaving on the other side never meets the water.
       if (towardsCanal < 0.25) continue
-      const bridge = new THREE.Group()
-      bridge.add(new THREE.Mesh(DECK, BRIDGE_WOOD).translateY(0.08))
-      for (const side of [-0.2, 0.2]) bridge.add(new THREE.Mesh(RAIL, BRIDGE_WOOD).translateX(side).translateY(0.14))
+      const bridge = copyOf('footbridge')
       bridge.position.copy(centre).addScaledVector(heading, Math.min(0.95, ASIDE / towardsCanal))
       bridge.rotation.y = Math.atan2(heading.x, heading.z)
       bridge.traverse((part) => (part.castShadow = true))

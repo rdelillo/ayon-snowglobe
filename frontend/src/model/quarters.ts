@@ -33,8 +33,8 @@ export interface Land {
  * markets, shops, cottages and an observatory on pale flagstones.
  */
 export const LANDS: Record<Quarter, Land> = {
-  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'steam_cart', 'brass_owl', 'barrel'] },
-  shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse'], roof: 'blue', ground: 0x9a9aa6, props: ['tent', 'pump', 'crate_B_small', 'market_tent'] },
-  others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice'], roof: 'yellow', ground: 0xe6d6a8, props: ['market_tent', 'cat_on_barrels', 'wheelbarrow', 'pump'] },
+  assets: { buildings: ['forge', 'sawmill', 'lumberyard', 'gearworks', 'glassworks', 'dyeworks', 'belltower'], roof: 'red', ground: 0xc79a62, props: ['resource_lumber', 'steam_cart', 'anvil', 'gear_crates', 'brass_owl', 'boiler', 'barrel'] },
+  shots: { buildings: ['tower', 'glasshouse', 'projector', 'studio', 'animhall', 'gramophone', 'editinghouse', 'lighthouse', 'airdock', 'clocktower', 'domeobs'], roof: 'blue', ground: 0x9a9aa6, props: ['cargo', 'pump', 'crate_B_small', 'market_tent', 'signpost', 'bench', 'boiler'] },
+  others: { buildings: ['clockmarket', 'windcottage', 'observatory', 'markethall', 'tradingpost', 'inventor', 'teashop', 'bakery', 'postoffice', 'stilthouse', 'treehouse', 'mushroom', 'windbakery', 'townhouse'], roof: 'yellow', ground: 0xe6d6a8, props: ['flower_cart', 'cat_on_barrels', 'pumpkins', 'beehives', 'postbox', 'well', 'bench', 'wheelbarrow'] },
 }
 

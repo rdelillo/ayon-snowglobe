@@ -33,11 +33,28 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['building_teashop_yellow', 'teashop', 1.75, 2.0],
   ['building_bakery_yellow', 'bakery', 1.7, 2.0],
   ['building_postoffice_yellow', 'postoffice', 1.6, 2.3],
+  ['building_glassworks_red', 'glassworks', 1.75, 2.2],
+  ['building_dyeworks_red', 'dyeworks', 1.7, 2.2],
+  ['building_belltower_red', 'belltower', 1.6, 2.6],
+  ['building_lighthouse_blue', 'lighthouse', 1.4, 2.7],
+  ['building_airdock_blue', 'airdock', 1.5, 2.8],
+  ['building_clocktower_blue', 'clocktower', 1.3, 2.8],
+  ['building_domeobs_blue', 'domeobs', 1.7, 2.1],
+  ['building_stilthouse_yellow', 'stilthouse', 1.6, 2.4],
+  ['building_treehouse_yellow', 'treehouse', 1.7, 2.7],
+  ['building_mushroom_yellow', 'mushroom', 1.6, 2.0],
+  ['building_windbakery_yellow', 'windbakery', 1.7, 2.2],
+  ['building_townhouse_yellow', 'townhouse', 1.3, 2.7],
   // The plaza.
   ['chapel', 'chapel', 1.15, 1.9],
   // The rock the chapel is perched on: stretched to the width of a hexagon, whatever its own build.
   ['crag', 'crag', 2.0, 2.0],
   ['warehouse', 'warehouse', 1.6, 1.4],
+  // The open-air review: red curtains round the screen, benches about it.
+  ['cinema', 'cinema', 1.6, 1.7],
+  // The stone bridge where the road crosses the river, its arch sunk into the river bed as the pack's.
+  ['building_bridge_A', 'stonebridge', 2.0, 1.0],
+  ['footbridge', 'footbridge', 0.9, 0.35],
   ['building_windmill_yellow', 'windmill', 1.4, 2.0],
   // What lies about the yards, drawn there 1.4 times as large, and the squares.
   ['steam_cart', 'cart', 0.32, 0.26],
@@ -50,6 +67,31 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['oak', 'oak', 0.75, 1.1],
   ['maple', 'maple', 0.75, 1.0],
   ['pine', 'pine', 0.6, 1.3],
+  ['birch', 'birch', 0.6, 1.2],
+  ['poplar', 'poplar', 0.4, 1.45],
+  ['willow', 'willow', 0.85, 1.1],
+  ['cherry', 'cherry', 0.75, 1.0],
+  ['spruce', 'spruce', 0.55, 1.35],
+  ['bush', 'bush', 0.5, 0.35],
+  ['umbrellapine', 'umbrellapine', 0.85, 1.2],
+  ['goldtree', 'goldtree', 0.75, 1.05],
+  // Props in place of the pack's, under its names, and new ones.
+  ['barrel', 'barrels', 0.24, 0.22],
+  ['crate_B_small', 'crates', 0.2, 0.2],
+  ['resource_lumber', 'lumber', 0.6, 0.25],
+  ['wheelbarrow', 'barrow', 0.4, 0.28],
+  ['sack_pile', 'sacks', 0.22, 0.14],
+  ['well', 'well', 0.32, 0.42],
+  ['bench', 'bench', 0.3, 0.2],
+  ['signpost', 'signpost', 0.16, 0.42],
+  ['gear_crates', 'gearcrates', 0.28, 0.22],
+  ['beehives', 'beehives', 0.26, 0.24],
+  ['flower_cart', 'flowercart', 0.3, 0.3],
+  ['anvil', 'anvil', 0.2, 0.2],
+  ['boiler', 'boiler', 0.22, 0.3],
+  ['postbox', 'postbox', 0.13, 0.38],
+  ['pumpkins', 'pumpkins', 0.3, 0.22],
+  ['cargo', 'cargo', 0.28, 0.32],
   // In the sky.
   ['airship', 'airship', 1.8, 1.2],
   ['balloon', 'balloon', 0.9, 1.5],
@@ -82,6 +124,28 @@ ${shader.fragmentShader}`.replace(
   return material
 }
 
+/**
+ * One grading for every piece, so that they look of one hand with each other and with the pack: their pictures read a
+ * little softer, as painted in flat colours; colours a little calmer; all in the same warm light.
+ */
+function graded(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const before = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer)
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        diffuseColor *= texture2D(map, vMapUv, 1.2);
+      #endif
+      {
+        float light = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        diffuseColor.rgb = mix(vec3(light), diffuseColor.rgb, 0.8) * vec3(1.05, 1.0, 0.9);
+      }`,
+    )
+  }
+  return material
+}
+
 /** The windmill comes in two meshes, its tower and its sails: the sails turn about their hub, under the name the pack gave its fan. */
 const FAN = 'building_windmill_top_fan_yellow'
 
@@ -95,19 +159,23 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const across = width / Math.max(size.x, size.z)
   // Pieces keep their proportions, but for the rock, which is stretched to fill its hexagon at the height wanted.
   const [wide, tall] = name === 'crag' ? [across, height / size.y] : Array(2).fill(Math.min(across, height / size.y))
+  // A bridge lies along z, as the pack's, the stone one with its arch down in the river bed; others stand on the ground.
+  const isBridge = name === 'building_bridge_A' || name === 'footbridge'
+  const lying = isBridge && size.x > size.z ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
+  const sunk = name === 'building_bridge_A' ? -0.75 : 0
   const middle = box.getCenter(new THREE.Vector3())
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
-  const placing = new THREE.Matrix4().makeScale(wide, tall, wide).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
+  const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(wide, tall, wide)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
   const material = meshes[0].material as THREE.MeshStandardMaterial
   // Rodin's materials are two-sided; the village's are not, and the backs of walls are never seen.
   material.side = THREE.FrontSide
   // Matte: Rodin's maps make parts of metal, which with nothing to reflect come out black. Everything is painted wood and stone.
   Object.assign(material, { metalness: 0, metalnessMap: null, roughness: 0.85, roughnessMap: null })
   // Rodin paints in the dim light of a dusk; among the pack's bright colours, a little lighter.
-  material.color.multiplyScalar(1.15)
+  material.color.multiplyScalar(1.3)
   // And a fill light of its own colours, so that its shaded sides are not black among the pack's bright ones.
-  Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.3 })
-  const shared = LIT.test(name) ? lit(material) : snowCapped(material)
+  Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.5 })
+  const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material))
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })
   // The windmill: its tower, and its sails on a hub that turns about the axis they face.

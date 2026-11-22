@@ -366,6 +366,12 @@ export class World {
     this.lookAt(centre, this.distanceFor(width))
   }
 
+  /** Look at the map from the side `towards` points to, seen from the middle, tilted down as always. */
+  lookFrom(towards: THREE.Vector3) {
+    const heading = Math.atan2(towards.x, towards.z)
+    this.bearing.set(Math.sin(heading) * Math.sin(TILT), Math.cos(TILT), Math.cos(heading) * Math.sin(TILT))
+  }
+
   /**
    * Arrive over the village: from as high as the view goes, a little to one side, the camera comes down and round to
    * `centre` with `width` in view, as a game opens on its map. A press, a key or the wheel lands at once; someone who

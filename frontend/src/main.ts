@@ -57,7 +57,9 @@ async function start() {
   })
   // Only once everything is there: until then, this is also where a failure is told.
   document.getElementById('loading')!.remove()
-  // The village opens as a game does on its map: the camera comes down over it.
+  // The village opens as a game does on its map: the camera comes down over it, on the side the warehouse's doors open
+  // to, the chapel's, so that the warehouse is seen from the front.
+  world.lookFrom(toWorld(site.village.church).sub(toWorld(site.village.warehouse)))
   world.arrive(site.stage.centre, site.stage.width, site.width)
 }
 

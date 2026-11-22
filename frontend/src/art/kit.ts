@@ -67,6 +67,9 @@ export function setLifts(heights: Map<string, number>) {
   heights.forEach((height, key) => lifts.set(key, height))
 }
 
+/** How high a hexagon's ground stands, above or below the village's. */
+export const liftOf = ({ q, r }: Hex) => lifts.get(`${q},${r}`) ?? 0
+
 /**
  * Where a hexagon is in the 3D world: hexagons are 2 wide, rows are 1.73 apart, the ground is at height 0,
  * or higher on a terrace; `height` is above that ground.
@@ -118,7 +121,7 @@ export class Crowd {
   /** A shared `material` replaces that of the models: this is how the trees sway. */
   constructor(
     private readonly castsShadows: boolean,
-    private readonly material?: THREE.Material,
+    private readonly material?: THREE.Material | ((own: THREE.Material) => THREE.Material),
   ) {}
 
   /** A `tint` colours this copy alone, over the model's own colours. */
@@ -144,7 +147,8 @@ export class Crowd {
     const group = new THREE.Group()
     for (const [key, places] of this.places) {
       const model = models.get(key.split(' ')[0]) as THREE.Mesh
-      const copies = new THREE.InstancedMesh(model.geometry, this.material ?? model.material, places.length)
+      const material = typeof this.material === 'function' ? this.material(model.material as THREE.Material) : (this.material ?? model.material)
+      const copies = new THREE.InstancedMesh(model.geometry, material, places.length)
       places.forEach(({ place, tint }, index) => {
         copies.setMatrixAt(index, place)
         if (tint) copies.setColorAt(index, tint)

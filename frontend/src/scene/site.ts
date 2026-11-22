@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { downriver, hexOf, keyOf, layoutVillage, noise, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
+import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, noise, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
@@ -14,6 +14,7 @@ import type { Workshop } from './growth'
 import { warehouseAt } from './pile'
 import type { World } from './world'
 import { isStill } from './stillness'
+import { addPropellers, addWaterWheels } from './motion'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
@@ -26,8 +27,8 @@ export const REVIEW_SCALE = 1.9
 const CHURCH_SCALE = 2
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
 
-/** A workshop stands on a terrace of rock at least this high, higher by steps of this much: four heights in all. */
-const [TERRACE_LOW, TERRACE_STEP] = [0.35, 0.25]
+/** The village is perched: beyond its last street the land falls away by this much a hexagon, this many times. */
+const [DROP, DROPS] = [0.55, 4]
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
@@ -62,14 +63,16 @@ export function buildSite(world: World, project: Project): Site {
   const edge = Math.min(-all.min.x, all.max.x, -all.min.z, all.max.z)
   const radius = edge - MIST_EDGE - SEEN_THROUGH
 
-  // The workshops stand on terraces of rock, each its own height, their lots with them: the village is in relief.
-  // Everything placed on those hexagons rises with them.
-  const terraces = new Map<string, number>()
-  for (const [taskType, { spot }] of layout.village.departments) {
-    const height = TERRACE_LOW + TERRACE_STEP * Math.floor(noise(spot, 31) * 4)
-    for (const hex of [spot, ...(layout.village.yards.get(taskType) ?? [])]) terraces.set(keyOf(hex), height)
+  // The village is perched on its rock: beyond its last street the forest falls away in steps, the further the lower.
+  // Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the fields,
+  // the mill, the pad, the dock) stays at the height of the village, and stands out over the forest.
+  const drops = new Map<string, number>()
+  const { church, reach } = layout.village
+  for (const [key, kind] of layout.tiles) {
+    const beyond = distance(hexOf(key), church) - reach
+    if (beyond > 0 && kind === 'grass') drops.set(key, -Math.min(DROPS, beyond) * DROP)
   }
-  setLifts(terraces)
+  setLifts(drops)
 
   world.keep(() => {
     // The cascade falls where it is seen, short of the mist.
@@ -86,6 +89,7 @@ export function buildSite(world: World, project: Project): Site {
     const colours: { at: THREE.Vector3; color: string }[] = []
     const flames: THREE.Object3D[] = []
     const lamps: THREE.Vector3[] = []
+    const propellers: THREE.Vector3[] = []
     {
       const { village } = layout
       const { departments } = project
@@ -97,7 +101,9 @@ export function buildSite(world: World, project: Project): Site {
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
         const building = buildingFor(departments.map((each) => each.taskType), nth)
-        const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
+        // No two workshops of a kind are quite the same paint: warmer, cooler, paler, from one to the next.
+        const paint = new THREE.Color(0.92 + 0.16 * noise(spot, 41), 0.92 + 0.14 * noise(spot, 42), 0.9 + 0.16 * noise(spot, 43))
+        const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH, 1, paint)
         const turn = Math.atan2(door.x - at.x, door.z - at.z)
         // The lots it may spread onto are woods until it does: two trees on each, cleared when it grows over them.
         const yard = village.yards.get(taskType) ?? []
@@ -111,15 +117,22 @@ export function buildSite(world: World, project: Project): Site {
         workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
         // Its yard: things of the trade on both sides of the building and behind it, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
-        const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86), ahead.clone().multiplyScalar(-0.84)]
+        const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86), ahead.clone().multiplyScalar(-0.84), across.clone().multiplyScalar(0.6).addScaledVector(ahead, -0.62), across.clone().multiplyScalar(-0.6).addScaledVector(ahead, -0.62)]
         corners.forEach((corner, index) => {
           const thing = props[(nth * 3 + index * 2) % props.length]
           things.push([buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4), 1.4])
         })
         // Its lot is edged in its colour, on the ground of its land.
         things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color)), 1])
+        // A wooden fence round the edge of its terrace, but where its door opens and where its lots go on.
+        const open = new Set([keyOf(gate), ...yard.map(keyOf)])
+        DIRECTIONS.forEach((step, direction) => {
+          if (!open.has(keyOf({ q: spot.q + step.q, r: spot.r + step.r }))) buildings.add('fence_wood_straight', at, direction - 3)
+        })
         buildings.add('paving', at, 0, 1, new THREE.Color(ground))
         lamps.push(toWorld(spot, 0.6))
+        // One workshop in two has a propeller turning on its roof.
+        if (noise(spot, 51) < 0.5) propellers.push(toWorld(spot, heightOf(building) * 0.97).add(nudge))
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
@@ -164,6 +177,11 @@ export function buildSite(world: World, project: Project): Site {
       // The open-air review, facing the church; the campfire and the canoe: asleep until the village comes to life.
       const review = toWorld(village.tent)
       buildings.add('screen', review, Math.atan2(middle.x - review.x, middle.z - review.z) / SIXTH, REVIEW_SCALE)
+      // Round its screen, red curtains on a carved frame, and benches.
+      const curtains = world.add(new THREE.Group().add(copyOf('cinema').translateZ(-0.47)))
+      curtains.position.copy(review)
+      curtains.rotation.y = Math.atan2(middle.x - review.x, middle.z - review.z)
+      curtains.scale.setScalar(REVIEW_SCALE)
       flames.push(world.add(flame(toWorld(village.fire))))
       // A little steam robot sweeps round the campfire, all day long; kept still, it stands where it was.
       const robot = world.add(copyOf('robot'))
@@ -178,6 +196,8 @@ export function buildSite(world: World, project: Project): Site {
       // The campfire lights the plaza: for good, so that the light of the scene, and its shaders, never change.
       world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(village.fire, 0.5))
       digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
+      addWaterWheels(world, village.canals)
+      addPropellers(world, propellers)
       const boat = world.add(CANOE.clone())
       boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
       // It lies along the river, as it will leave: the canoe is drawn lying west to east.
