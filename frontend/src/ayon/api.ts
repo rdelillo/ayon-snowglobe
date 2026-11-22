@@ -182,6 +182,18 @@ export function fetchPublishesById(session: Session, project: string, ids: strin
   return fetchPublishes(session, project, { conditions: [] }, ids)
 }
 
+/** The most versions read to learn the chain of the workshops, whatever their day. */
+const MOST_FOR_CHAIN = 300
+
+/** The chain of the workshops as the latest versions tell it, whatever their day: each task type, and those whose work it used. */
+export async function fetchChain(session: Session, project: string): Promise<Map<string, Set<string>>> {
+  const chain = new Map<string, Set<string>>()
+  for (const { taskType, inputs } of await fetchPublishes(session, project, { conditions: [] }, undefined, MOST_FOR_CHAIN)) {
+    if (taskType && inputs.length) inputs.forEach((input) => chain.set(taskType, (chain.get(taskType) ?? new Set()).add(input)))
+  }
+  return chain
+}
+
 /** The most workfiles read in one request: the latest saved, enough for every session of a busy half hour. */
 const MOST_WORKFILES = 200
 
@@ -269,12 +281,12 @@ interface VersionNode {
  * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
  * A project that publishes more than that in a day shows its 1000 latest versions only.
  */
-async function fetchPublishes(session: Session, project: string, filter: { conditions: object[] }, ids?: string[]): Promise<Publish[]> {
+async function fetchPublishes(session: Session, project: string, filter: { conditions: object[] }, ids?: string[], most = MOST_PUBLISHES): Promise<Publish[]> {
   const data = await query<{ project: { versions: { edges: { node: VersionNode }[] } } }>(
     session,
     `query ($project: String!, $ids: [String!], $filter: String) {
       project(name: $project) {
-        versions(ids: $ids, filter: $filter, last: ${MOST_PUBLISHES}, sortBy: "createdAt") {
+        versions(ids: $ids, filter: $filter, last: ${most}, sortBy: "createdAt") {
           edges { node {
             id name version author status createdAt attrib
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }

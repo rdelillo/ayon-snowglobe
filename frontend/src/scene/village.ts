@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchVersionDetails, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
+import { fetchChain, fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchVersionDetails, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -250,6 +250,8 @@ export class VillageLife {
   private countAsks = 0
   /** The workfiles of the project saved last: who works where. */
   private workfiles: Workfile[] = []
+  /** The chain of the workshops as AYON's latest versions tell it, whatever their day: each task type, and those it used. */
+  private chain = new Map<string, Set<string>>()
   /** Where each sign floats: over its building, which grows. */
   private readonly signSpots = new Map<string, THREE.Vector3>()
   private growth!: Growth
@@ -297,6 +299,13 @@ export class VillageLife {
       // The server's own words, for the church: never in the way of the village.
       instanceAsked ??= fetchInstance(session).catch(() => undefined)
       void instanceAsked.then((instance) => (this.instance = instance))
+      // The chain of the workshops is known even on a day nobody published: its arcs show all the same.
+      void fetchChain(session, village.project)
+        .then((chain) => {
+          this.chain = chain
+          this.pointed = undefined
+        })
+        .catch(() => {})
       if (this.hasLeft) return
       // How many versions each workshop made up to the span, those the span lists after it: its size is all it ever made.
       void this.countUpTo('lte', village.since)
@@ -737,8 +746,9 @@ export class VillageLife {
       // show its place in the chain: from the workshops whose work it used, to those that used its work, over the span shown.
       const shapes = () => {
         const { publishes } = today()
-        const suppliers = new Set(publishes.filter(holds).flatMap((publish) => publish.inputs))
-        const users = new Set(publishes.filter((publish) => publish.inputs.includes(taskType)).map((publish) => publish.taskType ?? ''))
+        // The chain as the span tells it, and as the latest versions told it: the arcs show even on a day without versions.
+        const suppliers = new Set([...publishes.filter(holds).flatMap((publish) => publish.inputs), ...(this.chain.get(taskType) ?? [])])
+        const users = new Set([...publishes.filter((publish) => publish.inputs.includes(taskType)).map((publish) => publish.taskType ?? ''), ...[...this.chain].filter(([, used]) => used.has(taskType)).map(([user]) => user)])
         const others = (taskTypes: Set<string>) => [...taskTypes].filter((other) => other !== taskType && this.roofs.has(other))
         const link = (from: string, to: string) => ({ from: this.roofs.get(from)!, to: this.roofs.get(to)! })
         // As tall as its roof, which grows with it: a click on it is on the workshop.
