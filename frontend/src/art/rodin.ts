@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { PAD_TOP } from './figures'
 import { register, snowCapped } from './kit'
 
 /**
@@ -48,8 +49,11 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['building_windbakery_yellow', 'windbakery', 1.7, 2.2],
   ['building_townhouse_yellow', 'townhouse', 1.3, 2.7],
   // The plaza.
-  ['chapel', 'chapel', 1.15, 1.9],
-  ['warehouse', 'warehouse', 1.6, 1.4],
+  // The chapel of the light slate roof, as tall as the dark one it replaces; the warehouse, the largest house of the plaza.
+  ['chapel', 'chapel_light', 1.23, 1.9],
+  ['warehouse', 'warehouse', 2.2, 1.9],
+  // The landing pad: a disc of cream stone with a brass compass rose, a windsock on a pole in its middle.
+  ['landing_pad', 'landing_pad', 1.8, 1.8],
   // The open-air review: red curtains round the screen, benches about it.
   ['cinema', 'cinema', 1.6, 1.7],
   // The stone bridge where the road crosses the river, its arch sunk into the river bed as the pack's.
@@ -90,6 +94,8 @@ const LIT = /^(building_|chapel|warehouse|quarry)/
 /** What a piece is, for its colours: a building, a tree, or a prop. */
 type Kind = 'building' | 'tree' | 'prop'
 const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry)/
+/** How much of the landing pad's file is its disc of stone, of its whole height: the rest is the pole and its windsock. */
+const PAD_DISC = 0.217
 const TREES = new Set(['oldfir', 'firtrio'])
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
@@ -169,7 +175,8 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const thin = Math.min(across, FENCE_THICK / Math.min(size.x, size.z))
   const scale = !isFence ? new THREE.Vector3(wide, tall, wide) : size.x > size.z ? new THREE.Vector3(across, height / size.y, thin) : new THREE.Vector3(thin, height / size.y, across)
   const lying = (isBridge || isFence) && size.x > size.z ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
-  const sunk = name === 'building_bridge_A' ? -0.75 : 0
+  // The landing pad's thick disc is let into the ground: its top is where a parachute puts its load down.
+  const sunk = name === 'building_bridge_A' ? -0.75 : name === 'landing_pad' ? PAD_TOP - PAD_DISC * size.y * wide : 0
   const middle = box.getCenter(new THREE.Vector3())
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
   const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))

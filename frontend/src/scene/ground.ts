@@ -24,6 +24,8 @@ export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 
 /** What lightens the pack's dark earth into the packed earth of a plaza. */
 const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
+/** The pack's patch of earth is smaller than a hexagon: drawn this much larger, the patches of the plaza run into one another. */
+const PLAZA_FILL = 1.2
 /** What turns it into the pale stone floor of the quarry, and what lies on that floor. */
 const QUARRY_FLOOR = new THREE.Color(1.5, 1.75, 1.9)
 const QUARRIED = ['resource_stone', 'rock_single_B', 'rock_single_D']
@@ -34,7 +36,8 @@ export const plazaMiddle = { value: new THREE.Vector2() }
 
 /**
  * The plaza's own stones: pale cream, laid in rings about its middle, each ring cut in stones of about the same length,
- * a darker band every third ring. It replaces the flagstones' cells and colour, and keeps their joints.
+ * a darker band every third ring, and a thin ring of brass round the chapel. It replaces the flagstones' cells and
+ * colour, and keeps their joints.
  */
 const PLAZA_RINGS = `
       {
@@ -47,6 +50,9 @@ const PLAZA_RINGS = `
       vec3 cream = mix(vec3(0.93, 0.87, 0.76), vec3(0.85, 0.78, 0.66), own.x) * (mod(floor(ring), 3.0) == 2.0 ? 0.82 : 1.0);
       vec3 joints = cream * 0.62;
       diffuseColor.rgb = mix(joints, cream, smoothstep(0.03, 0.09, seam));
+      // A thin ring of brass is let into the stones round the chapel, where its fifth ring ends.
+      float brass = 1.0 - smoothstep(0.06, 0.1, abs(ring - 5.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.52, 0.28), brass);
       }
 `
 
@@ -198,8 +204,9 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
       // No two meadows are quite as bright: the land is a patchwork, not a wallpaper.
       ground.add('hex_grass', at, 0, 1, new THREE.Color().setScalar(0.95 + 0.1 * noise(hex, 9)))
       // Beaten earth all over the plaza: a hub of roads would draw a star.
-      // The plaza is packed earth, lighter than the pack's: of a kind with the roads.
-      if (kind === 'plaza') plaza.add('building_dirt', at, 0, 1, PACKED_EARTH)
+      // The plaza is packed earth, lighter than the pack's: of a kind with the roads. Its patches are laid a little
+      // large, so that they meet: one floor of stone from curb to curb, no grass between its hexagons.
+      if (kind === 'plaza') plaza.add('building_dirt', at, 0, PLAZA_FILL, PACKED_EARTH)
       // The fields at the end of the road are the floor of the quarry: bare stone where the mountain was cut away,
       // and on each a block or a pile of cut stone, waiting for the cart.
       if (kind === 'field') {

@@ -77,7 +77,7 @@ export const PAVING = figure([[new THREE.CircleGeometry(0.96, 6, Math.PI / 6).ro
 
 /**
  * The open-air review: a screen on two posts at the back, standing on the ground; two benches for the audience before it;
- * and at the front, facing the screen, a raised stage with the projector on it, where the reviewers sit.
+ * and at the front, facing the screen, a raised stage where the reviewers sit. The projector is in the chapel's belfry.
  * It faces south, as the pack's models do. The canvas is at `CANVAS` (its middle, in the figure's own space)
  * and `CANVAS_SIZE` wide and high.
  */
@@ -89,8 +89,6 @@ export const SCREEN = figure([
   [new THREE.BoxGeometry(1.22, 0.72, 0.03), CREAM, 0, 0.98, -0.47],
   [new THREE.BoxGeometry(STAGE.width, STAGE.height, STAGE.depth), BARK, 0, STAGE.height / 2, STAGE.z],
   [new THREE.BoxGeometry(0.9, 0.07, 0.13), LEATHER, 0, STAGE.height + 0.035, 0.7],
-  [new THREE.CylinderGeometry(0.025, 0.03, 0.3, 6), LEATHER, 0, 0.33, 0.52],
-  [new THREE.BoxGeometry(0.16, 0.12, 0.2), 0x3a3a44, 0, 0.52, 0.52],
 ])
 
 /** A fox, facing south: orange body, white-tipped tail, pointed ears. It is rarely seen. */

@@ -4,7 +4,7 @@ import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
-import { CANOE, LANTERN_HEIGHT, PAD_TOP } from '../art/figures'
+import { CANOE, LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
@@ -28,9 +28,11 @@ const CANOE_SCALE = 2
 const UP = new THREE.Vector3(0, 1, 0)
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
-/** The chapel is drawn this much larger than its piece, perched on its rock, and wears this star on its spire. */
+/** The chapel is drawn this much larger than its piece, and wears this star on its spire. */
 export const CHURCH_SCALE = 2
-const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
+/** The review's projector shines from the belfry, this far up the chapel. */
+export const BELFRY = 0.66
+const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.1), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
 
 /** The village lies in a valley: beyond its last street the forest rises by this much a hexagon, this many times. */
 const [RISE, RISES] = [0.45, 5]
@@ -61,6 +63,42 @@ const YARD_SIZE = 1.4
 const [ROBOT_ROUND, ROBOT_REST_S, ROBOT_WALKS] = [0.62, 12, 0.3]
 /** The one cat of the village sleeps on its barrels on the first small square, drawn this much larger than its piece. */
 const CAT_SIZE = 1.5
+
+/**
+ * The plaza is edged with a low curb of pale stone, a line of brass let into its top: this wide and high, a step above
+ * the paving it holds in, one length to a side of a hexagon, a little more so that the lengths meet at the corners.
+ * It is open to the streets and the doors.
+ */
+const CURB = { wide: 0.12, high: 0.15, brass: 0.03 }
+const CURB_STONE = new THREE.Mesh(new THREE.BoxGeometry(CURB.wide, CURB.high, HEX_REACH + CURB.wide * 0.58).translate(0, CURB.high / 2, 0), new THREE.MeshStandardMaterial({ color: 0xd9ccb2, roughness: 0.9 }))
+const CURB_BRASS = new THREE.Mesh(new THREE.BoxGeometry(CURB.brass, 0.012, HEX_REACH).translate(0, CURB.high, 0), new THREE.MeshStandardMaterial({ color: 0xb8975a, roughness: 0.55 }))
+/** What the plaza is open to: its own stones, the streets and the bridge. */
+const PLAZA_OPENS: Ground[] = ['plaza', 'road', 'bridge']
+/**
+ * Two benches face the chapel from quiet corners of the plaza, a fir of the village behind each: drawn this much
+ * larger than their pieces, the bench this far inside the corner of the curb, the fir this far outside it, on the grass.
+ */
+const PLAZA_SEAT = { bench: 1.9, fir: 1.45, benchIn: 0.4, firOut: 0.3 }
+
+/** The chapel turns its back to the warehouse: its porch, under the spire, faces the open side of the plaza. */
+const churchTurn = ({ church, warehouse }: { church: Hex; warehouse: Hex }) => (toWorld(warehouse).z > toWorld(church).z ? Math.PI : 0)
+
+/** The tip of the chapel's spire, in the piece's own space: the spire stands over the porch, not over the middle of the roof. */
+let spire: THREE.Vector3 | undefined
+function spireTip(): THREE.Vector3 {
+  if (!spire) {
+    const points = (copyOf('chapel') as THREE.Mesh).geometry.getAttribute('position')
+    spire = new THREE.Vector3(0, -Infinity, 0)
+    for (let nth = 0; nth < points.count; nth++) if (points.getY(nth) > spire.y) spire.fromBufferAttribute(points, nth)
+  }
+  return spire.clone()
+}
+
+/** Where the spire of a village's chapel is, `share` of the way up it: its tip, unless told otherwise. */
+export function spireOf(village: { church: Hex; warehouse: Hex }, share = 1): THREE.Vector3 {
+  const up = spireTip().multiply(new THREE.Vector3(CHURCH_SCALE, CHURCH_SCALE * share, CHURCH_SCALE))
+  return up.applyAxisAngle(UP, churchTurn(village)).add(toWorld(village.church))
+}
 
 /** The points of a model that are no higher than a fence: what a fence must keep clear of. Measured once a model. */
 const walls = new Map<string, THREE.Vector3[]>()
@@ -235,16 +273,16 @@ export function buildSite(world: World, project: Project): Site {
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
-      // The church is the landmark: a chapel twice the size of a workshop, perched on a rock with stairs winding up it,
-      // a golden star turning on its spire, seen from all over the village.
+      // The church is the landmark: a chapel twice the size of a workshop, in the middle of the plaza, a golden star
+      // turning on its spire, seen from all over the village.
       const church = copyOf('chapel')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
-      star.position.y = heightOf('chapel') + 0.1
+      star.position.copy(spireTip()).y += 0.1
       stars.push(star)
       // The star is the church's own: it springs with it.
       church.add(star)
       church.scale.setScalar(CHURCH_SCALE)
-      // Sunk a little into its rock, which is not quite flat on top.
+      church.rotation.y = churchTurn(village)
       const landmark = world.add(new THREE.Group().add(church))
       landmark.position.copy(toWorld(village.church))
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
@@ -269,15 +307,46 @@ export function buildSite(world: World, project: Project): Site {
         const hedged = kinds.flatMap((kind, direction) => (['road', 'plaza', 'bridge'].includes(kind) || lots.has(keyOf(step(square, direction))) ? [] : [direction]))
         if (hedged.length >= FENCE_LEAST) for (const direction of hedged) buildings.add('fence_hedge', at.clone().addScaledVector(sideOf(direction), FENCE_OUT), direction)
       })
-      // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.
-      const pad = world.add(landingPad())
-      pad.position.copy(toWorld(village.pad.spot))
-      // Its windsock turns a little and fills with the wind, as the workshops' sails do.
-      const sock = pad.getObjectByName('sock')!
-      world.onFrame((seconds) => {
-        const wind = windAt(seconds)
-        sock.rotation.set(0, 0.25 * Math.sin(seconds * 0.2), -0.9 + 0.8 * wind)
-      })
+      // The plaza is the heart of the village: a curb of pale stone runs round it, open to the streets and to the
+      // doors that give on it.
+      const kindOf = (hex: Hex) => layout.tiles.get(keyOf(hex)) ?? 'grass'
+      const doorsOnPlaza = new Set([...village.departments.values()].map(({ spot, gate }) => `${keyOf(gate)} ${keyOf(spot)}`))
+      const isCurbed = (from: Hex, to: Hex) => !PLAZA_OPENS.includes(kindOf(to)) && !doorsOnPlaza.has(`${keyOf(from)} ${keyOf(to)}`)
+      const paved = [...layout.tiles].filter(([, kind]) => kind === 'plaza').map(([key]) => hexOf(key))
+      const edges = paved.flatMap((hex) => DIRECTIONS.flatMap((_, direction) => (isCurbed(hex, step(hex, direction)) ? [{ hex, direction }] : [])))
+      for (const { geometry, material } of [CURB_STONE, CURB_BRASS]) {
+        const curb = world.add(new THREE.InstancedMesh(geometry, material, edges.length))
+        edges.forEach(({ hex, direction }, nth) => curb.setMatrixAt(nth, new THREE.Matrix4().makeRotationY(direction * SIXTH).setPosition(toWorld(hex).addScaledVector(sideOf(direction), 1))))
+        curb.castShadow = curb.receiveShadow = true
+      }
+      // Two benches face the chapel from quiet corners of the plaza, where two lengths of curb meet: a corner that
+      // points out of it, or one where the grass comes into it between two of its hexagons. Not by the warehouse, and
+      // away from each other. Behind each, on the grass, a fir of the village: an old one, three young ones.
+      const corners = neighbours(village.church)
+        .filter((hex) => keyOf(hex) !== keyOf(village.warehouse))
+        .flatMap((hex) =>
+          DIRECTIONS.flatMap((_, direction) => {
+            const [one, other] = [step(hex, direction), step(hex, (direction + 1) % 6)]
+            const isPaved = (each: Hex) => kindOf(each) === 'plaza'
+            // Both lengths of curb that meet there: its own two, or its own and its neighbour's on the plaza.
+            const isQuiet = isPaved(one) ? false : isPaved(other) ? keyOf(other) !== keyOf(village.warehouse) && isCurbed(hex, one) && isCurbed(other, one) : isCurbed(hex, one) && isCurbed(hex, other)
+            return isQuiet ? [toWorld(hex).addScaledVector(sideOf(direction + 0.5), HEX_REACH)] : []
+          }),
+        )
+      const taken = [warehouseAt(village)]
+      for (const fir of ['oldfir', 'firtrio']) {
+        // The corner furthest from the warehouse, then the one furthest from it and from the first.
+        const clear = (corner: THREE.Vector3) => Math.min(...taken.map((thing) => thing.distanceTo(corner)))
+        const corner = corners.sort((one, other) => clear(other) - clear(one))[0]
+        if (!corner || clear(corner) < 2) break
+        taken.push(corner)
+        const inwards = middle.clone().sub(corner).setY(0).normalize()
+        buildings.add(fir, corner.clone().addScaledVector(inwards, -PLAZA_SEAT.firOut), taken.length, PLAZA_SEAT.fir)
+        buildings.add('bench', corner.clone().addScaledVector(inwards, PLAZA_SEAT.benchIn), Math.atan2(inwards.x, inwards.z) / SIXTH, PLAZA_SEAT.bench)
+      }
+      // The landing pad, out of the village: a disc of cream stone, a brass compass rose let into it, its windsock
+      // on a pole in the middle.
+      buildings.add('landing_pad', toWorld(village.pad.spot))
       // The render farm is a quarry in the mountain: its back to the highest ground about it, into which its rock runs,
       // its yard open to the road that comes to it.
       const [farm, road] = [toWorld(village.mill.spot), toWorld(village.mill.gate)]
@@ -372,42 +441,4 @@ function windingWheel(): THREE.Group {
   for (const part of wheel.children) part.castShadow = true
   wheel.position.copy(WHEEL_AT)
   return Object.assign(wheel, { name: 'wheel' })
-}
-
-// The landing pad's shapes and colours, made once.
-const PAD_STONE = new THREE.MeshStandardMaterial({ color: 0x9a9488, flatShading: true })
-const PAD_PAINT = new THREE.MeshStandardMaterial({ color: 0xffd75e, flatShading: true })
-const [PAD_BASE, PAD_RING, PAD_MARK] = [
-  new THREE.CylinderGeometry(0.85, 0.9, PAD_TOP, 6).translate(0, PAD_TOP / 2, 0),
-  new THREE.RingGeometry(0.45, 0.58, 24).rotateX(-Math.PI / 2).translate(0, PAD_TOP + 0.005, 0),
-  new THREE.CircleGeometry(0.14, 16).rotateX(-Math.PI / 2).translate(0, PAD_TOP + 0.005, 0),
-]
-
-const [SOCK_WOOD, SOCK_FAWN, SOCK_CREAM] = [0xb08a5e, 0xb9814f, 0xf4ead8].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide }))
-const SOCK_SCALE = 1.25
-const SOCK_POLE = new THREE.CylinderGeometry(0.025, 0.03, 0.8, 6).translate(0, 0.4, 0)
-/** Three stripes of a cone lying along x, wide at the pole, narrowing away from it. */
-const SOCK_STRIPES = [0, 1, 2].map((nth) =>
-  // Turned a quarter, its top lies towards the pole: the wider end.
-  new THREE.CylinderGeometry(0.07 - 0.015 * nth, 0.07 - 0.015 * (nth + 1), 0.12, 8, 1, true)
-    .rotateZ(Math.PI / 2)
-    .translate(0.06 + 0.12 * nth, 0, 0),
-)
-
-/** Where parachutes come down: a round of stone, a ring and a dot painted on it, and a windsock on its pole by the edge. */
-function landingPad(): THREE.Group {
-  const base = new THREE.Mesh(PAD_BASE, PAD_STONE)
-  base.receiveShadow = true
-  const pole = new THREE.Mesh(SOCK_POLE, SOCK_WOOD)
-  pole.position.set(0.7, PAD_TOP, 0)
-  // The sock hangs from the top of the pole, its stripes in turn, along its own length.
-  const sock = new THREE.Group()
-  sock.name = 'sock'
-  sock.position.set(0.7, PAD_TOP + 0.75, 0)
-  SOCK_STRIPES.forEach((stripe, nth) => sock.add(new THREE.Mesh(stripe, nth % 2 ? SOCK_CREAM : SOCK_FAWN)))
-  for (const part of [pole, ...sock.children]) part.castShadow = true
-  // Larger than life, to be seen from the village, as the canoe is.
-  for (const part of [pole, sock]) part.scale.setScalar(SOCK_SCALE)
-  sock.position.y = PAD_TOP + 0.75 * SOCK_SCALE
-  return new THREE.Group().add(base, new THREE.Mesh(PAD_RING, PAD_PAINT), new THREE.Mesh(PAD_MARK, PAD_PAINT), pole, sock)
 }

@@ -40,6 +40,12 @@ describe('a village', () => {
     for (const step of DIRECTIONS) expect(['lawn', 'plaza']).toContain(groundAt(land, { q: plan.tent.q + step.q, r: plan.tent.r + step.r }))
   })
 
+  it.each([0, 1, 2, 3, 4])('keeps the ground behind the warehouse free of workshops and streets (seed %i)', (seed) => {
+    const { land, village: { church, warehouse } } = village(16, seed)
+    const behind = { q: 2 * warehouse.q - church.q, r: 2 * warehouse.r - church.r }
+    expect(['lawn', 'plaza']).toContain(groundAt(land, behind))
+  })
+
   it.each([8, 16, 30])('lines %i departments along winding streets, ending at doors and squares', (count) => {
     const { land, village: { church, departments, squares, reach } } = village(count)
     const roads = [...land.roads.keys()].map(hexOf).filter((hex) => distance(hex, church) > 1 && distance(hex, church) <= reach)

@@ -5,8 +5,11 @@ import type { Hex } from '../model/layout'
 import { PILE_MOST, PILE_SIDE } from '../model/village'
 import type { World } from './world'
 
-/** The warehouse stands back on its hexagon, this far from its middle, away from the church; its pile, in front of it. */
-const [BACK, FRONT] = [0.4, 0.42]
+/**
+ * The warehouse, the largest house of the plaza, stands well back on its hexagon, this far from its middle, away from
+ * the church: its doors are where they were when it was smaller. Its pile is in front of them.
+ */
+const [BACK, FRONT] = [0.7, 0.42]
 
 /** Where the warehouse of a village stands, and where the pile in front of its door does. */
 export function warehouseAt({ warehouse, church }: { warehouse: Hex; church: Hex }): THREE.Vector3 {

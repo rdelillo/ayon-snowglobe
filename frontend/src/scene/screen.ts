@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CANVAS, CANVAS_SIZE } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Hex } from '../model/layout'
-import { REVIEW_SCALE } from './site'
+import { BELFRY, REVIEW_SCALE, spireOf } from './site'
 import type { World } from './world'
 
 /** What is projected: a version, the colour of its department, and its thumbnail if AYON has one. */
@@ -21,10 +21,15 @@ interface Showing {
 
 /** The picture is drawn this many pixels wide; its height follows the canvas. */
 const PICTURE_WIDTH = 512
-/** Where the projector's lens is, on the stage, in the review's own space: the beam goes from there to the canvas. */
-const LENS = new THREE.Vector3(0, 0.52, 0.42)
+/** The beam is a faint warm light, brightest at the lens and fading towards the canvas. */
+const [BEAM_LIGHT, BEAM_AT_LENS, BEAM_AT_CANVAS] = [0xffedc2, 0.024, 0.008]
+/** The lens in the chapel's belfry: a small bright bead, seen while a review is on. */
+const LENS_BEAD = new THREE.SphereGeometry(0.035, 10, 8)
 
-/** The open-air review of a village, seen from close: a picture on its screen and the projector's beam. */
+/**
+ * The open-air review of a village, seen from close: a picture on its screen, and the beam of the projector, which
+ * shines from the belfry of the chapel, over the plaza, onto the canvas.
+ */
 export class Projection {
   private readonly canvas = document.createElement('canvas')
   private readonly texture = new THREE.CanvasTexture(this.canvas)
@@ -32,8 +37,8 @@ export class Projection {
   private readonly review = new THREE.Group()
   private shown = ''
 
-  constructor(world: World, spot: Hex, facing: Hex) {
-    const [at, towards] = [toWorld(spot), toWorld(facing)]
+  constructor(world: World, { tent, church, warehouse }: { tent: Hex; church: Hex; warehouse: Hex }) {
+    const [at, towards] = [toWorld(tent), toWorld(church)]
     this.canvas.width = PICTURE_WIDTH
     this.canvas.height = Math.round((PICTURE_WIDTH * CANVAS_SIZE[1]) / CANVAS_SIZE[0])
     this.texture.colorSpace = THREE.SRGBColorSpace
@@ -44,17 +49,22 @@ export class Projection {
     // The picture lies just in front of the canvas, unlit: it glows as a projection does.
     const picture = new THREE.Mesh(new THREE.PlaneGeometry(...CANVAS_SIZE), new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false }))
     picture.position.copy(CANVAS).setZ(CANVAS.z + 0.02)
-    // The beam: a pale cone from the lens to the canvas, seen while a review is on.
-    const length = LENS.distanceTo(CANVAS)
-    this.beam = new THREE.Mesh(
-      new THREE.ConeGeometry(CANVAS_SIZE[0] * 0.45, length, 4, 1, true).rotateY(Math.PI / 4).rotateX(-Math.PI / 2).translate(0, 0, length / 2),
-      new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    )
-    // Its tip at the lens, its open end on the canvas: turned before it joins the review, in the review's own space.
-    this.beam.position.copy(LENS)
-    this.beam.lookAt(CANVAS)
-    review.add(picture, this.beam)
     world.add(review)
+    review.updateMatrixWorld()
+    // The beam, seen while a review is on: four faint sides from the lens in the belfry to the four corners of the
+    // canvas, in the review's own space. Light adds up: its colour is how bright it is, most at the lens.
+    const lens = review.worldToLocal(spireOf({ church, warehouse }, BELFRY))
+    const [halfWide, halfHigh] = [CANVAS_SIZE[0] / 2, CANVAS_SIZE[1] / 2]
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(CANVAS.x + x * halfWide, CANVAS.y + y * halfHigh, CANVAS.z + 0.02))
+    const sides = corners.flatMap((corner, nth) => [lens, corner, corners[(nth + 1) % 4]])
+    const shape = new THREE.BufferGeometry().setFromPoints(sides)
+    shape.setAttribute('color', new THREE.Float32BufferAttribute(sides.flatMap((point) => Array(3).fill(point === lens ? BEAM_AT_LENS : BEAM_AT_CANVAS)), 3))
+    const light = new THREE.MeshBasicMaterial({ color: BEAM_LIGHT, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+    this.beam = new THREE.Mesh(shape, light)
+    const bead = new THREE.Mesh(LENS_BEAD, new THREE.MeshBasicMaterial({ color: BEAM_LIGHT, toneMapped: false }))
+    bead.position.copy(lens)
+    this.beam.add(bead)
+    review.add(picture, this.beam)
   }
 
   /** Let go of what the screen holds on the graphics card: once the village is left. */

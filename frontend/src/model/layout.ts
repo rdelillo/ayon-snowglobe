@@ -299,6 +299,9 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [church, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
   // Around the review, a lawn: no workshop, lot, street nor tree comes close, so that it stands out.
   for (const hex of neighbours(review)) if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
+  // Behind the warehouse, a lawn too: the largest house of the plaza stands back on its hexagon, and needs the room.
+  const behind = step(plaza[warehouseSide], warehouseSide)
+  if (!land.tiles.has(keyOf(behind))) land.tiles.set(keyOf(behind), 'lawn')
   trace(land, 'road', plaza[reviewSide], [reviewSide])
   // Every side of the plaza leads to the church, and to the sides next to it: one walks round the church, not through it.
   plaza.forEach((hex, side) => {
