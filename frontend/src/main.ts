@@ -1,7 +1,7 @@
 import { loadKit, setSnow } from './art/kit'
 import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
-import { waitForSession } from './ayon/session'
+import { isViewer, waitForSession } from './ayon/session'
 import { offerCinema, offerLight, offerSnow } from './hud/hud'
 import { hourOf, lightAt, setLightMode } from './model/time'
 import type { Span } from './model/span'
@@ -84,7 +84,9 @@ async function start() {
 }
 
 start().catch((error: Error) => {
-  document.querySelector('#loading span')!.textContent = `The village could not load: ${error.message}`
+  // Refused, from viewer.py: the key it was given is the likely cause.
+  const hint = isViewer && /40[13]/.test(error.message) ? ' (check the API key given to viewer.py)' : ''
+  document.querySelector('#loading span')!.textContent = `The village could not load: ${error.message}${hint}`
   // Nothing is loading any more: the wheel stops.
   document.getElementById('loading')!.classList.add('failed')
 })

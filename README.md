@@ -127,6 +127,17 @@ python create_package.py
 Upload `package/village-<version>.zip` in AYON (Settings > Bundles > Install addons), add
 `village` to your bundle, and open a project's Village tab.
 
+## Watch a remote server, read-only
+
+Nothing to install on the server: run the globe from this checkout, against any AYON server.
+
+\
+ uses Python's own library only. It serves the page on http://127.0.0.1:5180 and passes its requests
+on to the server with the key, which never reaches the browser. Only reading goes through: GraphQL queries and GET
+requests; anything else is refused. Comments are not offered. Without live events through this relay, the page asks
+the server for new versions every 15 s and for the whole day every 2 minutes: about one light query every 15 s,
+less than an AYON tab left open.  rebuilds the page first;  and  as usual.
+
 ## How the code is laid out
 
 Data flows one way: AYON, then the model, then the display.

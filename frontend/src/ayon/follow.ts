@@ -18,6 +18,8 @@ const MOMENTS: Record<string, Change['kind'] | undefined> = {
 const BATCH_MS = 1500
 /** ...but during a burst, a tab asks the server at most once per this delay. */
 const COOLDOWN_MS = 2000
+/** Without live events (viewer.py), the server is asked this often for new versions, and this often for the whole day, which tells new statuses; a little before the newest known, not to miss one. */
+const [POLL_NEW_MS, POLL_ALL_MS, POLL_OVERLAP_MS] = [15_000, 120_000, 60_000]
 /** After a failed request, a tab leaves the server alone for this long, then asks once for the whole day. */
 const [RETRY_MS, MOST_RETRY_MS] = [5000, 60_000]
 
@@ -109,6 +111,20 @@ export function followVillage(session: Session, village: Village, onChange: (cha
     const moments = pending.get(id) ?? new Set()
     if (moment) moments.add(moment)
     pending.set(id, moments)
+  }
+
+  // From viewer.py, no live events: the server is asked every so often, lightly for what is new, now and then for all.
+  if (session.remote) {
+    const newest = () => Math.max(village.since, ...village.publishes.map((publish) => publish.publishedAt)) - POLL_OVERLAP_MS
+    const light = setInterval(() => enqueue(async () => record(await fetchPublishesSince(session, village.project, newest()))), POLL_NEW_MS)
+    const whole = setInterval(catchUp, POLL_ALL_MS)
+    catchUp()
+    return () => {
+      stopped = true
+      clearTimeout(retry)
+      clearInterval(light)
+      clearInterval(whole)
+    }
   }
 
   const stopListening = listen(session, village.project, [CREATED, STATUS_CHANGED, DELETED, ACTIVITY], {

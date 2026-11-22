@@ -733,8 +733,9 @@ export class VillageLife {
     this.ledger = { title, holds, isPlace, isWorkshop }
     openLedger({
       picture: this.world.portrait(at),
-      pageOf: (publish) => versionPage(village.project, publish.id),
-      comment: (publish, text) => postComment(session, village.project, publish.id, text),
+      // From viewer.py, AYON's pages are on the remote server, and nothing is written.
+      pageOf: (publish) => `${session.remote ?? ''}${versionPage(village.project, publish.id)}`,
+      comment: session.remote ? undefined : (publish, text) => postComment(session, village.project, publish.id, text),
       onClose: () => {
         this.ledger = undefined
         this.world.gild([])

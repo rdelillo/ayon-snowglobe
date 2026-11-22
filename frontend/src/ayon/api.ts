@@ -155,6 +155,9 @@ export async function fetchFolderPaths(session: Session, project: string, ids: s
   return data.project.folders.edges.map(({ node }) => node.path)
 }
 
+/** The addon's settings as it is installed, without changes: those of server/settings.py. */
+const DEFAULT_SETTINGS = { ingest_task_types: ['Edit'], delivered_statuses: ['Delivered'], sent_back_statuses: ['Retake', 'Changes requested', 'Rejected'], farm_machines: '' }
+
 /** The addon's settings for the project. */
 export async function fetchRules(session: Session, project: string): Promise<Rules> {
   type Settings = {
@@ -164,7 +167,8 @@ export async function fetchRules(session: Session, project: string): Promise<Rul
     farm_machines: string
   }
   const { addonName, addonVersion } = session
-  const settings = await request<Settings>(session, `/api/addons/${addonName}/${addonVersion}/settings/${project}`)
+  // A remote server may not have the addon: its usual settings, then.
+  const settings = session.remote ? DEFAULT_SETTINGS : await request<Settings>(session, `/api/addons/${addonName}/${addonVersion}/settings/${project}`)
   return {
     ingestTaskTypes: settings.ingest_task_types,
     deliveredStatuses: settings.delivered_statuses,

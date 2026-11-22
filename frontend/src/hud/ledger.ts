@@ -10,7 +10,8 @@ interface LedgerActions {
   /** A picture of the place the ledger is of, at its head: a version picked shows its own thumbnail there, when AYON has one. */
   picture: HTMLCanvasElement
   /** Comment on a version; rejects when AYON refuses. */
-  comment: (publish: Publish, text: string) => Promise<void>
+  /** Sends a comment on a version; none when the page only reads, as from viewer.py. */
+  comment?: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
   /** The colour the project gives a status, if any: a dot of it before the status, as in AYON. */
   statusColorOf: (status: string) => string | undefined
@@ -293,7 +294,7 @@ function pick(version?: Publish) {
   const isAnother = version?.id !== picked?.id
   picked = version
   for (const row of rows.querySelectorAll('li')) row.classList.toggle('picked', !!version && row.dataset.id === version.id)
-  form.hidden = !version
+  form.hidden = !version || !actions?.comment
   if (!version) about.hidden = true
   if (!isAnother) return
   // The head of the ledger shows the place again, until the thumbnail of the version picked comes, if AYON has one.
@@ -385,7 +386,7 @@ rows.onpointerleave = () => actions?.onPoint()
 form.onsubmit = async (event) => {
   event.preventDefault()
   const [version, comment] = [picked, text.value.trim()]
-  if (!version || !actions || !comment) return
+  if (!version || !actions?.comment || !comment) return
   text.disabled = send.disabled = true
   note.textContent = 'Sending…'
   try {
