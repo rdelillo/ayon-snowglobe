@@ -40,6 +40,27 @@ const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
 /** What tints a tree's own colour: most stay as they are, some turn yellower, bluer or warmer; in autumn, redder, golder or browner. */
 const TREE_TINTS = (seasonOf(new Date()) === 'autumn' ? [0xffffff, 0xffb8a8, 0xff9c8c, 0xfff2c0, 0xd8c8a8] : [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0]).map((tint) => new THREE.Color(tint))
 
+/** Where the middle of the plaza is, on the ground: its stones are laid in rings about it. Set with the village. */
+export const plazaMiddle = { value: new THREE.Vector2() }
+
+/**
+ * The plaza's own stones: pale cream, laid in rings about its middle, each ring cut in stones of about the same length,
+ * a darker band every third ring. It replaces the flagstones' cells and colour, and keeps their joints.
+ */
+const PLAZA_RINGS = `
+      {
+      vec2 fromMiddle = vGround - uPlazaMiddle;
+      float ring = length(fromMiddle) * 3.2;
+      float around = (atan(fromMiddle.y, fromMiddle.x) / 6.2832 + 0.5) * max(6.0, floor(ring) * 6.0);
+      vec2 inRing = vec2(fract(around), fract(ring));
+      float seam = min(min(inRing.x, 1.0 - inRing.x) * 1.6, min(inRing.y, 1.0 - inRing.y));
+      vec2 own = flagHash(vec2(floor(ring), floor(around)));
+      vec3 cream = mix(vec3(0.93, 0.87, 0.76), vec3(0.85, 0.78, 0.66), own.x) * (mod(floor(ring), 3.0) == 2.0 ? 0.82 : 1.0);
+      vec3 joints = cream * 0.62;
+      diffuseColor.rgb = mix(joints, cream, smoothstep(0.03, 0.09, seam));
+      }
+`
+
 /**
  * Flagstones: large stones of uneven shapes, of the road's own sand a little lighter or darker each, with thin joints,
  * drawn on the ground itself so that they run on from one hexagon to the next. On a road they lie on the pack's
@@ -60,7 +81,9 @@ ${shader.vertexShader}`.replace(
       #endif
       vGround = (modelMatrix * onGround).xz;`,
     )
+    shader.uniforms.uPlazaMiddle = plazaMiddle
     shader.fragmentShader = `varying vec2 vGround;
+uniform vec2 uPlazaMiddle;
 vec2 flagHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 ${shader.fragmentShader}`.replace(
       '#include <color_fragment>',
@@ -88,16 +111,19 @@ ${shader.fragmentShader}`.replace(
       vec3 flag = tone * (0.74 + 0.4 * own.y) * worn * (1.0 - 0.1 * smoothstep(0.0, 0.25, 0.25 - (second - nearest)));
       // Moss grows in some of the joints.
       vec3 mortar = mix(sand * 0.55, vec3(0.32, 0.42, 0.2), step(0.55, flagHash(which + 7.0).x));
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(flag, mortar, joint), earth);`,
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(flag, mortar, joint), earth);
+      ${isPlaza ? PLAZA_RINGS : ''}`,
     )
   }
+  material.customProgramCacheKey = () => (isPlaza ? 'plaza' : 'road')
   pavedMaterials.set(isPlaza, material)
   return material
 }
 
 /** Rodin's trees, of many kinds, grow among the pack's in the forest about the village, as far out as this. */
-const RODIN_TREES = ['oak', 'maple', 'pine', 'birch', 'poplar', 'willow', 'cherry', 'spruce', 'bush', 'umbrellapine', 'goldtree']
-const [RODIN_TREES_WITHIN, RODIN_SHARE] = [30, 0.5]
+const RODIN_TREES = ['oak', 'pine', 'birch', 'poplar', 'willow', 'spruce', 'bush', 'umbrellapine', 'oak', 'pine', ...(seasonOf(new Date()) === 'autumn' ? ['maple', 'goldtree'] : [])]
+/** Within this of the middle, every tree is one of Rodin's: the pack's, of another hand, only grow further out. */
+const RODIN_TREES_WITHIN = 30
 
 /** A material of its own made to sway in the wind, as the pack's trees do: once only. */
 function swayed(material: THREE.Material): THREE.Material {
@@ -233,7 +259,7 @@ export function layLand(world: World, land: Land, within: number, places: Place[
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
         // The forest is thick in the wild; in the village, a grove between the streets and the workshops: now and then
         // one of the pack's, a clump of trees grown together.
-        if (!isOpen && noise(hex, 13) < CLUMPS) trees.add(`trees_${noise(hex, 14) < 0.5 ? 'A' : 'B'}_${noise(hex, 15) < 0.7 ? 'medium' : 'large'}`, at, noise(hex, 16) * 6, 0.85)
+        if (!isOpen && noise(hex, 13) < CLUMPS && at.length() >= RODIN_TREES_WITHIN) trees.add(`trees_${noise(hex, 14) < 0.5 ? 'A' : 'B'}_${noise(hex, 15) < 0.7 ? 'medium' : 'large'}`, at, noise(hex, 16) * 6, 0.85)
         else plant(at.length() < RODIN_TREES_WITHIN ? rodinTrees : undefined, trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE))
       }
     }
@@ -270,7 +296,7 @@ function plant(rodin: Crowd | undefined, trees: Crowd, hex: Hex, at: THREE.Vecto
     const spot = new THREE.Vector3(at.x + Math.cos(bearing) * reach, at.y, at.z + Math.sin(bearing) * reach)
     // No two trees are quite the same green, nor as bright.
     const tint = TREE_TINTS[Math.floor(noise(hex, salt + 5) * TREE_TINTS.length)].clone().multiplyScalar(0.88 + 0.2 * noise(hex, salt + 6))
-    if (rodin && noise(hex, salt + 7) < RODIN_SHARE) {
+    if (rodin) {
       rodin.add(RODIN_TREES[Math.floor(noise(hex, salt + 8) * RODIN_TREES.length)], spot, noise(hex, salt + 3) * 6, 0.8 + 0.5 * noise(hex, salt + 4))
       continue
     }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, noise, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
-import { boundsOf, layLand } from './ground'
+import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
@@ -27,11 +27,11 @@ export const REVIEW_SCALE = 1.9
 const CHURCH_SCALE = 2
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
 
-/** The village is perched: beyond its last street the land falls away by this much a hexagon, this many times. */
-const [DROP, DROPS] = [0.55, 4]
+/** The village lies in a valley: beyond its last street the forest rises by this much a hexagon, this many times. */
+const [RISE, RISES] = [0.45, 5]
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
-const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
+const GROVE: [string, number, number][] = [['oak', -0.35, 0.3], ['pine', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
 
 /** What the life of the village plays with: built once, and always there. */
@@ -63,16 +63,18 @@ export function buildSite(world: World, project: Project): Site {
   const edge = Math.min(-all.min.x, all.max.x, -all.min.z, all.max.z)
   const radius = edge - MIST_EDGE - SEEN_THROUGH
 
-  // The village is perched on its rock: beyond its last street the forest falls away in steps, the further the lower.
+  // The village lies in a valley: beyond its last street the forest rises in steps, the further the higher.
   // Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the fields,
-  // the mill, the pad, the dock) stays at the height of the village, and stands out over the forest.
+  // the mill, the pad, the dock) stays at the height of the village, and runs through the slopes in gorges.
   const drops = new Map<string, number>()
   const { church, reach } = layout.village
   for (const [key, kind] of layout.tiles) {
     const beyond = distance(hexOf(key), church) - reach
-    if (beyond > 0 && kind === 'grass') drops.set(key, -Math.min(DROPS, beyond) * DROP)
+    if (beyond > 0 && kind === 'grass') drops.set(key, Math.min(RISES, beyond) * RISE)
   }
   setLifts(drops)
+  // The plaza's stones are laid in rings about the chapel.
+  plazaMiddle.value.set(toWorld(church).x, toWorld(church).z)
 
   world.keep(() => {
     // The cascade falls where it is seen, short of the mist.
@@ -102,9 +104,7 @@ export function buildSite(world: World, project: Project): Site {
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
         const nudge = new THREE.Vector3((nth % 3) * 0.12 - 0.12, 0, ((nth * 7) % 3) * 0.1 - 0.1)
         const building = buildingFor(departments.map((each) => each.taskType), nth)
-        // No two workshops of a kind are quite the same paint: warmer, cooler, paler, from one to the next.
-        const paint = new THREE.Color(0.92 + 0.16 * noise(spot, 41), 0.92 + 0.14 * noise(spot, 42), 0.9 + 0.16 * noise(spot, 43))
-        const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH, 1, paint)
+        const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
         const turn = Math.atan2(door.x - at.x, door.z - at.z)
         // The lots it may spread onto are woods until it does: two trees on each, cleared when it grows over them.
         const yard = village.yards.get(taskType) ?? []
@@ -154,8 +154,7 @@ export function buildSite(world: World, project: Project): Site {
       church.add(star)
       church.scale.setScalar(CHURCH_SCALE)
       // Sunk a little into its rock, which is not quite flat on top.
-      church.position.y = heightOf('crag') - 0.08
-      const landmark = world.add(new THREE.Group().add(copyOf('crag'), church))
+      const landmark = world.add(new THREE.Group().add(church))
       landmark.position.copy(toWorld(village.church))
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
@@ -194,10 +193,10 @@ export function buildSite(world: World, project: Project): Site {
       // A little steam robot sweeps round the campfire, all day long; kept still, it stands where it was.
       const robot = world.add(copyOf('robot'))
       const fire = toWorld(village.fire)
-      world.onFrame((running) => {
-        const seconds = isStill() ? 0 : running
-        const round = seconds * 0.25
-        robot.position.set(fire.x + Math.cos(round) * 0.9, 0, fire.z + Math.sin(round) * 0.9)
+      let round = 0
+      world.onFrame((seconds, delta) => {
+        if (!isStill()) round += delta * 0.25
+        robot.position.set(fire.x + Math.cos(round) * 0.9, fire.y, fire.z + Math.sin(round) * 0.9)
         // It heads along its round, a little wobbly.
         robot.rotation.y = -round + Math.sin(seconds * 6) * 0.15
       })

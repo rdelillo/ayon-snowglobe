@@ -47,8 +47,6 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['building_townhouse_yellow', 'townhouse', 1.3, 2.7],
   // The plaza.
   ['chapel', 'chapel', 1.15, 1.9],
-  // The rock the chapel is perched on: stretched to the width of a hexagon, whatever its own build.
-  ['crag', 'crag', 2.0, 2.0],
   ['warehouse', 'warehouse', 1.6, 1.4],
   // The open-air review: red curtains round the screen, benches about it.
   ['cinema', 'cinema', 1.6, 1.7],
@@ -70,7 +68,6 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['birch', 'birch', 0.6, 1.2],
   ['poplar', 'poplar', 0.4, 1.45],
   ['willow', 'willow', 0.85, 1.1],
-  ['cherry', 'cherry', 0.75, 1.0],
   ['spruce', 'spruce', 0.55, 1.35],
   ['bush', 'bush', 0.5, 0.35],
   ['umbrellapine', 'umbrellapine', 0.85, 1.2],
@@ -99,6 +96,10 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
 
 /** The pieces whose warm, bright windows light up at night. */
 const LIT = /^(building_|chapel|warehouse)/
+/** What a piece is, for its colours: a building, a tree, or a prop. */
+type Kind = 'building' | 'tree' | 'prop'
+const BUILT = /^(building_|chapel|warehouse|cinema|footbridge)/
+const TREES = new Set(['oak', 'maple', 'pine', 'birch', 'poplar', 'willow', 'spruce', 'bush', 'umbrellapine', 'goldtree'])
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
 export const windowsLit = { value: 0 }
@@ -128,8 +129,11 @@ ${shader.fragmentShader}`.replace(
  * One grading for every piece, so that they look of one hand with each other and with the pack: their pictures read a
  * little softer, as painted in flat colours; colours a little calmer; all in the same warm light.
  */
-function graded(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean): THREE.MeshStandardMaterial {
   const before = material.onBeforeCompile
+  // How much of its own colour each kind keeps, and how much it leans to the village's warm timber: buildings most of
+  // all, so that they match one another; trees keep calm greens.
+  const [keeps, leans] = { building: [0.6, 0.3], tree: [0.62, 0.1], prop: [0.75, 0.15] }[kind]
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -139,10 +143,14 @@ function graded(material: THREE.MeshStandardMaterial): THREE.MeshStandardMateria
       #endif
       {
         float light = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        diffuseColor.rgb = mix(vec3(light), diffuseColor.rgb, 0.8) * vec3(1.05, 1.0, 0.9);
+        vec3 calm = mix(vec3(light), diffuseColor.rgb, ${keeps.toFixed(2)});
+        diffuseColor.rgb = mix(calm, light * vec3(1.12, 0.95, 0.76), ${leans.toFixed(2)}) * vec3(1.04, 1.0, 0.92);
       }`,
     )
   }
+  // three.js tells programs apart by the text of this function, the same for every piece: each kind, lit or not, gets
+  // a program of its own, or one would be drawn with another's.
+  material.customProgramCacheKey = () => `rodin ${kind}${isLit ? ' lit' : ''}`
   return material
 }
 
@@ -157,8 +165,9 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const box = new THREE.Box3().setFromObject(scene)
   const size = box.getSize(new THREE.Vector3())
   const across = width / Math.max(size.x, size.z)
-  // Pieces keep their proportions, but for the rock, which is stretched to fill its hexagon at the height wanted.
-  const [wide, tall] = name === 'crag' ? [across, height / size.y] : Array(2).fill(Math.min(across, height / size.y))
+  // Pieces keep their proportions.
+  const wide = Math.min(across, height / size.y)
+  const tall = wide
   // A bridge lies along z, as the pack's, the stone one with its arch down in the river bed; others stand on the ground.
   const isBridge = name === 'building_bridge_A' || name === 'footbridge'
   const lying = isBridge && size.x > size.z ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
@@ -171,11 +180,15 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   material.side = THREE.FrontSide
   // Matte: Rodin's maps make parts of metal, which with nothing to reflect come out black. Everything is painted wood and stone.
   Object.assign(material, { metalness: 0, metalnessMap: null, roughness: 0.85, roughnessMap: null })
-  // Rodin paints in the dim light of a dusk; among the pack's bright colours, a little lighter.
-  material.color.multiplyScalar(1.3)
-  // And a fill light of its own colours, so that its shaded sides are not black among the pack's bright ones.
-  Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.5 })
-  const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material))
+  const kind: Kind = TREES.has(name) ? 'tree' : BUILT.test(name) ? 'building' : 'prop'
+  // Buildings are painted in the dim light of a dusk: among the pack's bright colours, a little lighter, with a fill
+  // light of their own colours so that their shaded sides are not black. Trees and props keep their own light: lit
+  // up as well, their bright leaves and paints would glare.
+  if (kind === 'building') {
+    material.color.multiplyScalar(1.2)
+    Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.35 })
+  }
+  const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name))
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })
   // A mill: its body, and its sails on a hub that turns about the axis they face.

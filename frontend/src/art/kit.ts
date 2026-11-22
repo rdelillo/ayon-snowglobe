@@ -199,7 +199,10 @@ ${shader.vertexShader}`.replace(
         standing = instanceMatrix * standing;
       #endif
       vSkyward = normalize(mat3(modelMatrix) * facing).y;
-      vHeight = (modelMatrix * standing).y;`,
+      vHeight = (modelMatrix * standing).y;
+      #ifdef USE_INSTANCING
+        vHeight -= (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).y;
+      #endif`,
     )
     shader.fragmentShader = `uniform float uSnow;
 varying float vSkyward;
