@@ -22,7 +22,9 @@ export class Harbour {
     private readonly boat: THREE.Object3D,
     way: THREE.Vector3[],
   ) {
-    this.river = new THREE.CatmullRomCurve3(way, false, 'centripetal')
+    // Under a small glass the river may be too short to sail: the canoe then stays at its mooring.
+    const mooring = way[0] ?? boat.position.clone()
+    this.river = new THREE.CatmullRomCurve3(way.length > 1 ? way : [mooring, mooring.clone().setX(mooring.x + 0.01)], false, 'centripetal')
     this.home = boat.rotation.y
   }
 

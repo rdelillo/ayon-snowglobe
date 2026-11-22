@@ -18,9 +18,17 @@ interface Standing {
 /** A count of versions, as AYON calls them: '1 version', '12 versions'. */
 export const versions = (count: number) => `${count} version${count === 1 ? '' : 's'}`
 
-/** Write what a label over the map says. */
-export function writeCartel(card: HTMLElement, text: string) {
-  card.textContent = text
+/**
+ * Show this much of the name on a workshop's sign, from 0 to 1: it fades with it. With none of it, the sign is `far`:
+ * it keeps only what needs the player (see hud.css).
+ */
+export function showName(sign: HTMLElement, shown: number) {
+  const share = shown.toFixed(2)
+  // Written only when it changes: most frames, nothing does.
+  if (sign.dataset.shown === share) return
+  sign.dataset.shown = share
+  sign.style.setProperty('--shown', share)
+  sign.classList.toggle('far', share === '0.00')
 }
 
 /**

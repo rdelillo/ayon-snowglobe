@@ -397,14 +397,31 @@ export function showReplayClock(moment: string, published: string) {
   clock.title = published
 }
 
+const nameOf = (span: Span) => (span === 'live' ? 'Today' : SPANS[span].label)
+
+/**
+ * Say at once that a stretch of time was asked for and is being fetched: the bar shows its name, breathing softly,
+ * until it is offered. `trouble` says that AYON did not answer, and that it is asked again.
+ */
+export function awaitSpan(span: Span, trouble = '') {
+  timeline.hidden = false
+  periods.hidden = true
+  timeline.classList.add('loading')
+  timeline.classList.toggle('trouble', !!trouble)
+  period.textContent = `${nameOf(span)} …`
+  period.title = trouble || `Loading ${nameOf(span).toLowerCase()}…`
+}
+
 /**
  * Offer the stretch of time shown: today live, the last day, the last week, since the start. `onPick` is told the one
  * picked: the one shown now is seen again from its start, another is shown instead. Without `onPick`, the bar is withdrawn.
+ * While `isLoading`, AYON has not told its versions yet: the bar keeps saying so.
  */
-export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live', isReplaying = false) {
+export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live', isReplaying = false, isLoading = false) {
   timeline.hidden = !onPick
   if (!onPick) periods.hidden = true
-  const nameOf = (span: Span) => (span === 'live' ? 'Today' : SPANS[span].label)
+  timeline.classList.toggle('loading', isLoading)
+  timeline.classList.remove('trouble')
   // LIVE glows while today is shown as it goes; pressed, it goes back to it, or to the end of today's replay.
   const isLive = shown === 'live' && !isReplaying
   live.classList.toggle('on', isLive)
@@ -412,8 +429,8 @@ export function offerReplay(onPick?: (span: Span) => void, shown: Span = 'live',
   live.setAttribute('aria-label', live.title)
   live.onclick = () => (shown !== 'live' ? onPick?.('live') : current?.onSeek(1, false))
   replayShown = () => onPick?.(shown)
-  period.textContent = `${nameOf(shown)} ▾`
-  period.title = 'Period'
+  period.textContent = `${nameOf(shown)} ${isLoading ? '…' : '▾'}`
+  period.title = isLoading ? `Loading ${nameOf(shown).toLowerCase()}…` : 'Period'
   periods.replaceChildren(
     ...(Object.keys(SPANS) as Span[]).map((span) => {
       const choice = document.createElement('button')

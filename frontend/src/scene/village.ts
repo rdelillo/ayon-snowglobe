@@ -6,8 +6,9 @@ import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import { followFolders, type Session } from '../ayon/session'
 import { announce, clearFeed, warn } from '../hud/feed'
-import { moveTimeline, offerLayers, offerReplay, offerTimeline, showLegend, showReplayClock, type Layer } from '../hud/hud'
-import { versions, writePlate, writeSign } from '../hud/sign'
+import { awaitSpan, moveTimeline, offerLayers, offerReplay, offerTimeline, showLegend, showReplayClock, type Layer } from '../hud/hud'
+import { showName, versions, writePlate, writeSign } from '../hud/sign'
+import { nameLingers, nameShown } from '../model/view'
 import { closeLedger, dismissLedger, fillLedger, openLedger, type Overview } from '../hud/ledger'
 import { LOT_STEPS } from '../model/growth'
 import { distance, downriver, keyOf, neighbours } from '../model/layout'
@@ -127,15 +128,13 @@ const HOLD_MS = 15_000
 /** The history of the village, since the start, plays in this long; at most this many of its boxes walk to the plaza. */
 const [HISTORY_MS, MOST_WALKED] = [45_000, 80]
 
-/** The names of the workshops show this long once the village is open, so that the player learns what is what; then only from close. */
-const NAMES_MS = 10_000
 
 /** The project's rules, asked once per page: a span changed asks them no more. */
 let rulesAsked: Promise<Rules> | undefined
 /** What the AYON server says of itself, asked once per page. */
 let instanceAsked: Promise<Instance | undefined> | undefined
-/** Should the project's rules not come, they are asked again after this long. */
-const OPEN_RETRY_MS = 30_000
+/** Should the project's rules not come, they are asked again after this long, then twice as long each time, up to the second. */
+const [OPEN_RETRY_MS, MOST_OPEN_RETRY_MS] = [3000, 30_000]
 
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
@@ -284,12 +283,20 @@ export class VillageLife {
     }
     window.addEventListener('keydown', onKey)
     this.undo.push(() => window.removeEventListener('keydown', onKey))
+    // So does a click on the map beside everything.
+    world.onClickAside = () => this.ledger && dismissLedger()
+    this.undo.push(() => (world.onClickAside = () => {}))
     // Closing the page is leaving too.
     const onPageHide = () => this.rememberSeen()
     window.addEventListener('pagehide', onPageHide)
     this.undo.push(() => window.removeEventListener('pagehide', onPageHide))
+    // The bar of time says at once which stretch was asked for, until AYON has told it.
+    awaitSpan(picked)
     void this.open()
   }
+
+  /** How many times in a row the village could not be opened. */
+  private failures = 0
 
   /** Ask AYON how the project is set up, wake the village, then follow it live until the player leaves. */
   private async open() {
@@ -301,6 +308,7 @@ export class VillageLife {
         throw error
       })
       this.rules = await rulesAsked
+      this.failures = 0
       // The server's own words, for the church: never in the way of the village.
       instanceAsked ??= fetchInstance(session).catch(() => undefined)
       void instanceAsked.then((instance) => (this.instance = instance))
@@ -355,8 +363,11 @@ export class VillageLife {
       this.undo.push(() => ['pointerdown', 'keydown', 'wheel'].forEach((doing) => window.removeEventListener(doing, stir)))
     } catch (error) {
       if (this.hasLeft) return
-      warn(`${village.project} could not load: ${(error as Error).message}. Trying again in half a minute.`)
-      const again = window.setTimeout(() => !this.hasLeft && void this.open(), OPEN_RETRY_MS)
+      // Said in the news, and on the bar of time, which shows even when the news are hidden. Each failure in a row waits twice as long.
+      const trouble = `${village.project} could not load: ${(error as Error).message}. Trying again in a few seconds.`
+      if (!this.failures) warn(trouble)
+      awaitSpan(this.isFromTheStart ? 'all' : this.span, trouble)
+      const again = window.setTimeout(() => !this.hasLeft && void this.open(), Math.min(MOST_OPEN_RETRY_MS, OPEN_RETRY_MS * 2 ** this.failures++))
       this.undo.push(() => clearTimeout(again))
     }
   }
@@ -374,7 +385,14 @@ export class VillageLife {
   private leave(then: () => void) {
     this.rememberSeen()
     this.hasLeft = true
-    for (const undo of this.undo) undo()
+    // Whatever fails to be put back, the village is left all the same: the span picked is shown.
+    for (const undo of this.undo) {
+      try {
+        undo()
+      } catch (error) {
+        console.error(error)
+      }
+    }
     then()
   }
 
@@ -476,7 +494,8 @@ export class VillageLife {
       this.showClock()
     }
     // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
-    if (this.stock) offerReplay((span) => this.pickSpan(span), this.shownSpan, this.replaying > 0 || !!this.history)
+    // Until AYON has told the span, the bar says which one was asked for, and that it waits.
+    if (this.stock) offerReplay((span) => this.pickSpan(span), this.isFromTheStart && !this.isTold ? 'all' : this.shownSpan, this.replaying > 0 || !!this.history, !this.isTold)
     if (this.ledger) this.refillLedger()
   }
 
@@ -677,17 +696,17 @@ export class VillageLife {
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
       onClose: () => {
         this.ledger = undefined
-        this.world.outline([])
+        this.world.gild([])
       },
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
       thumbnailOf: (publish) => this.thumbnailOf(publish),
       detailsOf: (publish) => fetchVersionDetails(session, village.project, publish.id),
       statusColorOf: (status) => this.project.statusColors.get(status),
       // A version pointed at in the list lights up its workshop's buildings.
-      onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : gilded),
+      onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
     })
-    // What was clicked stays gilded while its ledger is open.
-    this.world.outline(gilded)
+    // What was clicked stays gilded while its ledger is open, whatever else is pointed at meanwhile.
+    this.world.gild(gilded)
     this.updateHud()
   }
 
@@ -718,8 +737,8 @@ export class VillageLife {
       })
     }
     // The chapel in the middle of the plaza is the studio's own: it says the project's name, and opens on its summary.
-    const { chapel, quarry } = this.setting.site
-    offer(place.church, STUDIO, () => true, () => `${this.project.name} · studio`, undefined, undefined, () => ({ shapes: [chapel], height: CHURCH_HEIGHT }))
+    const { chapel, quarry, pad, review } = this.setting.site
+    offer(place.church, STUDIO, () => true, () => `${STUDIO} · ${this.project.name}`, undefined, undefined, () => ({ shapes: [chapel], height: CHURCH_HEIGHT }))
     // The warehouse, with its pile in front: it opens on the list of the day's versions, those still waiting included.
     // Pointed at, it is gilded as a workshop is, the whole of it: it says it can be opened.
     const [store, middle] = [toWorld(place.warehouse), toWorld(place.church)]
@@ -729,15 +748,15 @@ export class VillageLife {
       return `Warehouse · ${this.counted(count - waiting)}${waiting ? ` · ${waiting} waiting` : ''}`
     }, undefined, undefined, () => ({ shapes: [warehouse], height: heightOf(warehouse.name) }), false, false)
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
-      return `Review · ${this.counted(count)} in review`
-    }, undefined, undefined, () => ({ height: 2.6 }))
-    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)} ingested`)
+      return `Review · ${this.counted(count)}`
+    }, undefined, undefined, () => ({ shapes: [review], height: 2.6 }))
+    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
     // The deliveries: the canoe at its mooring and the boathouse on the bank, one place.
     const { boathouse } = this.setting.site
     for (const hex of [place.dock.spot, place.boathouse]) {
-      offer(hex, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${count}${this.isCut ? '+' : ''} delivered`, undefined, undefined, () => ({ shapes: [boathouse], height: hex === place.boathouse ? heightOf(boathouse.name) : undefined }))
+      offer(hex, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [boathouse], height: hex === place.boathouse ? heightOf(boathouse.name) : undefined }))
     }
     this.projection = new Projection(world, place)
     this.undo.push(
@@ -752,6 +771,8 @@ export class VillageLife {
       this.roofs.set(taskType, roof)
       const above = roof.clone().setY(roof.y + 0.4)
       this.signs.set(taskType, world.label(taskType, above))
+      // Its name waits for the camera to land.
+      showName(this.signs.get(taskType)!, 0)
       // Its name said when pointed at, also while the sign shows only an icon.
       this.signs.get(taskType)!.title = taskType
       this.signSpots.set(taskType, above)
@@ -945,21 +966,21 @@ export class VillageLife {
     this.showLife()
     this.updateHud()
     // The names of the workshops show for a while, then only from close (or with a layer of the map): the map speaks by itself.
+    // Each comes and goes on its own, little by little, the farthest from the camera first: never all at once.
     // Seen whole from outside, the globe is an object: its names wait for the camera to come down into the village.
-    let unname: number | undefined
-    let isClose = false
-    world.onFrame(() => {
-      if (unname === undefined && !world.isArriving) {
-        document.body.classList.add('named')
-        unname = window.setTimeout(() => document.body.classList.remove('named'), NAMES_MS)
+    let landedAt: number | undefined
+    world.onFrame((seconds) => {
+      if (world.isArriving) return
+      landedAt ??= seconds
+      const eye = world.camera.position
+      const far = [...this.signSpots.values()].map((spot) => spot.distanceTo(eye))
+      const [nearest, farthest] = [Math.min(...far), Math.max(...far)]
+      let nth = 0
+      for (const taskType of this.signSpots.keys()) {
+        const distance = far[nth++]
+        const nearness = farthest > nearest ? (farthest - distance) / (farthest - nearest) : 1
+        showName(this.signs.get(taskType)!, Math.max(nameShown(distance, world.homeDistance), nameLingers(seconds - landedAt, nearness)))
       }
-      if (world.isClose === isClose) return
-      isClose = world.isClose
-      document.body.classList.toggle('close', isClose)
-    })
-    this.undo.push(() => {
-      clearTimeout(unname)
-      document.body.classList.remove('named', 'close')
     })
     if (!isHintTold) announce('Point at anything to learn more; point at the clock for the keys.')
     isHintTold = true
@@ -1130,7 +1151,10 @@ export class VillageLife {
     if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
     if (!this.isTold && this.isCut) warn(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
+    const isFirst = !this.isTold
     this.isTold = true
+    // The bar of time stops saying that it waits.
+    if (isFirst) this.updateHud()
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folders))
     if (live.length) this.lastStirAt = Date.now()
     for (const publish of live) {

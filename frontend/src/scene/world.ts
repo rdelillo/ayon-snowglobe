@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { isModified, isTyping } from '../hud/keys'
-import { writeCartel } from '../hud/sign'
 import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
+import { nextSight, reachAt, shadowReach } from '../model/view'
 import { isStill } from './stillness'
 import { GILDED, Lens } from './lens'
 
@@ -113,8 +113,8 @@ const UNDER_PX = 46
 type Kind = 'place' | 'reward'
 /** A reward floats for this long. */
 const FLOAT_S = 1.6
-/** Shadows are drawn only when the camera is closer than this: from further they are too small to see, and cost as much as the map itself. */
-const SHADOWS_WITHIN = 200
+/** The shadows never cover more than the ground under the glass, and this much around it: seen from outside, the globe keeps its shadows. */
+const SHADOWS_PAST_GROUND = 1.05
 /**
  * A click is looked for from high to low: at each of these heights, over the hexagon the ray passes there, is something
  * standing that tall? So a click on a roof is on its building, not on the hexagon behind it.
@@ -312,8 +312,6 @@ function threadAlong(curve: THREE.Curve<THREE.Vector3>): THREE.BufferGeometry {
 const PROJECTED = new THREE.Vector3()
 /** The shadows are drawn again each frame while the camera moves, else one frame in this many: little else moves. */
 const SHADOW_EVERY = 3
-/** The camera is close once it is nearer than this share of the distance of the view first framed. */
-const CLOSE_SHARE = 0.85
 /** A portrait of a place is this many units of the map high, and this many pixels wide. */
 const [PORTRAIT_HEIGHT, PORTRAIT_WIDTH] = [4.5, 640]
 type Pick = (point: THREE.Vector3) => Target | undefined
@@ -391,7 +389,10 @@ export class World {
 
     this.controls = new MapControls(camera, renderer.domElement)
     this.controls.enableDamping = true
-    this.controls.maxPolarAngle = 1.25
+    // The wheel, or two fingers, zoom towards what is under them: no need to drag it to the middle first.
+    this.controls.zoomToCursor = true
+    // Never as low as 70 degrees from the vertical: from there a zoom to the pointer would turn the view instead.
+    this.controls.maxPolarAngle = 1.2
 
     const resize = () => {
       // A page out of sight has no size: nothing changes until it has one again.
@@ -414,8 +415,9 @@ export class World {
     let stirredAt = performance.now()
     for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
     // A hand on the map takes the camera back from the director.
+    // Before the map itself hears of it: the same press already drags, the same turn of the wheel already zooms.
     for (const doing of ['pointerdown', 'wheel'] as const) {
-      for (const surface of [renderer.domElement, this.labels]) surface.addEventListener(doing, (event) => event.isTrusted && this.setCinematic(false))
+      for (const surface of [renderer.domElement, this.labels]) surface.addEventListener(doing, (event) => event.isTrusted && this.setCinematic(false), true)
     }
     // Come on by itself, it ends as soon as the mouse moves again over the map.
     for (const surface of [renderer.domElement, this.labels]) surface.addEventListener('pointermove', () => this.isCinematicAlone && this.setCinematic(false))
@@ -574,15 +576,15 @@ export class World {
     this.view = { group: new THREE.Group(), frames: new Set(), timers: new Set() }
     this.scene.add(this.view.group)
     for (const tag of this.tags) if (!tag.isKept) tag.element.remove()
-    // A journey cut short by leaving must not leave the camera locked.
-    this.controls.enabled = true
+    // A journey cut short by leaving must not leave the camera locked; the arrival goes on, it is not the view's.
+    this.controls.enabled = !this.isArriving
   }
 
   // ---------------------------------------------------------- the camera
 
-  /** Whether the camera has come close, well closer than the view first framed: names can show. */
-  get isClose(): boolean {
-    return this.distance < this.distanceFor(this.homeWidth) * CLOSE_SHARE
+  /** How far the camera stood from the point it looked at in the view first framed: what is close, and what is far, is told by it. */
+  get homeDistance(): number {
+    return this.distanceFor(this.homeWidth)
   }
 
   /** How far the camera is from the point of the map it looks at. */
@@ -662,7 +664,9 @@ export class World {
       this.controls.enabled = true
       open()
     }
-    const stop = this.onFrame((seconds) => {
+    // Not the view's: another stretch of time picked while the camera comes down clears the view, not the arrival.
+    const stop = () => this.kept.frames.delete(descend)
+    const descend: OnFrame = (seconds) => {
       start ??= seconds
       const progress = THREE.MathUtils.clamp(((seconds - start) * 1000) / ARRIVAL_MS, 0, 1)
       const moved = Math.max(0, (progress - ARRIVAL_REST) / (1 - ARRIVAL_REST))
@@ -672,7 +676,8 @@ export class World {
       this.lookAt(whole.clone().lerp(centre, eased), high * (low / high) ** eased)
       if (eased >= BANDS_OPEN_AT) open()
       if (eased >= LANDED || progress >= 1) land()
-    })
+    }
+    this.kept.frames.add(descend)
     this.journey = land
     // Only the player's own press, key or wheel lands at once, and not in the very first moments, when the page is
     // still being shown and may pass on a stray one.
@@ -684,7 +689,7 @@ export class World {
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
   travelTo(centre: THREE.Vector3, width: number, room = width, isGlance = false, lasting = JOURNEY_MS) {
     // A journey that starts ends the one under way.
-    this.journey?.()
+    this.endJourney()
     const from = { centre: this.controls.target.clone(), distance: this.distance }
     const to = { centre, distance: this.distanceFor(width) }
     // The player keeps the side they chose to look from.
@@ -729,9 +734,19 @@ export class World {
     this.onCinematic(isOn)
     if (!isOn) {
       this.followed = undefined
+      // The camera is handed back where it is, at once: a journey of the director's is not seen to its end.
+      if (!this.isArriving) this.endJourney()
       return
     }
+    // The village is first seen whole for a moment, as after a box.
+    this.cutAt = performance.now() - CINEMA_IDLE_MS + CINEMA_HOME_MS + JOURNEY_MS
     if (!this.isArriving) this.travelTo(this.homeCentre, this.homeWidth, this.room)
+  }
+
+  /** Stop the journey under way, if any, where it is. */
+  private endJourney() {
+    this.journey?.()
+    this.journey = undefined
   }
   /** What the pointer lights up: outlines and moving lines. */
   private glow!: THREE.Group
@@ -739,6 +754,10 @@ export class World {
   private journey?: () => void
   /** Trace buildings in gold, as when pointed at, from outside the map: a line of a ledger pointed at. None takes it away. */
   outline: (shapes: Shape[]) => void = () => {}
+  /** Told of a click on the map where nothing answers one: what was open is closed. */
+  onClickAside: () => void = () => {}
+  /** Keep buildings gilded while nothing else is pointed at: the place whose ledger is open. None lets them go. */
+  gild: (shapes: Shape[]) => void = () => {}
 
   /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
   private readonly travelling = new Map<THREE.Object3D, Traveller>()
@@ -798,13 +817,18 @@ export class World {
   /** The director visits the workshop it visited longest ago, from close, then goes home; with none, it goes home. */
   private visit() {
     this.cutAt = performance.now()
-    const home = () => this.travelTo(this.homeCentre, this.homeWidth, this.room, false, CINEMA_HOME_JOURNEY_MS)
-    const sight = this.sights().reduce<{ name: string; at: THREE.Vector3 } | undefined>((best, sight) => (best && (this.visited.get(best.name) ?? 0) <= (this.visited.get(sight.name) ?? 0) ? best : sight), undefined)
+    // Going home is a cut as any other: the village is seen whole for a while before the next visit.
+    const home = () => {
+      this.cutAt = performance.now()
+      this.travelTo(this.homeCentre, this.homeWidth, this.room, false, CINEMA_HOME_JOURNEY_MS)
+    }
+    const sight = nextSight(this.sights(), this.visited)
     if (!sight) return home()
     const visit = ++this.visits
     this.visited.set(sight.name, visit)
     this.visitingUntil = performance.now() + CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS
-    this.travelTo(sight.at, this.homeWidth * CINEMA_CLOSE, this.room, false, CINEMA_HOME_JOURNEY_MS)
+    // A glance: home stays the whole village, which the director goes back to.
+    this.travelTo(sight.at, this.homeWidth * CINEMA_CLOSE, this.room, true, CINEMA_HOME_JOURNEY_MS)
     // Then a box, if one is on its way, so that boxes and workshops come in turn; else home.
     window.setTimeout(() => {
       if (!this.isCinematic || visit !== this.visits || this.followed || this.journey) return
@@ -823,7 +847,7 @@ export class World {
     // Its name rides above it all the way, so that the eye knows which one it follows.
     const [over, step] = [new THREE.Vector3(), new THREE.Vector3()]
     const name = this.label('', over)
-    writeCartel(name, this.travelling.get(thing)?.name ?? '')
+    name.textContent = this.travelling.get(thing)?.name ?? ''
     let since = 0
     const stop = this.onFrame((_seconds, delta) => {
       since += delta
@@ -911,9 +935,7 @@ export class World {
    */
   private stayOverGround() {
     const { target, maxDistance } = this.controls
-    const home = this.distanceFor(this.homeWidth)
-    const steppedBack = maxDistance > home ? THREE.MathUtils.clamp((this.distance - home) / (maxDistance - home), 0, 1) : 0
-    const [centre, reach] = [this.ground.centre, this.ground.reach * (1 - steppedBack)]
+    const [centre, reach] = [this.ground.centre, reachAt(this.distance, this.distanceFor(this.homeWidth), maxDistance, this.ground.reach)]
     const far = Math.hypot(target.x - centre.x, target.z - centre.z)
     if (!this.controls.enabled || far <= reach) return
     const back = new THREE.Vector3(target.x - centre.x, 0, target.z - centre.z).multiplyScalar(1 - reach / far)
@@ -947,10 +969,11 @@ export class World {
     const { sun, sky, rim, controls, darkness } = this
     const { x, z } = this.camera.position.clone().sub(controls.target).setY(0).normalize()
     rim.position.set(RIM_FROM.z * x + RIM_FROM.x * z, RIM_FROM.y, RIM_FROM.z * z - RIM_FROM.x * x)
-    const reach = 2 ** (Math.ceil(Math.log2(this.distance * 0.7) * SHADOW_STEPS) / SHADOW_STEPS)
+    const whole = this.ground.reach * SHADOWS_PAST_GROUND
+    const reach = shadowReach(this.distance, SHADOW_STEPS, whole)
     const point = (2 * reach) / SHADOW_POINTS
-    sun.castShadow = this.distance < SHADOWS_WITHIN
-    sun.target.position.copy(controls.target)
+    // From far enough for the whole ground to be shadowed, the shadows are those of the globe, wherever in it the camera looks.
+    sun.target.position.copy(reach < whole ? controls.target : this.ground.centre)
     for (const along of [SUN_ACROSS, SUN_UP]) sun.target.position.addScaledVector(along, -(sun.target.position.dot(along) % point))
     sun.position.copy(sun.target.position).addScaledVector(SUNWARDS, reach * 2)
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
@@ -1014,7 +1037,10 @@ export class World {
         bead.scale.setScalar(BEAD_WIDE * Math.sqrt(Math.sin(Math.PI * along)))
       }
     })
+    /** What stays gilded when nothing is pointed at. */
+    let held: Shape[] = []
     const light = (shapes: Shape[] = [], links: Target['links'] = []) => {
+      if (!shapes.length && !links.length) shapes = held
       const key = [...shapes.map(({ name, at, size }) => `${name}${at.x}${at.z}${size}`), ...links.map(({ from }) => `${from.x},${from.z}`)].join()
       if (key === glowing) return
       glowing = key
@@ -1055,6 +1081,10 @@ export class World {
       }
     }
     this.outline = (shapes) => light(shapes)
+    this.gild = (shapes) => {
+      held = shapes
+      light()
+    }
     const hint = document.createElement('span')
     hint.className = 'label hint'
     hint.hidden = true
@@ -1101,8 +1131,11 @@ export class World {
         touched = place
         return
       }
+      // What it does first: what it opens stays gilded, without a blink, as the pointer is forgotten.
+      // A click beside everything closes what was open; not during a journey, when nothing can be pointed at.
+      if (target?.onClick) target.onClick()
+      else if (this.controls.enabled && event.button === 0) this.onClickAside()
       this.forgetPointer()
-      target?.onClick?.()
     })
     /** Say what something is, beside the pointer, with a line of gold around it; or take both away. */
     const point = (target: Target | undefined, event: PointerEvent) => {
@@ -1114,7 +1147,7 @@ export class World {
       ring.scale.setScalar(target?.reach ?? 1)
       if (!target) return
       // Written only when it changes: measuring it below would lay the page out again each time.
-      if (hint.dataset.said !== target.hint) writeCartel(hint, (hint.dataset.said = target.hint))
+      if (hint.dataset.said !== target.hint) hint.textContent = hint.dataset.said = target.hint
       // Beside the pointer, and wholly on the screen.
       const half = hint.offsetWidth / 2 + 4
       const x = THREE.MathUtils.clamp(event.offsetX, half, Math.max(half, canvas.clientWidth - half))

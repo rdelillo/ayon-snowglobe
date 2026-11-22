@@ -234,6 +234,23 @@
   border-color: var(--accent);
 }
 
+/* A stretch of time asked for and not told yet: its name breathes softly on the bar; in trouble, it says so in red. */
+#timeline.loading .period {
+  color: var(--muted);
+  animation: waiting 0.9s ease-in-out infinite alternate;
+}
+
+#timeline.loading.trouble .period {
+  color: var(--sent-back);
+  animation: none;
+}
+
+@keyframes waiting {
+  from {
+    opacity: 0.45;
+  }
+}
+
 #timeline.replaying {
   width: min(600px, calc(100% - 24px));
 }
@@ -715,11 +732,37 @@ textarea:focus-visible {
 }
 
 /*
+ * The name of a workshop comes and goes little by little as the camera does, each sign on its own (`--shown`, from 0
+ * to 1, see showName); whole with a layer of the map, and on the sign the keyboard is on.
+ */
+.label.sign.clickable {
+  opacity: var(--shown, 1);
+}
+
+.label.sign.clickable.idle {
+  opacity: calc(0.75 * var(--shown, 1));
+}
+
+[data-layer] .label.sign.clickable,
+.label.sign.clickable:focus-visible {
+  opacity: 1;
+}
+
+[data-layer] .label.sign.clickable.idle {
+  opacity: 0.75;
+}
+
+/* What is left of a sign once its name is gone comes in softly. */
+.label.sign.clickable.far {
+  transition: opacity 0.3s;
+}
+
+/*
  * Away from the workshops, the map speaks by itself: their signs keep only what needs the player, as small round icons,
  * a red one for versions sent back, a green light for someone at work. Their names show for a while once the village
  * is open, from close, with a layer of the map, and on the sign the keyboard is on.
  */
-body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible) {
+body:not([data-layer]) .label.sign.clickable.far:not(:focus-visible) {
   font-size: 0;
   padding: 0;
   background: none;
@@ -727,17 +770,17 @@ body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-
   opacity: 1;
 }
 
-body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible) > i {
+body:not([data-layer]) .label.sign.clickable.far:not(:focus-visible) > i {
   display: none;
 }
 
 /* With nothing that needs the player, the sign fades away; the keyboard can still come to it. */
-body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible):not(:has(.bubble)):not(.busy) {
+body:not([data-layer]) .label.sign.clickable.far:not(:focus-visible):not(:has(.bubble)):not(.busy) {
   opacity: 0;
   pointer-events: none;
 }
 
-body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-visible) .bubble {
+body:not([data-layer]) .label.sign.clickable.far:not(:focus-visible) .bubble {
   display: inline-grid;
   place-items: center;
   min-width: 24px;
@@ -751,7 +794,7 @@ body:not(.named):not(.close):not([data-layer]) .label.sign.clickable:not(:focus-
   box-shadow: 0 3px 8px #00000066;
 }
 
-body:not(.named):not(.close):not([data-layer]) .label.sign.clickable.busy:not(:focus-visible)::after {
+body:not([data-layer]) .label.sign.clickable.far.busy:not(:focus-visible)::after {
   width: 12px;
   height: 12px;
   border: 2px solid #fff;
