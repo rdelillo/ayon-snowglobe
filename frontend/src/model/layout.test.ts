@@ -121,6 +121,21 @@ describe('a village', () => {
     expect(differs((plan) => [plan.reach, plan.squares.length])).toBe(true)
   })
 
+  it('keeps the pad and the quarry near the workshops, so that the village fills its globe', () => {
+    const names = ['Generic', 'Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Edit', 'Layout', 'Setdress', 'Animation', 'FX', 'Lighting', 'Paint', 'Compositing', 'Roto', 'Matchmove']
+    const seeds = ['sim_series', 'sim_feature', 'sim_commercial'].map(seedOf)
+    // How many hexagons further from the church than the farthest lot of a workshop each stands.
+    const beyond = seeds.map((seed) => {
+      const { church, departments, yards, mill, pad } = layoutVillage(names, seed).village
+      const worked = Math.max(...[...departments.values()].map(({ spot }) => spot).concat(...yards.values()).map((lot) => distance(lot, church)))
+      return [distance(pad.spot, church) - worked, distance(mill.spot, church) - worked]
+    })
+    for (const [pad, quarry] of beyond) {
+      expect(pad).toBeLessThanOrEqual(2)
+      expect(quarry).toBeLessThanOrEqual(3)
+    }
+  })
+
   it.each([1, 2, 8, 16, 30, 40])('gives each of %i departments its own ground, beside its gate', (count) => {
     const { land, village: { departments, mill } } = village(count)
     const places = [...departments.values(), mill]
@@ -161,7 +176,8 @@ describe('a village', () => {
     const { land, village: { church, mill, pad } } = village(count)
     // Nothing built beside it, nor beside its lawn's edge: not the mill either.
     for (const [key, ground] of land.tiles) if (ground === 'built' && key !== keyOf(pad.spot)) expect(distance(hexOf(key), pad.spot)).toBeGreaterThan(1)
-    expect(distance(mill.spot, pad.spot)).toBeGreaterThan(2)
+    // The quarry stands just past the pad's lawn.
+    expect(distance(mill.spot, pad.spot)).toBeGreaterThan(1)
     expect(route(land, church, pad.gate).length).toBeGreaterThan(0)
   })
 

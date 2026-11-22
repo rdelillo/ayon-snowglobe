@@ -230,8 +230,8 @@ const SIDES = [
   [NORTH_WEST, NORTH_EAST],
   [SOUTH_WEST, SOUTH_EAST],
 ]
-/** The landing pad stands this many hexagons clear of any building; the mill, as far from the pad. */
-const APART = 3
+/** The quarry stands further than this many hexagons from the landing pad, the pad's gate at least as far from the church: near enough for the three to fill their globe together. */
+const APART = 2
 /** A workshop stands on one lot, and spreads onto at most this many in all. */
 const MOST_LOTS = 3
 /** How far the lane and the road to the mill could ever have to go: their way is kept free that far. */
@@ -570,33 +570,38 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     .filter((canal) => canal.length >= 3)
   const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), church)))
 
-  /** Take the first free hexagon on a side of a road hexagon, if any: never on the way the road will go on. */
-  const settle = (gate: Hex, side: number[]): Place | undefined => {
-    const spot = side.map((direction) => step(gate, direction)).find((hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex)))
-    if (spot) land.tiles.set(keyOf(spot), 'built')
-    return spot && { spot, gate }
-  }
-  // The road to the mill goes on just out of the village, where the buildings beside it stop: there the landing pad
-  // stands apart, as the review does, on a lawn of its own with nothing beside it. Never further than its way is kept.
+  // The road to the mill goes on to where the buildings beside it stop: there the landing pad stands apart, as the
+  // review does, on a lawn of its own with nothing built beside it. Never further than its way is kept.
   const roadEnd = () => millRoad.path[millRoad.laid - 1]
-  const isClear = (hex: Hex) => [...land.tiles].every(([key, kind]) => kind !== 'built' || distance(hexOf(key), hex) >= APART)
-  const hasRoom = (gate: Hex) => SIDES.flat().some((direction) => !land.tiles.has(keyOf(step(gate, direction))) && !kept.has(keyOf(step(gate, direction))))
-  // Out of the village on its side: no building further out than it, that way.
+  const isBuilt = (hex: Hex) => land.tiles.get(keyOf(hex)) === 'built'
+  // The free ground on the sides of a road hexagon, never on the way the road will go on: the nearest the church first.
+  const sidesOf = (gate: Hex) =>
+    SIDES.flat()
+      .map((direction) => step(gate, direction))
+      .filter((hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex)))
+      .sort((one, other) => distance(one, church) - distance(other, church))
+  // Out of the village on its side: no building much further out than it, that way.
   const isOut = (gate: Hex) => {
     const far = distance(gate, church)
     // Within a sixth of a turn either side of it: the same side of the village.
     const isAhead = (hex: Hex) => Math.cos(bearing(hex) - bearing(gate)) > 0.5
-    return far >= APART && [...land.tiles].every(([key, kind]) => kind !== 'built' || !isAhead(hexOf(key)) || distance(hexOf(key), church) <= far)
+    return far >= APART && [...land.tiles].every(([key, kind]) => kind !== 'built' || !isAhead(hexOf(key)) || distance(hexOf(key), church) <= far + 1)
   }
-  while (millRoad.laid < millRoad.path.length && !(isClear(roadEnd()) && hasRoom(roadEnd()) && isOut(roadEnd()))) lengthen(millRoad)
-  const padGate = roadEnd()
-  const pad = settle(padGate, SIDES[0]) ?? settle(padGate, SIDES[1])!
+  const padBy = (gate: Hex) => (isOut(gate) ? sidesOf(gate).find((spot) => !neighbours(spot).some(isBuilt)) : undefined)
+  // The first such place along the road, were it already laid further: the quarry is at its end either way.
+  const nearest = millRoad.path.findIndex(padBy)
+  while (millRoad.laid < millRoad.path.length && millRoad.laid <= (nearest < 0 ? KEPT : nearest)) lengthen(millRoad)
+  const padGate = millRoad.path[nearest] ?? roadEnd()
+  const pad = { spot: padBy(padGate) ?? sidesOf(padGate)[0], gate: padGate }
+  land.tiles.set(keyOf(pad.spot), 'built')
   for (const hex of neighbours(pad.spot)) if (!land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
-  // Then on, just past the pad's lawn, to the mill and its wheat fields, which close it.
-  while (millRoad.laid < millRoad.path.length && (distance(roadEnd(), pad.spot) <= APART || !hasRoom(roadEnd()))) lengthen(millRoad)
+  // Then on, just past the pad's lawn, to the quarry, which closes it: its floor of bare stone about the end of the road.
+  const quarryBy = (gate: Hex) => sidesOf(gate).find((spot) => distance(spot, pad.spot) >= APART)
+  while (millRoad.laid < millRoad.path.length && (keyOf(roadEnd()) === keyOf(padGate) || !quarryBy(roadEnd()))) lengthen(millRoad)
   const end = roadEnd()
-  const mill = settle(end, SIDES[0]) ?? settle(end, SIDES[1])!
-  for (const hex of [step(end, WEST), step(end, WEST, 2), step(end, SOUTH_WEST), step(step(end, WEST), NORTH_WEST)]) {
+  const mill = { spot: quarryBy(end) ?? sidesOf(end)[0], gate: end }
+  land.tiles.set(keyOf(mill.spot), 'built')
+  for (const hex of [step(end, WEST), step(end, SOUTH_WEST), step(end, NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
   const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[warehouseSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }

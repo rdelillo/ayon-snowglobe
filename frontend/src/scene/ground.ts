@@ -15,6 +15,8 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [4, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
+/** Against the glass, where the last hexagons are cut by it, the forest is this many times as thick as its mean. */
+const RIM_THICKNESS = 1.4
 /**
  * A forest of all ages. Most trees are grown: from the first to the second of these heights, for a tree of the pack
  * drawn at 1. Some are saplings, half as high; a few, deep in the wild, are old giants that stand well over the rest.
@@ -180,8 +182,9 @@ export function boundsOf(hexes: Hex[]): THREE.Box3 {
  * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass: only those `isUnder` the glass of
  * the globe, beyond which nothing is. A road leads on to the door of each of `places`
  * that opens on it, when the pack has the shape. Nothing is strewn along the streets: they are left clear.
+ * Between the last whole hexagon and the glass the forest goes on, tree by tree, wherever `isInside`: no bare rim.
  */
-export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean, places: Place[] = [], bare = new Set<string>()) {
+export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean, places: Place[] = [], bare = new Set<string>(), isInside?: (at: THREE.Vector3) => boolean) {
   // Which way each door lies from the road it opens on.
   const doors = new Map<string, number[]>()
   for (const { spot, gate } of places) {
@@ -243,6 +246,13 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
       }
     }
   }
+  // The trees of the rim: those of the hexagons cut by the glass that stand inside it, thick as a massif.
+  if (isInside) {
+    for (const [key, kind] of land.tiles) {
+      const hex = hexOf(key)
+      if (kind === 'grass' && !isUnder(hex) && !bare.has(key)) plant(trees, hex, toWorld(hex), treesPerHex * RIM_THICKNESS, 1, false, isInside)
+    }
+  }
   world.add(ground.build())
   world.add(roads.build())
   world.add(plaza.build())
@@ -265,13 +275,14 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
  * A count of 2.3 plants two trees, and a third on three hexagons out of ten. `heart` says how deep in a massif the
  * hexagon is, from 0 to 1; `isWild`, whether it is out in the forest, where the giants are.
  */
-function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number, heart: number, isWild: boolean) {
+function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number, heart: number, isWild: boolean, isKept = (_spot: THREE.Vector3) => true) {
   const between = ([low, high]: number[], share: number) => low + (high - low) * share
   const whole = Math.floor(count) + (noise(hex, 5) < count % 1 ? 1 : 0)
   for (let tree = 0; tree < whole; tree++) {
     const salt = 10 * (tree + 1)
     const [bearing, reach] = [noise(hex, salt) * Math.PI * 2, TREE_REACH * Math.sqrt(noise(hex, salt + 1))]
     const spot = new THREE.Vector3(at.x + Math.cos(bearing) * reach, at.y, at.z + Math.sin(bearing) * reach)
+    if (!isKept(spot)) continue
     const isLeafy = noise(hex, salt + 2) < LEAFY
     // No two trees are quite the same colour, nor as bright.
     const tints = isLeafy ? LEAF_TINTS : FIR_TINTS
