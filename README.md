@@ -132,12 +132,16 @@ Upload `package/village-<version>.zip` in AYON (Settings > Bundles > Install add
 Nothing to install on the server: run the globe from this checkout, against any AYON server.
 
 ```
-set AYON_API_KEY=<key of a service user that can read the project>
 python viewer.py --server https://ayon.example.com --project <project>
 ```
 
-`viewer.py` uses Python's own library only. It serves the page on http://127.0.0.1:5180 and passes its requests
-on to the server with the key, which never reaches the browser. Only reading goes through: GraphQL queries and GET
+AYON's own login page opens in the browser, SSO included, as for the AYON launcher (AYON 1.3.2 and up); once you are
+logged in, AYON hands the session back to the viewer, which keeps it in memory only. For a screen left on its own,
+give a service user's key that can only read the project instead: `--api-key`, or the `AYON_API_KEY` environment
+variable.
+
+`viewer.py` uses Python's own library only. It serves the page on http://localhost:5180 and passes its requests
+on to the server with your credentials, which never reach the page. Only reading goes through: GraphQL queries and GET
 requests; anything else is refused. Comments are not offered. Without live events through this relay, the page asks
 the server for new versions every 15 s and for the whole day every 2 minutes: about one light query every 15 s,
 less than an AYON tab left open. `--build` rebuilds the page first; `--port` and `--no-browser` as usual.
