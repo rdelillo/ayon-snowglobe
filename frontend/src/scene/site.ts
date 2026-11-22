@@ -32,7 +32,7 @@ export const REVIEW_SCALE = 1.9
 export const CHURCH_SCALE = 2.2
 /** The review's projector shines from the belfry, this far up the chapel. */
 export const BELFRY = 0.66
-const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.1), new THREE.MeshBasicMaterial({ color: 0xffd75e, toneMapped: false })]
+const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.085), new THREE.MeshStandardMaterial({ color: 0xdcb46a, emissive: 0x8a6424, roughness: 0.4, flatShading: true })]
 
 /** The village lies in a valley: beyond its last street the forest rises by this much a hexagon, this many times. */
 const [RISE, RISES] = [0.45, 5]
@@ -178,7 +178,7 @@ export function buildSite(world: World, project: Project): Site {
   world.keep(() => {
     // The cascade falls well inside the glass.
     const cascade = cascadeOf(layout, (hex) => isUnder(hex, AROUND))
-    layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade ? [keyOf(cascade.bank)] : []))
+    layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade?.clear.map(keyOf)))
     scatterDetails(world, layout, isUnder, cascade)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
@@ -264,7 +264,8 @@ export function buildSite(world: World, project: Project): Site {
           return isOpen || isInTheWay(feet, direction) ? [] : [direction]
         })
         if (fenced.length >= FENCE_LEAST) for (const direction of fenced) things.push([buildings.add(FENCES[quarterOf(taskType)], at.clone().addScaledVector(sideOf(direction), FENCE_OUT), direction), 1])
-        lamps.push(toWorld(spot, 0.6))
+        // At night a small light pools on its doorstep: not over its roof.
+        lamps.push(at.clone().lerp(door, 0.8).setY(at.y + 0.3))
         // A workshop with sails of its own: they are set on it, and the wind turns them.
         if (hasModel(`${building}_fan`)) {
           const sails = world.add(copyOf(`${building}_fan`))
@@ -415,9 +416,8 @@ export function buildSite(world: World, project: Project): Site {
     }
     world.add(buildings.build())
     world.add(flags(colours))
-    // The plaza glows at night: a lamp at the church, at the pile and at the campfire.
-    const plazas = [layout.village.church, layout.village.stock, layout.village.fire].map((hex) => toWorld(hex, 0.6))
-    addLamps(world, [...lamps, ...plazas])
+    // At night the lanterns glow, and the campfire of the plaza: nothing glows that is not a flame.
+    addLamps(world, [...lamps, toWorld(layout.village.fire, 0.35)])
     world.onFrame((seconds) => {
       for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
     })

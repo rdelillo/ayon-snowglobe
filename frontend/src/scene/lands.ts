@@ -11,12 +11,22 @@ import type { World } from './world'
 
 // The lands of a village and what keeps it alive: each land has its gate, birds fly over, ducks swim.
 
-/** The searchlights of the church and of the warehouse sweep the sky this fast, and their beams are this long. */
-const [SWEEP, BEAM] = [0.5, 7]
+/**
+ * The searchlights of the church and of the warehouse turn about the sky this slowly, and their beams are this long:
+ * slim, pale, gone before their end, and lit only as night falls, this bright at most.
+ */
+const [SWEEP, BEAM, BEAM_GLOW] = [0.09, 7, 0.085]
 /** This many birds wheel over the village. */
 const BIRDS = 3
-const BEAM_SHAPE = new THREE.ConeGeometry(0.6, BEAM, 16, 1, true).translate(0, -BEAM / 2, 0).rotateX(Math.PI)
-const BEAM_LIGHT = new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+const BEAM_SHAPE = fading(new THREE.ConeGeometry(0.34, BEAM, 24, 6, true).translate(0, -BEAM / 2, 0).rotateX(Math.PI))
+const BEAM_LIGHT = new THREE.MeshBasicMaterial({ color: 0xfff0d2, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+/** A beam is brightest where it leaves its lamp and fades away into the sky. */
+function fading(beam: THREE.BufferGeometry): THREE.BufferGeometry {
+  const points = beam.getAttribute('position')
+  const lights = new Float32Array(points.count * 3)
+  for (let nth = 0; nth < points.count; nth++) lights.fill((1 - points.getY(nth) / BEAM) ** 2, nth * 3, nth * 3 + 3)
+  return beam.setAttribute('color', new THREE.BufferAttribute(lights, 3))
+}
 const BIRD = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.25, 0.06, 0), new THREE.Vector3(0, 0, 0.08), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0.25, 0.06, 0), new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0, 0, 0.08)])
 BIRD.computeVertexNormals()
 const DARK = new THREE.MeshBasicMaterial({ color: 0x33263a, side: THREE.DoubleSide })
@@ -41,7 +51,7 @@ const GATE_ENAMEL = new THREE.BoxGeometry(0.27, 0.05, 0.026).translate(0, GATE.p
 const GATE_LAMP_AT = new THREE.Vector3(GATE.half + 0.085, GATE.post - 0.2, 0)
 const GATE_LAMP = new THREE.BoxGeometry(0.075, 0.1, 0.075)
 const GATE_LAMP_CAP = new THREE.ConeGeometry(0.075, 0.05, 4).rotateY(Math.PI / 4).translate(0, 0.075, 0)
-const LAMP_GLASS = new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffd9a0, emissiveIntensity: 0.35 })
+const LAMP_GLASS = new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffd9a0, emissiveIntensity: 0.5 })
 const POST_WOOD = new THREE.MeshStandardMaterial({ color: 0x9a7248, flatShading: true })
 const [GATE_BRASS, GATE_STONE] = [0xc4a05c, 0xd9ccb2].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }))
 /**
@@ -108,12 +118,16 @@ function gate(world: World, at: THREE.Vector3, from: THREE.Vector3, colour: numb
   addLamps(world, lanterns.map((lantern) => lantern.getWorldPosition(new THREE.Vector3())))
 }
 
-/** A searchlight on a roof: a pale beam that sweeps round the sky. */
+/** A searchlight on a roof: a slim pale beam that turns slowly about the sky, at night. */
 function searchlight(world: World, top: THREE.Vector3, nth: number) {
   const beam = world.add(new THREE.Mesh(BEAM_SHAPE, BEAM_LIGHT))
-  world.onFrame((seconds) => {
-    beam.position.copy(top)
-    beam.rotation.set(0.5 + 0.15 * Math.sin(seconds * 0.7 + nth), seconds * SWEEP + nth * Math.PI, 0, 'YXZ')
+  beam.position.copy(top)
+  world.onFrame((running) => {
+    // Kept still, the beams stand where they were.
+    const seconds = isStill() ? 0 : running
+    BEAM_LIGHT.opacity = BEAM_GLOW * world.darkness
+    beam.visible = world.darkness > 0
+    beam.rotation.set(0.42 + 0.06 * Math.sin(seconds * 0.11 + nth), seconds * SWEEP + nth * Math.PI, 0, 'YXZ')
   })
 }
 

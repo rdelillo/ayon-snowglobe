@@ -139,8 +139,9 @@ const GLOW = (() => {
   canvas.width = canvas.height = 64
   const pen = canvas.getContext('2d')!
   const fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32)
-  fade.addColorStop(0, 'rgba(255, 214, 120, 1)')
-  fade.addColorStop(1, 'rgba(255, 170, 60, 0)')
+  fade.addColorStop(0, 'rgba(255, 218, 150, 0.7)')
+  fade.addColorStop(0.3, 'rgba(255, 196, 120, 0.3)')
+  fade.addColorStop(1, 'rgba(255, 180, 90, 0)')
   pen.fillStyle = fade
   pen.fillRect(0, 0, 64, 64)
   return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), blending: THREE.AdditiveBlending, depthWrite: false })
@@ -151,8 +152,8 @@ export class Windows {
   private readonly lit = new Map<string, THREE.Sprite>()
 
   constructor(private readonly world: World) {
-    // A lit window flickers a little, as a lamp does.
-    world.onFrame((seconds) => this.lit.forEach((glow, key) => glow.scale.setScalar(0.9 + 0.08 * Math.sin(seconds * 3 + key.length))))
+    // A lit window breathes a little, as a lamp does.
+    world.onFrame((seconds) => this.lit.forEach((glow, key) => glow.scale.setScalar(0.9 + 0.04 * Math.sin(seconds * 1.3 + key.length))))
   }
 
   /** The workshop named `key` has its door at `at`; `isLit` tells whether someone works there now. */
@@ -170,15 +171,15 @@ export class Windows {
   }
 }
 
-// The Christmas tree of the plaza, made once: three tiers of fir, a golden star, and bulbs that twinkle in turn.
+// The Christmas tree of the plaza, made once: three tiers of fir, a golden star, and candle bulbs of warm white and gold that twinkle in turn.
 const FIR = solid(0x2f6b3a)
 const TRUNK = solid(0x6b4a2f)
-const STAR_GOLD = new THREE.MeshStandardMaterial({ color: 0xffd75e, emissive: 0xffb020, emissiveIntensity: 0.8, flatShading: true })
+const STAR_GOLD = new THREE.MeshStandardMaterial({ color: 0xf3d594, emissive: 0xd9a84e, emissiveIntensity: 0.6, flatShading: true })
 const TIERS = [0.55, 0.42, 0.28].map((radius, nth) => new THREE.ConeGeometry(radius, 0.6, 7).translate(0, 0.45 + nth * 0.35, 0))
 const STEM = new THREE.CylinderGeometry(0.07, 0.08, 0.25, 6).translate(0, 0.12, 0)
 const TOP = new THREE.OctahedronGeometry(0.11)
 const BULB = new THREE.SphereGeometry(0.04, 6, 4)
-const BULBS = [0xff4b4b, 0xffd75e, 0x5ec8ff, 0x7dff8a].map((color) => new THREE.MeshBasicMaterial({ color }))
+const BULBS = [0xffe9c2, 0xffd08a, 0xfff3dc, 0xf3c676].map((color) => new THREE.MeshBasicMaterial({ color }))
 
 /** In December, a lit Christmas tree stands on the plaza at `at`. */
 export function christmasTree(world: World, at: THREE.Vector3) {

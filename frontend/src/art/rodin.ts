@@ -114,6 +114,15 @@ const STONE = new Set(['fence_wall', 'fence_picket', 'landing_pad'])
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
 export const windowsLit = { value: 0 }
+/** How far the night has fallen, from 0 to 1. The sky sets it. */
+export const nightfall = { value: 0 }
+/**
+ * At night a lit window glows this many times its painted colour; and the fill light of every piece dims by the first
+ * share, its palest parts, a slate roof or a wall of plaster, by the second as well. Those palest parts are also drawn
+ * deeper under the moon, by the third share: the windows and the lamps carry the picture, no roof shines in the dark.
+ */
+const WINDOW_GLOW = 2.1
+const [FILL_DIMMED, PALE_DIMMED, PALE_DEEPENED] = [0.45, 0.4, 0.5]
 
 /**
  * Windows light up at night: Rodin paints them warm and bright, so the warm bright parts of the picture glow.
@@ -131,7 +140,7 @@ ${shader.fragmentShader}`.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
       float warm = smoothstep(0.65, 0.88, asPainted.r) * smoothstep(0.3, 0.45, asPainted.r - asPainted.b);
-      totalEmissiveRadiance += diffuseColor.rgb * warm * uLit * 3.0;`,
+      totalEmissiveRadiance += diffuseColor.rgb * warm * uLit * ${WINDOW_GLOW.toFixed(1)};`,
     )
   }
   return material
@@ -151,7 +160,9 @@ function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     shader.uniforms.uLift = { value: lift }
+    shader.uniforms.uNight = nightfall
     shader.fragmentShader = `uniform float uLift;
+uniform float uNight;
 vec3 graded(vec3 own) {
   float light = dot(own, vec3(0.299, 0.587, 0.114));
   vec3 calm = mix(vec3(light), own, ${keeps.toFixed(2)});
@@ -164,7 +175,9 @@ ${shader.fragmentShader}`.replace(
       vec3 asPainted = painted.rgb;
       diffuseColor *= vec4(pow(painted.rgb, vec3(uLift)), painted.a);
       diffuseColor.rgb = graded(diffuseColor.rgb);
-      totalEmissiveRadiance += diffuseColor.rgb * ${fill.toFixed(2)};`,
+      float paleness = smoothstep(0.3, 0.75, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
+      diffuseColor.rgb *= 1.0 - uNight * ${PALE_DEEPENED.toFixed(2)} * paleness;
+      totalEmissiveRadiance += diffuseColor.rgb * ${fill.toFixed(2)} * (1.0 - uNight * (${FILL_DIMMED.toFixed(2)} + ${PALE_DIMMED.toFixed(2)} * paleness));`,
     )
   }
   // three.js tells programs apart by the text of this function, the same for every piece: each kind, lit or not, gets

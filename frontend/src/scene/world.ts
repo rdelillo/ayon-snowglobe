@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { isModified, isTyping } from '../hud/keys'
 import { MapControls } from 'three/addons/controls/MapControls.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
 import { isStill } from './stillness'
 
@@ -84,9 +85,87 @@ export interface Shape {
   turn: number
   size: number
 }
-/** A building pointed at is outlined in gold, a little larger than itself. */
-const GLOW = new THREE.MeshBasicMaterial({ color: 0xffd75e, side: THREE.BackSide })
-const GLOW_GROWTH = 1.08
+/**
+ * What the pointer picks out is gilded, never lit up: a brushed gold for the fine lines, deep enough to read on snow
+ * and bright enough on a night, and a paler gold where light catches. All of it comes in over this many seconds.
+ */
+const [GILT, PALE_GILT] = [new THREE.Color(0xcf9f45), new THREE.Color(0xffe6b0)]
+const SHOWN = { value: 0 }
+const SHOWN_IN_S = 0.3
+/** The size of the picture, in pixels of the page: a line keeps its width on the screen, however far the camera stands. */
+const VIEW = { value: new THREE.Vector2(1, 1) }
+/**
+ * A building pointed at is traced by a hairline of gold along its outline, this many pixels wide: its back faces,
+ * pushed outwards on the screen, show past its own walls and roofs. Only where they turn away from the eye, as at an
+ * outline: a thin sheet seen squarely from behind, a pennant or a pane, is left alone.
+ */
+const EDGE_PX = 1.6
+const EDGE = new THREE.ShaderMaterial({
+  uniforms: { uShown: SHOWN, uView: VIEW, uColour: { value: GILT } },
+  vertexShader: `uniform vec2 uView;
+varying float vSquarely;
+void main() {
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 outwards = normalize(normalMatrix * normal);
+  vSquarely = abs(outwards.z);
+  gl_Position.xy += outwards.xy * (${(2 * EDGE_PX).toFixed(1)} / uView) * gl_Position.w;
+}`,
+  fragmentShader: `uniform float uShown;
+uniform vec3 uColour;
+varying float vSquarely;
+void main() {
+  gl_FragColor = vec4(uColour, uShown * (1.0 - smoothstep(0.5, 0.85, vSquarely)));
+  #include <colorspace_fragment>
+}`,
+  side: THREE.BackSide,
+  transparent: true,
+  depthWrite: false,
+})
+/**
+ * And it takes a sheen of pale gold, as a thing of lacquer turned under a lamp: faint on what faces the eye, stronger
+ * where its walls and roofs turn away. Laid over the building's own colours, which it lifts a little: it shows on a
+ * roof under snow as on a wall at night.
+ */
+const SHEEN = new THREE.ShaderMaterial({
+  uniforms: { uShown: SHOWN, uColour: { value: PALE_GILT } },
+  vertexShader: `varying vec3 vFacing;
+varying vec3 vToEye;
+void main() {
+  vec4 seen = modelViewMatrix * vec4(position, 1.0);
+  vFacing = normalMatrix * normal;
+  vToEye = -seen.xyz;
+  gl_Position = projectionMatrix * seen;
+}`,
+  fragmentShader: `uniform float uShown;
+uniform vec3 uColour;
+varying vec3 vFacing;
+varying vec3 vToEye;
+void main() {
+  float rim = pow(1.0 - abs(dot(normalize(vFacing), normalize(vToEye))), 2.5);
+  gl_FragColor = vec4(uColour, uShown * (0.1 + 0.5 * rim));
+  #include <colorspace_fragment>
+}`,
+  transparent: true,
+  depthWrite: false,
+  // Drawn on the building itself: just in front of it, so that the two never flicker.
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2,
+})
+/** The shape of a model with its corners rounded off, for the hairline and the sheen: one skin, without a gap where two walls meet. Made once a shape. */
+const skins = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+function skinOf(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!skins.has(shape)) {
+    const points = shape.getAttribute('position')
+    const places = new Float32Array(points.count * 3)
+    for (let nth = 0; nth < points.count; nth++) places.set([points.getX(nth), points.getY(nth), points.getZ(nth)], nth * 3)
+    const bare = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(places, 3)).setIndex(shape.index)
+    const skin = mergeVertices(bare, 1e-3)
+    skin.computeVertexNormals()
+    skins.set(shape, skin)
+  }
+  return skins.get(shape)!
+}
 /** A travelling thing this close to the pointer, on screen, can be pointed at and followed. */
 const FOLLOW_PX = 28
 /** What travels on the map: its name, and what a click on it opens, as the card of its version. */
@@ -94,10 +173,71 @@ export interface Traveller {
   name: string
   onOpen?: () => void
 }
-/** A link of the chain: a thin golden arc over the roofs, with beads of light running along it towards what it feeds. */
-const LINK = new THREE.MeshBasicMaterial({ color: 0xffd75e, depthTest: false, transparent: true, opacity: 0.7 })
-const BEAD = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4, depthTest: false, transparent: true }))
+/**
+ * A link of the chain: a gilded thread over the roofs, fine at both ends and this thick in the middle, with glints of
+ * pale gold running along it towards what it feeds, a pearl of light on each, this fast.
+ */
+const [THREAD, THREAD_END] = [0.034, 0.3]
 const BEADS_PER_LINK = 3
+const LINK_SPEED = 0.22
+const LINK_TIME = { value: 0 }
+const LINK = new THREE.ShaderMaterial({
+  uniforms: { uShown: SHOWN, uTime: LINK_TIME, uColour: { value: GILT }, uGlint: { value: PALE_GILT } },
+  vertexShader: `varying float vAlong;
+void main() {
+  vAlong = uv.x;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+  fragmentShader: `uniform float uShown;
+uniform float uTime;
+uniform vec3 uColour;
+uniform vec3 uGlint;
+varying float vAlong;
+void main() {
+  // A glint where each pearl runs; the thread fades out at both ends.
+  float glint = pow(0.5 + 0.5 * cos(6.2832 * ${BEADS_PER_LINK.toFixed(1)} * (vAlong - uTime)), 6.0);
+  float ends = smoothstep(0.0, 0.06, vAlong) * smoothstep(1.0, 0.94, vAlong);
+  gl_FragColor = vec4(mix(uColour, uGlint, glint), uShown * ends);
+  #include <colorspace_fragment>
+}`,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+})
+/** A pearl: a heart of cream in a soft round of gold, gone at its edge. This wide. */
+const BEAD_WIDE = 0.3
+const BEAD = new THREE.SpriteMaterial({ map: pearl(), transparent: true, depthTest: false, depthWrite: false, toneMapped: false })
+function pearl(): THREE.Texture {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
+  const pen = canvas.getContext('2d')!
+  const fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32)
+  fade.addColorStop(0, 'rgba(255, 246, 222, 1)')
+  fade.addColorStop(0.28, 'rgba(255, 232, 180, 0.95)')
+  fade.addColorStop(0.5, 'rgba(214, 168, 78, 0.5)')
+  fade.addColorStop(1, 'rgba(207, 159, 69, 0)')
+  pen.fillStyle = fade
+  pen.fillRect(0, 0, 64, 64)
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  return picture
+}
+/** The thread of a link along `curve`: a tube drawn out thin at both ends, as a stroke of a brush. */
+function threadAlong(curve: THREE.Curve<THREE.Vector3>): THREE.BufferGeometry {
+  const [steps, sides] = [40, 6]
+  const thread = new THREE.TubeGeometry(curve, steps, THREAD, sides)
+  const points = thread.getAttribute('position')
+  const [heart, point] = [new THREE.Vector3(), new THREE.Vector3()]
+  for (let step = 0; step <= steps; step++) {
+    curve.getPointAt(step / steps, heart)
+    const thick = THREAD_END + (1 - THREAD_END) * Math.sin((Math.PI * step) / steps)
+    for (let side = 0; side <= sides; side++) {
+      const nth = step * (sides + 1) + side
+      point.fromBufferAttribute(points, nth).sub(heart).multiplyScalar(thick).add(heart)
+      points.setXYZ(nth, point.x, point.y, point.z)
+    }
+  }
+  return thread
+}
 /** Where a name's point lands on the screen, worked out in this one vector for all names. */
 const PROJECTED = new THREE.Vector3()
 /** The shadows are drawn again each frame while the camera moves, else one frame in this many: little else moves. */
@@ -489,7 +629,7 @@ export class World {
   private glow!: THREE.Group
   /** How to stop the journey under way, if any. */
   private journey?: () => void
-  /** Outline buildings in gold, as when pointed at, from outside the map: a line of a ledger pointed at. None takes it away. */
+  /** Trace buildings in gold, as when pointed at, from outside the map: a line of a ledger pointed at. None takes it away. */
   outline: (shapes: Shape[]) => void = () => {}
 
   /** What travels now and can be followed: each thing, and what it is called. Kept by the view: cleared with it. */
@@ -667,20 +807,32 @@ export class World {
     // The browser's own click would come as well, or land on the map: the name is clicked once, below.
     this.labels.addEventListener('click', (event) => event.isTrusted && event.stopPropagation(), true)
 
-    // A golden ring lies on the ground around what the pointer is over.
+    // A fine line of gold lies on the ground around what the pointer is over, a faint wash of pale gold within it.
     // Flat on the ground, turned to fit a hexagon.
-    const shape = new THREE.RingGeometry(0.88, 1.04, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6)
-    const ring = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.85, depthTest: false }))
+    const flat = (shape: THREE.BufferGeometry) => shape.rotateX(-Math.PI / 2).rotateY(Math.PI / 6)
+    const line = new THREE.Mesh(flat(new THREE.RingGeometry(0.965, 1.02, 6)), new THREE.MeshBasicMaterial({ color: GILT, transparent: true, depthTest: false }))
+    const wash = new THREE.Mesh(flat(new THREE.CircleGeometry(0.965, 6)), new THREE.MeshBasicMaterial({ color: PALE_GILT, transparent: true, opacity: 0.12, depthTest: false }))
+    const ring = new THREE.Group().add(wash, line)
     ring.visible = false
-    ring.renderOrder = 1
+    for (const part of ring.children) part.renderOrder = 1
     this.scene.add(ring)
-    // The buildings pointed at, outlined: drawn again only when what is pointed at changes.
+    // The buildings pointed at, traced: drawn again only when what is pointed at changes.
     const glow = (this.glow = new THREE.Group())
     let glowing = ''
     this.scene.add(glow)
     // The beads run along the links shown. Kept for good, as the pointer is: not cleared with a view.
     let beads: { bead: THREE.Object3D; arc: THREE.Curve<THREE.Vector3>; phase: number }[] = []
-    this.kept.frames.add((seconds) => beads.forEach(({ bead, arc, phase }) => arc.getPointAt((seconds * 0.35 + phase) % 1, bead.position)))
+    this.kept.frames.add((seconds, delta) => {
+      SHOWN.value = Math.min(1, SHOWN.value + delta / SHOWN_IN_S)
+      VIEW.value.set(canvas.clientWidth, canvas.clientHeight)
+      LINK_TIME.value = (seconds * LINK_SPEED) % 1
+      for (const { bead, arc, phase } of beads) {
+        const along = (LINK_TIME.value + phase) % 1
+        arc.getPointAt(along, bead.position)
+        // A pearl swells as it leaves and dwindles as it arrives.
+        bead.scale.setScalar(BEAD_WIDE * Math.sqrt(Math.sin(Math.PI * along)))
+      }
+    })
     const light = (shapes: Shape[] = [], links: Target['links'] = []) => {
       const key = [...shapes.map(({ name, at, size }) => `${name}${at.x}${at.z}${size}`), ...links.map(({ from }) => `${from.x},${from.z}`)].join()
       if (key === glowing) return
@@ -688,15 +840,17 @@ export class World {
       glow.children.forEach((part) => part.userData.isLink && (part as THREE.Mesh).geometry.dispose())
       glow.clear()
       beads = []
+      // What is newly pointed at comes in softly.
+      SHOWN.value = 0
       for (const { from, to } of links) {
         // An arc over the roofs, high in the middle.
         const curve = new THREE.QuadraticBezierCurve3(from, from.clone().lerp(to, 0.5).setY(Math.max(from.y, to.y) + 1.2), to)
-        const arc = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.045, 5), LINK)
+        const arc = new THREE.Mesh(threadAlong(curve), LINK)
         arc.userData.isLink = true
         arc.renderOrder = 2
         glow.add(arc)
         for (let nth = 0; nth < BEADS_PER_LINK; nth++) {
-          const bead = BEAD.clone()
+          const bead = new THREE.Sprite(BEAD)
           bead.renderOrder = 2
           glow.add(bead)
           beads.push({ bead, arc: curve, phase: nth / BEADS_PER_LINK })
@@ -704,12 +858,17 @@ export class World {
       }
       for (const { name, at, turn, size } of shapes) {
         const outline = copyOf(name)
-        outline.traverse((part) => {
-          if (part instanceof THREE.Mesh) part.material = GLOW
-        })
+        const walls: THREE.Mesh[] = []
+        outline.traverse((part) => part instanceof THREE.Mesh && walls.push(part))
+        for (const wall of walls) {
+          wall.geometry = skinOf(wall.geometry)
+          wall.material = SHEEN
+          wall.castShadow = wall.receiveShadow = false
+          wall.add(new THREE.Mesh(wall.geometry, EDGE))
+        }
         outline.position.copy(at)
         outline.rotation.y = turn
-        outline.scale.setScalar(size * GLOW_GROWTH)
+        outline.scale.setScalar(size)
         glow.add(outline)
       }
     }
@@ -763,10 +922,10 @@ export class World {
       this.forgetPointer()
       target?.onClick?.()
     })
-    /** Say what something is, beside the pointer, with a ring around it; or take both away. */
+    /** Say what something is, beside the pointer, with a line of gold around it; or take both away. */
     const point = (target: Target | undefined, event: PointerEvent) => {
       hint.hidden = !target
-      // Buildings light up; a place without one has a ring around it.
+      // Buildings are traced in gold; a place without one has a line of gold around it on the ground.
       light(target?.shapes, target?.links)
       ring.visible = !!target?.at && !target.shapes?.length
       if (target?.at) ring.position.copy(target.at).setY(0.06)

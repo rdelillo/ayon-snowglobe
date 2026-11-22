@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Crowd, heightOf, snowfall, toWorld } from '../art/kit'
+import { copyOf, Crowd, heightOf, SIXTH, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
 import { isWinding, swaying } from './ground'
 import { glow } from './sky'
@@ -18,16 +18,46 @@ const BUTTERFLIES = 4
 const WATER = -0.09
 /** A fish jumps out of the river about this often, in seconds. */
 const FISH_EVERY = 5
-/** The cascade's rock is drawn this much smaller than the pack's mountain. */
-const CASCADE_ROCK = 0.85
+/**
+ * The cascade's rock is one of the pack's mountains drawn this much larger: a crag nearly as tall as the chapel, across
+ * the river from the village. It stands this far back from the middle of its bank, its foot at the water's edge.
+ */
+const [CASCADE_ROCK, CASCADE_BACK] = [2.3, 0.6]
+/**
+ * Two lesser rocks shoulder it, so that it reads as a small massif and not as one block: how far to the side, how far
+ * back, and how large.
+ */
+const SHOULDERS: [aside: number, back: number, size: number][] = [
+  [1.75, 0.7, 1.5],
+  [-1.6, 1.1, 1.2],
+]
+/** The water wells up on the last ledge that stands this high on the rock, of its whole height. */
+const SPRING_HIGH = 0.55
+/** The sheet of water is this wide where it leaves the rock, and where it lands. */
+const FALL_WIDE = [1, 1.6]
+/** Froth, spray and mist are a pale grey-white, a little blue: never a pure white. */
+const FROTH = 0xe6eeee
 
 /** Whether a hexagon is laid: wholly under the glass of the globe. */
 type Under = (hex: Hex) => boolean
 
-/** Where the cascade falls: a bank, kept clear of trees, and the reach of river below it. */
+/** Where the cascade falls: a bank, the reach of river below it, and the ground its rock covers, kept clear of trees. */
 export interface Cascade {
   bank: Hex
   river: Hex
+  clear: Hex[]
+}
+
+/** How the rock of a cascade is turned, in sixths. */
+const turnOf = (bank: Hex) => Math.floor(noise(bank, 33) * 6)
+
+/**
+ * Where the rock of a cascade stands: on its bank, back from the river, its foot at the level of the river's banks. A
+ * bank that stands higher is a terrace the rock rises through, not a shelf it hangs over.
+ */
+function rockOf({ bank, river }: Pick<Cascade, 'bank' | 'river'>): THREE.Vector3 {
+  const at = toWorld(bank)
+  return at.addScaledVector(toWorld(river).sub(at).setY(0).normalize(), -CASCADE_BACK).setY(toWorld(river).y)
 }
 
 /** A point on a hexagon, `share` of the way to its neighbour in `direction`, moved `aside` along their common side. */
@@ -39,18 +69,43 @@ function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.V
 }
 
 /**
- * Where the cascade falls: from the bank of a straight reach of the river, the nearest the village out of it, never by the
- * bridge, where `isUnder` says: well under the glass. Nothing if no reach will do.
+ * Where the cascade falls: from the far bank of a reach of the river, a straight one if any will do: the side away from
+ * the village, so that it faces the village across the water; never by the bridge or the mooring, where `isUnder` says: well under the
+ * glass, the rock too. Its bank and the ground behind it are wild grass, no street or yard near. Of the reaches that
+ * will do, the one most squarely behind the village as it is first seen, from the chapel's side looking to the
+ * warehouse; if the river runs on the near side only, the one furthest to the side. Nothing if no reach will do.
  */
 export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Under): Cascade | undefined {
+  const isStraight = new Map([...rivers].map(([key, ways]) => [key, ways.length === 2 && (ways[0] + 3) % 6 === ways[1] && !isWinding(hexOf(key))]))
   const reaches = [...rivers]
-    .filter(([key, ways]) => tiles.get(key) === 'river' && ways.length === 2 && (ways[0] + 3) % 6 === ways[1] && !isWinding(hexOf(key)))
+    .filter(([key, ways]) => tiles.get(key) === 'river' && ways.length === 2)
     .map(([key]) => hexOf(key))
     .filter((hex) => isUnder(hex) && distance(hex, village.bridge) >= 3 && distance(hex, village.church) > village.reach)
-    .sort((one, other) => distance(one, village.church) - distance(other, village.church))
-  for (const river of reaches) {
-    const bank = [1, 2, 4, 5].map((direction) => step(river, direction)).find((hex) => (tiles.get(keyOf(hex)) ?? 'grass') === 'grass')
-    if (bank) return { bank, river }
+  // How far a reach lies to the side of the line of sight of the first view. One on the eye's own side of the village
+  // comes after all those beyond it, and the further to the side the better: its fall, which faces the village, is then
+  // seen from the side, not from behind.
+  const [eye, sight] = [toWorld(village.church), toWorld(village.warehouse).sub(toWorld(village.church)).setY(0).normalize()]
+  const aside = (hex: Hex) => {
+    const from = toWorld(hex).sub(eye)
+    const offLine = Math.abs(from.x * sight.z - from.z * sight.x)
+    return from.dot(sight) > 0 ? offLine : 1000 - offLine
+  }
+  // A straight reach before a bend: the water lands in the middle of the stream.
+  const rank = (hex: Hex) => (isStraight.get(keyOf(hex)) ? 0 : 10_000) + aside(hex)
+  reaches.sort((one, other) => rank(one) - rank(other))
+  const groundAt = (hex: Hex) => tiles.get(keyOf(hex)) ?? 'grass'
+  // First where nothing but wild grass and water is about the bank; failing that, where the bank and the ground behind are.
+  for (const isAlone of [true, false]) {
+    for (const river of reaches) {
+      if (distance(river, village.dock.spot) < 3) continue
+      for (const direction of [0, 1, 2, 3, 4, 5]) {
+        const [bank, behind] = [step(river, direction), step(step(river, direction), direction)]
+        const around = neighbours(bank)
+        const isFar = distance(bank, village.church) > distance(river, village.church)
+        const isWild = isUnder(bank) && [bank, behind].every((hex) => groundAt(hex) === 'grass') && (!isAlone || around.every((hex) => ['grass', 'river'].includes(groundAt(hex))))
+        if (isFar && isWild) return { bank, river, clear: [bank, ...around.filter((hex) => groundAt(hex) === 'grass')] }
+      }
+    }
   }
   return undefined
 }
@@ -76,7 +131,12 @@ export function scatterDetails(world: World, layout: VillageLayout, isUnder: Und
       }
     }
   }
-  if (cascade) things.add('mountain_A_grass', toWorld(cascade.bank), noise(cascade.bank, 33) * 6, CASCADE_ROCK)
+  if (cascade) {
+    const rock = rockOf(cascade)
+    const out = toWorld(cascade.river).sub(toWorld(cascade.bank)).setY(0).normalize()
+    things.add('mountain_A_grass', rock, turnOf(cascade.bank), CASCADE_ROCK)
+    for (const [aside, back, size] of SHOULDERS) things.add('mountain_A_grass', rock.clone().addScaledVector(new THREE.Vector3(-out.z, 0, out.x), aside).addScaledVector(out, -back), Math.floor(noise(cascade.bank, 34 + size) * 6), size)
+  }
   world.add(things.build())
   world.add(swayers.build())
 
@@ -109,40 +169,96 @@ function mistOverTheRiver(world: World, { tiles }: VillageLayout, isUnder: Under
   })
 }
 
-/** The cascade: a ribbon of water running down from the rock into the river, froth and spray at its foot. */
+/**
+ * The cascade: a broad sheet of water that wells up high on the rock, runs over its ledges and falls from each to the
+ * next, then into the river: a ring of froth where it lands, a few drops thrown up and a soft mist over its foot.
+ * Pale, never white; dim at night, as the river.
+ */
 function pourCascade(world: World, { bank, river }: Cascade) {
-  // It springs from the rock, which stands on its bank, however high that bank is.
-  const top = toWorld(bank).lerp(toWorld(river), 0.2).setY(toWorld(bank, heightOf('mountain_A_grass') * CASCADE_ROCK * 0.62).y)
-  const foot = toWorld(bank).lerp(toWorld(river), 0.8).setY(WATER)
-  const across = new THREE.Vector3(foot.z - top.z, 0, top.x - foot.x).normalize().multiplyScalar(0.24)
-  const wider = across.clone().multiplyScalar(1.4)
-  const ribbon = new THREE.BufferGeometry().setFromPoints([top.clone().add(across), top.clone().sub(across), foot.clone().add(wider), foot.clone().sub(wider)])
-  ribbon.setIndex([0, 2, 1, 1, 2, 3]).setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2))
-  // Streaks of white on a light blue, running down: the water falling.
-  const canvas = Object.assign(document.createElement('canvas'), { width: 16, height: 64 })
+  const rock = rockOf({ bank, river })
+  const out = toWorld(river).sub(toWorld(bank)).setY(0).normalize()
+  const across = new THREE.Vector3(-out.z, 0, out.x)
+  const tall = heightOf('mountain_A_grass') * CASCADE_ROCK
+  // The rock as it stands, to feel its ledges: how high it is `far` out towards the river, under the width of the sheet.
+  const crag = copyOf('mountain_A_grass')
+  crag.position.copy(rock)
+  crag.rotation.y = turnOf(bank) * SIXTH
+  crag.scale.setScalar(CASCADE_ROCK)
+  crag.updateMatrixWorld(true)
+  const feel = new THREE.Raycaster()
+  const down = new THREE.Vector3(0, -1, 0)
+  // Never lower than the ground of the bank, which may be a terrace the rock rises through.
+  const heightAt = (far: number) =>
+    Math.max(
+      toWorld(bank).y,
+      ...[-0.35, 0, 0.35].map((side) => {
+        feel.set(rock.clone().addScaledVector(out, far).addScaledVector(across, side * FALL_WIDE[0]).setY(rock.y + tall + 1), down)
+        return feel.intersectObject(crag, true)[0]?.point.y ?? rock.y
+      }),
+    )
+  // The water lands in the river just off the bank, past the edge of the bank's hexagon.
+  const shore = toWorld(river).sub(rock).setY(0).length() - 1
+  const [pace, heights] = [0.1, [] as number[]]
+  for (let far = 0; far < shore; far += pace) heights.push(heightAt(far))
+  // It never runs uphill: at each step it is as high as the highest rock still before it.
+  for (let nth = heights.length - 2; nth >= 0; nth--) heights[nth] = Math.max(heights[nth], heights[nth + 1])
+  // It wells up on the last ledge that stands high on the rock, runs over each ledge below and falls from one to the
+  // next, then from the bank into the river.
+  let spring = 0
+  heights.forEach((height, nth) => height - rock.y > SPRING_HIGH * tall && (spring = Math.max(0, nth - 2)))
+  const course = heights.slice(spring).map((height, nth) => rock.clone().addScaledVector(out, (spring + nth) * pace).setY(height + 0.05))
+  const foot = rock.clone().addScaledVector(out, shore + 0.45).setY(WATER)
+  course.push(rock.clone().addScaledVector(out, shore + 0.12).setY(course.at(-1)!.y), foot.clone().addScaledVector(out, -0.1).setY((course.at(-1)!.y + WATER) / 2), foot)
+  // A sheet along that course, wider as it falls; its streaks run with it.
+  const [corners, faces, laps] = [[] as number[], [] as number[], [] as number[]]
+  let run = 0
+  course.forEach((at, step) => {
+    if (step) run += at.distanceTo(course[step - 1])
+    const half = across.clone().multiplyScalar(THREE.MathUtils.lerp(FALL_WIDE[0], FALL_WIDE[1], step / (course.length - 1)) / 2)
+    corners.push(at.x + half.x, at.y, at.z + half.z, at.x - half.x, at.y, at.z - half.z)
+    laps.push(0, -run / 1.6, 1, -run / 1.6)
+    if (step) faces.push(2 * step - 2, 2 * step, 2 * step - 1, 2 * step - 1, 2 * step, 2 * step + 1)
+  })
+  const sheet = new THREE.BufferGeometry()
+  sheet.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(laps, 2)).setIndex(faces)
+  // Soft pale streaks on the blue of the river, running down: the water falling.
+  const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 64 })
   const paint = canvas.getContext('2d')!
-  paint.fillStyle = '#9fdcf5'
-  paint.fillRect(0, 0, 16, 64)
-  for (let streak = 0; streak < 14; streak++) {
-    paint.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * noise({ q: streak, r: 1 })})`
-    paint.fillRect(Math.floor(noise({ q: streak, r: 2 }) * 14), Math.floor(noise({ q: streak, r: 3 }) * 64), 2, 10 + noise({ q: streak, r: 4 }) * 14)
+  paint.fillStyle = '#a3cbd9'
+  paint.fillRect(0, 0, 32, 64)
+  for (let streak = 0; streak < 22; streak++) {
+    paint.fillStyle = `rgba(240, 246, 244, ${0.2 + 0.4 * noise({ q: streak, r: 1 })})`
+    paint.fillRect(Math.floor(noise({ q: streak, r: 2 }) * 30), Math.floor(noise({ q: streak, r: 3 }) * 64), 2, 12 + noise({ q: streak, r: 4 }) * 20)
   }
   const water = new THREE.CanvasTexture(canvas)
   water.wrapT = THREE.RepeatWrapping
   water.colorSpace = THREE.SRGBColorSpace
-  world.add(new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ map: water, transparent: true, opacity: 0.92, side: THREE.DoubleSide })))
-  const white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
-  const froth = world.add(new THREE.Mesh(new THREE.CircleGeometry(0.32, 14).rotateX(-Math.PI / 2), white))
+  const falling = new THREE.MeshBasicMaterial({ map: water, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+  world.add(new THREE.Mesh(sheet, falling))
+  const pale = new THREE.MeshBasicMaterial({ color: FROTH, transparent: true, opacity: 0.6 })
+  const froth = world.add(new THREE.Mesh(new THREE.CircleGeometry(FALL_WIDE[1] * 0.62, 20).rotateX(-Math.PI / 2), pale))
   froth.position.copy(foot).setY(WATER + 0.01)
-  const drops = Array.from({ length: 6 }, (_, nth) => world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.05 + 0.02 * (nth % 3)), white)))
+  const drops = Array.from({ length: 9 }, (_, nth) => world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + 0.03 * (nth % 3)), pale)))
+  // The mist: a few soft puffs that hang over the foot, and drift a little.
+  const puffs = Array.from({ length: 7 }, (_, nth) => new THREE.Vector3(Math.cos(nth * 2.4) * 0.5, 0.25 + 0.16 * nth, Math.sin(nth * 2.4) * 0.5))
+  const haze = new THREE.PointsMaterial({ map: glow('244, 248, 246', [0.5, 0.22]), size: 10, transparent: true, depthWrite: false })
+  const mist = world.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(puffs), haze))
+  mist.position.copy(foot)
   world.onFrame((running, delta) => {
     const seconds = isStill() ? 0 : running
-    if (!isStill()) water.offset.y += delta * 1.6
-    froth.scale.setScalar(1 + 0.08 * Math.sin(seconds * 6))
+    if (!isStill()) water.offset.y += delta * 0.9
+    // Water has no light of its own: at night it is as dim as the river.
+    const lit = 1 - 0.6 * world.darkness
+    falling.color.setScalar(lit)
+    pale.color.set(FROTH).multiplyScalar(lit)
+    haze.opacity = 0.5 * lit
+    froth.scale.setScalar(1 + 0.06 * Math.sin(seconds * 3))
+    mist.position.y = foot.y + 0.06 * Math.sin(seconds * 0.5)
+    mist.rotation.y = seconds * 0.05
     drops.forEach((drop, nth) => {
-      const age = (seconds * 1.3 + nth / drops.length) % 1
+      const age = (seconds * 0.8 + nth / drops.length) % 1
       const angle = nth * 1.05
-      drop.position.set(foot.x + Math.cos(angle) * 0.3 * age, WATER + Math.sin(age * Math.PI) * 0.28, foot.z + Math.sin(angle) * 0.3 * age)
+      drop.position.set(foot.x + Math.cos(angle) * 0.7 * age, WATER + Math.sin(age * Math.PI) * 0.5, foot.z + Math.sin(angle) * 0.7 * age)
     })
   })
 }

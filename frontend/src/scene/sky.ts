@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { isRaining } from '../model/weather'
 import { isStill } from './stillness'
-import { windowsLit } from '../art/rodin'
+import { nightfall, windowsLit } from '../art/rodin'
 import { sway } from './ground'
 import { glassOver, type Dome } from './globe'
 import type { World } from './world'
@@ -38,9 +38,11 @@ export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture
 // Made once and shared by every lamp and snowflake. Lights keep the colour they are given, whatever the exposure.
 // Lights are added to the picture: the haze, which would add the colour of the sky to them, leaves them alone.
 // A glow is light, not a thing: nothing hides it, or the ground would cut it in a straight line. It shows faintly through what stands before it.
-// A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.7 wide,
-// and faint enough to leave what it lights its own colours.
-const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 190, 110', [0.8, 0.4]), size: 11, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })
+// A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 1.7 wide:
+// a small pool of candlelight with a soft heart, faint enough to leave what it lights its own colours.
+const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 196, 128', [0.7, 0.22]), size: 7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })
+/** How bright a lamp glows in the middle of the night. */
+const LAMP_GLOW = 0.42
 /** Rain: this many drops, falling this fast, straight down from the glass. */
 const [DROPS, RAIN_SPEED] = [1400, 14]
 /** By day the windows are lit this much: a village under glass, in a dark room, always has someone at home. */
@@ -132,8 +134,9 @@ export function addSky(world: World, dome: Dome) {
     sway.uWind.value = wind
     // The windows are lit a little at any hour, in the dark of the room, and fully as night falls.
     windowsLit.value = Math.max(WINDOWS_BY_DAY, world.darkness)
+    nightfall.value = world.darkness
     // By day the lamps are not drawn at all.
     lampMaterial.visible = world.darkness > 0
-    lampMaterial.opacity = 0.55 * world.darkness
+    lampMaterial.opacity = LAMP_GLOW * world.darkness
   })
 }
