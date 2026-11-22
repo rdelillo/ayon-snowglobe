@@ -8,7 +8,7 @@ import { BRUSHED_BRASS, LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf, type Quarter } from '../model/quarters'
-import { dyed, eavesOf, flame, flags, hangFirGarland, hearth, stringGarlands } from './trimmings'
+import { dyed, eavesOf, flame, flags, hangBunting, hangFirGarland, hearth, stringGarlands } from './trimmings'
 import { addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
@@ -449,6 +449,8 @@ export function buildSite(world: World, project: Project): Site {
         return isLit(step(village.church, direction)) && span.every(isFree) ? [span] : []
       })
       stringGarlands(world, garlands)
+      // Under the lights, bunting in the departments' colours, from the same posts.
+      hangBunting(world, garlands, colours.map(({ color }) => color))
       const standing = posts.map((at) => ({ at, isStanding: garlands.flat().includes(at) }))
       // The landing pad, out of the village: a disc of cream stone, a brass compass rose let into it, its windsock
       // on a pole at the edge, on the side away from the road: the piece has it to its east.

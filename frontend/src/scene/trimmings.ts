@@ -249,6 +249,38 @@ export function eavesOf(building: THREE.Object3D, out = 0.04): [THREE.Vector3, T
   })
 }
 
+/**
+ * Bunting: small cloth pennants on a cord, this far apart, hung this far under the garland of lights of the same posts
+ * and sagging more; dyed in the departments' colours, in turn, and stirring a little in the wind.
+ */
+const BUNTING = { apart: 0.26, under: 0.3, sag: 0.45 }
+const PENNANT = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.1, 0, 0), new THREE.Vector3(0.1, 0, 0), new THREE.Vector3(0, -0.24, 0)])
+PENNANT.computeVertexNormals()
+export function hangBunting(world: World, spans: [THREE.Vector3, THREE.Vector3][], colors: THREE.ColorRepresentation[]) {
+  if (!spans.length || !colors.length) return
+  const hung = ([from, to]: THREE.Vector3[], share: number) => from.clone().lerp(to, share).setY(THREE.MathUtils.lerp(from.y, to.y, share) + GARLAND.post - BUNTING.under - BUNTING.sag * 4 * share * (1 - share))
+  const wire = spans.flatMap((span) => Array.from({ length: 16 }, (_, nth) => [hung(span, nth / 16), hung(span, (nth + 1) / 16)]).flat())
+  world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), GARLAND_WIRE))
+  const hangs = spans.flatMap((span) => {
+    const count = Math.round(span[0].distanceTo(span[1]) / BUNTING.apart)
+    const along = span[1].clone().sub(span[0]).setY(0)
+    return Array.from({ length: count - 1 }, (_, nth) => ({ at: hung(span, (nth + 1) / count), turn: Math.atan2(-along.z, along.x) }))
+  })
+  const cloth = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85 })
+  const pennants = world.add(new THREE.InstancedMesh(PENNANT, cloth, hangs.length))
+  hangs.forEach((_, nth) => pennants.setColorAt(nth, dyed(colors[nth % colors.length]).offsetHSL(0, 0.05, 0.12)))
+  pennants.castShadow = true
+  const [place, turn] = [new THREE.Matrix4(), new THREE.Quaternion()]
+  world.onFrame((seconds) => {
+    hangs.forEach(({ at, turn: heading }, nth) => {
+      // Each pennant stirs on its cord, a little, as the wind comes.
+      turn.setFromEuler(new THREE.Euler(0.25 * windAt(seconds) * Math.sin(seconds * 1.3 + nth * 0.9), heading, 0, 'YXZ'))
+      pennants.setMatrixAt(nth, place.compose(at, turn, new THREE.Vector3(1, 1, 1)))
+    })
+    pennants.instanceMatrix.needsUpdate = true
+  })
+}
+
 /** A fir garland: small dark sprigs along a swag, a warm bulb among them now and then. */
 const [SPRIG, SPRIG_GREEN] = [new THREE.IcosahedronGeometry(0.06, 0), new THREE.MeshStandardMaterial({ color: 0x2c4630, roughness: 0.9, flatShading: true })]
 export function hangFirGarland(world: World, from: THREE.Vector3, to: THREE.Vector3, sag = 0.25) {
