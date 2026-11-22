@@ -28,8 +28,6 @@ export interface Setting {
 const DOORSTEP = 0.6
 /** How far a cart rolls in a second, at its pace and in haste: a hexagon is 2 wide. */
 const [STROLL, HASTE] = [0.55, 0.8]
-/** A parachute comes down this much of the way from the middle of the pad to the road: the windsock stands in the middle. */
-const PAD_ASIDE = 0.23
 /** The cart from the landing pad comes from out of the village: it takes the road at an express pace. */
 const EXPRESS = 1.6
 /** What a cart carries sits this high. */
@@ -206,9 +204,8 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
     // and a cart brings it in to the pile.
     const load = tracked(box(wrappingOf(taskType)))
-    // It comes down on the side of the road, clear of the windsock in the middle of the pad.
-    const landing = toWorld(village.pad.spot, PAD_TOP).lerp(toWorld(village.pad.gate, PAD_TOP), PAD_ASIDE)
-    parachute(world, landing, load, () => carry(setting, village.pad, door, load, inHaste, bounce, undefined, EXPRESS))
+    // It comes down in the middle of the pad: the windsock stands at its edge.
+    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, undefined, EXPRESS))
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.

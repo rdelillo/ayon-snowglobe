@@ -26,7 +26,7 @@ import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
 import { Villagers } from './people'
 import { Walkers } from './walkers'
-import { pileAt, Stock } from './pile'
+import { Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
 import { REVIEW_SCALE, type Site } from './site'
@@ -850,7 +850,7 @@ export class VillageLife {
       christmasTree(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
     }
     // A full pile is carted off into the warehouse.
-    this.stock = new Stock(world, pileAt(place))
+    this.stock = new Stock(world, place)
     // The plaza is a holding area: what came in waits there a while, then goes into the warehouse by itself, all that
     // is due at once. Out of sight, it goes without being seen.
     let checkedAt = 0

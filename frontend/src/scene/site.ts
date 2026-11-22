@@ -79,6 +79,8 @@ const PLAZA_OPENS: Ground[] = ['plaza', 'road', 'bridge']
  * larger than their pieces, the bench this far inside the corner of the curb, the fir this far outside it, on the grass.
  */
 const PLAZA_SEAT = { bench: 1.9, fir: 1.45, benchIn: 0.4, firOut: 0.3 }
+/** A bench keeps this far from the warehouse and from the other bench; the second one, at least this far. */
+const SEATS_APART = { wanted: 2, least: 1.1 }
 
 /** The chapel turns its back to the warehouse: its porch, under the spire, faces the open side of the plaza. */
 const churchTurn = ({ church, warehouse }: { church: Hex; warehouse: Hex }) => (toWorld(warehouse).z > toWorld(church).z ? Math.PI : 0)
@@ -320,17 +322,20 @@ export function buildSite(world: World, project: Project): Site {
         curb.castShadow = curb.receiveShadow = true
       }
       // Two benches face the chapel from quiet corners of the plaza, where two lengths of curb meet: a corner that
-      // points out of it, or one where the grass comes into it between two of its hexagons. Not by the warehouse, and
-      // away from each other. Behind each, on the grass, a fir of the village: an old one, three young ones.
+      // points out of it, or one where the grass comes into it between two of its hexagons: with grass or lawn behind
+      // it, never the lot of a workshop, which grows. Not by the warehouse, and
+      // away from each other: where no two such corners are far apart, the second bench takes the next corner along,
+      // so that every plaza has its pair. Behind each, on the grass, a fir of the village: an old one, three young ones.
       const corners = neighbours(village.church)
         .filter((hex) => keyOf(hex) !== keyOf(village.warehouse))
         .flatMap((hex) =>
           DIRECTIONS.flatMap((_, direction) => {
             const [one, other] = [step(hex, direction), step(hex, (direction + 1) % 6)]
             const isPaved = (each: Hex) => kindOf(each) === 'plaza'
+            const isGreen = (each: Hex) => kindOf(each) === 'grass' || kindOf(each) === 'lawn'
             // Both lengths of curb that meet there: its own two, or its own and its neighbour's on the plaza.
             const isQuiet = isPaved(one) ? false : isPaved(other) ? keyOf(other) !== keyOf(village.warehouse) && isCurbed(hex, one) && isCurbed(other, one) : isCurbed(hex, one) && isCurbed(hex, other)
-            return isQuiet ? [toWorld(hex).addScaledVector(sideOf(direction + 0.5), HEX_REACH)] : []
+            return isQuiet && isGreen(one) && (isPaved(other) || isGreen(other)) ? [toWorld(hex).addScaledVector(sideOf(direction + 0.5), HEX_REACH)] : []
           }),
         )
       const taken = [warehouseAt(village)]
@@ -338,15 +343,16 @@ export function buildSite(world: World, project: Project): Site {
         // The corner furthest from the warehouse, then the one furthest from it and from the first.
         const clear = (corner: THREE.Vector3) => Math.min(...taken.map((thing) => thing.distanceTo(corner)))
         const corner = corners.sort((one, other) => clear(other) - clear(one))[0]
-        if (!corner || clear(corner) < 2) break
+        if (!corner || clear(corner) < (taken.length > 1 ? SEATS_APART.least : SEATS_APART.wanted)) break
         taken.push(corner)
         const inwards = middle.clone().sub(corner).setY(0).normalize()
         buildings.add(fir, corner.clone().addScaledVector(inwards, -PLAZA_SEAT.firOut), taken.length, PLAZA_SEAT.fir)
         buildings.add('bench', corner.clone().addScaledVector(inwards, PLAZA_SEAT.benchIn), Math.atan2(inwards.x, inwards.z) / SIXTH, PLAZA_SEAT.bench)
       }
       // The landing pad, out of the village: a disc of cream stone, a brass compass rose let into it, its windsock
-      // on a pole in the middle.
-      buildings.add('landing_pad', toWorld(village.pad.spot))
+      // on a pole at the edge, on the side away from the road: the piece has it to its east.
+      const [pad, padRoad] = [toWorld(village.pad.spot), toWorld(village.pad.gate)]
+      buildings.add('landing_pad', pad, Math.atan2(padRoad.z - pad.z, pad.x - padRoad.x) / SIXTH)
       // The render farm is a quarry in the mountain: its back to the highest ground about it, into which its rock runs,
       // its yard open to the road that comes to it.
       const [farm, road] = [toWorld(village.mill.spot), toWorld(village.mill.gate)]

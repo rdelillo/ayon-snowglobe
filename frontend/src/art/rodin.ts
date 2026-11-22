@@ -51,9 +51,9 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   // The plaza.
   // The chapel of the light slate roof, as tall as the dark one it replaces; the warehouse, the largest house of the plaza.
   ['chapel', 'chapel_light', 1.23, 1.9],
-  ['warehouse', 'warehouse', 2.2, 1.9],
-  // The landing pad: a disc of cream stone with a brass compass rose, a windsock on a pole in its middle.
-  ['landing_pad', 'landing_pad', 1.8, 1.8],
+  ['warehouse', 'warehouse_honey', 2.2, 1.9],
+  // The landing pad: a disc of cream stone with a brass compass rose, a windsock on a pole at its edge.
+  ['landing_pad', 'landing_pad_edge', 1.8, 1.8],
   // The open-air review: red curtains round the screen, benches about it.
   ['cinema', 'cinema', 1.6, 1.7],
   // The stone bridge where the road crosses the river, its arch sunk into the river bed as the pack's.
@@ -90,12 +90,12 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
 ]
 
 /** The pieces whose warm, bright windows light up at night. */
-const LIT = /^(building_|chapel|warehouse|quarry)/
+const LIT = /^(building_|chapel|quarry)/
 /** What a piece is, for its colours: a building, a tree, or a prop. */
 type Kind = 'building' | 'tree' | 'prop'
 const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry)/
 /** How much of the landing pad's file is its disc of stone, of its whole height: the rest is the pole and its windsock. */
-const PAD_DISC = 0.217
+const PAD_DISC = 0.318
 const TREES = new Set(['oldfir', 'firtrio'])
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
@@ -151,6 +151,8 @@ function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean
   return material
 }
 
+/** What the warehouse's pale colours are multiplied by: a deeper honey. */
+const HONEY = new THREE.Color(0.86, 0.76, 0.66)
 /** What the quarry's colours are multiplied by: less blue, a little more red. */
 const WARM_STONE = new THREE.Color(1.18, 0.98, 0.7)
 
@@ -193,6 +195,9 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
     material.color.multiplyScalar(1.45)
     Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.42 })
   }
+  // The warehouse is painted in pale honey wood already, with no lit window: lightened as the others, it would be
+  // washed out by day and glow whole at night. It is deepened a little instead, towards the chapel's timber.
+  if (name === 'warehouse') Object.assign(material, { color: new THREE.Color(HONEY), emissiveIntensity: 0.2 })
   // The quarry's rock is painted a cold blue-grey: warmed to the stone of the village.
   if (name === 'quarry') material.color.multiply(WARM_STONE)
   const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name))

@@ -40,10 +40,14 @@ describe('a village', () => {
     for (const step of DIRECTIONS) expect(['lawn', 'plaza']).toContain(groundAt(land, { q: plan.tent.q + step.q, r: plan.tent.r + step.r }))
   })
 
-  it.each([0, 1, 2, 3, 4])('keeps the ground behind the warehouse free of workshops and streets (seed %i)', (seed) => {
-    const { land, village: { church, warehouse } } = village(16, seed)
-    const behind = { q: 2 * warehouse.q - church.q, r: 2 * warehouse.r - church.r }
-    expect(['lawn', 'plaza']).toContain(groundAt(land, behind))
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])('keeps the ground behind the warehouse and at its back corners free of workshops and streets (seed %i)', (seed) => {
+    for (const count of [4, 16, 40]) {
+      const { land, village: { church, warehouse } } = village(count, seed)
+      // The three hexagons beside the warehouse's that are not beside the church's.
+      const behind = DIRECTIONS.map((step) => ({ q: warehouse.q + step.q, r: warehouse.r + step.r })).filter((hex) => distance(hex, church) === 2)
+      expect(behind).toHaveLength(3)
+      for (const hex of behind) expect(['lawn', 'plaza']).toContain(groundAt(land, hex))
+    }
   })
 
   it.each([8, 16, 30])('lines %i departments along winding streets, ending at doors and squares', (count) => {

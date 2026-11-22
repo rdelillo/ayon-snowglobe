@@ -299,9 +299,12 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [church, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
   // Around the review, a lawn: no workshop, lot, street nor tree comes close, so that it stands out.
   for (const hex of neighbours(review)) if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
-  // Behind the warehouse, a lawn too: the largest house of the plaza stands back on its hexagon, and needs the room.
-  const behind = step(plaza[warehouseSide], warehouseSide)
-  if (!land.tiles.has(keyOf(behind))) land.tiles.set(keyOf(behind), 'lawn')
+  // Behind the warehouse, a lawn too, three hexagons of it: the largest house of the plaza is wider than its hexagon
+  // and stands back on it. No workshop, lot nor street at its back or at its back corners.
+  for (const turn of [5, 0, 1]) {
+    const behind = step(plaza[warehouseSide], (warehouseSide + turn) % 6)
+    if (!land.tiles.has(keyOf(behind))) land.tiles.set(keyOf(behind), 'lawn')
+  }
   trace(land, 'road', plaza[reviewSide], [reviewSide])
   // Every side of the plaza leads to the church, and to the sides next to it: one walks round the church, not through it.
   plaza.forEach((hex, side) => {
@@ -317,7 +320,9 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const exit = plaza[SOUTH_WEST]
   // Neither crosses the plaza, the review or its lawn. The lane leaves southwards at first, leaving the west to the mill road.
   const isLaid = (hex: Hex) => land.tiles.has(keyOf(hex))
-  const lane = wayFrom(exit, SOUTHWARDS, random, (hex, nth) => !isLaid(hex) && (nth >= 2 || eastOf(hex) > eastOf(exit) - 1))
+  // Its first step leaves the road to the mill a way out of the plaza: the warehouse's lawn may have taken the others.
+  const leavesWayWest = (first: Hex) => WESTWARDS.map((direction) => step(exit, direction)).some((hex) => !isLaid(hex) && keyOf(hex) !== keyOf(first))
+  const lane = wayFrom(exit, SOUTHWARDS, random, (hex, nth) => !isLaid(hex) && (nth >= 2 || eastOf(hex) > eastOf(exit) - 1) && (nth > 0 || leavesWayWest(hex)))
   // The road to the mill never meets the lane, nor comes within two hexagons of it once out of the plaza: no two roads side by side.
   const laneKeys = new Set(lane.path.map(keyOf))
   const isOffLane = (hex: Hex) => !isLaid(hex) && !laneKeys.has(keyOf(hex))
