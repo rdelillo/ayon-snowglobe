@@ -21,6 +21,8 @@ const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [5000, 1.12, 0.15]
  * height each; as the camera lands they draw back over this long, and the screen is the player's.
  */
 const [WIDESCREEN, BAND_MOST, OPENING_S] = [2.39, 0.28, 0.9]
+/** The bands start drawing back when the camera is this far down: the screen is the player's as it lands. */
+const BANDS_OPEN_AT = 0.7
 
 /** Frame the screen in widescreen bands; what is returned draws them back and takes them away. */
 function letterbox(): () => void {
@@ -636,7 +638,13 @@ export class World {
     this.frame(centre, width, room)
     if (isStill()) return
     // In widescreen while the camera comes in; the bands open as it lands.
-    const open = letterbox()
+    const close = letterbox()
+    let isOpen = false
+    const open = () => {
+      if (isOpen) return
+      isOpen = true
+      close()
+    }
     const home = this.bearing.clone()
     const heading = Math.atan2(home.x, home.z)
     // From as far as the player may step back: the globe whole, an object on its table.
@@ -662,6 +670,7 @@ export class World {
       const [turn, tilt] = [heading + ARRIVAL_TURN * (1 - eased), THREE.MathUtils.lerp(ARRIVAL_TILT, TILT, eased)]
       this.bearing.set(Math.sin(turn) * Math.sin(tilt), Math.cos(tilt), Math.cos(turn) * Math.sin(tilt))
       this.lookAt(whole.clone().lerp(centre, eased), high * (low / high) ** eased)
+      if (eased >= BANDS_OPEN_AT) open()
       if (eased >= LANDED || progress >= 1) land()
     })
     this.journey = land
