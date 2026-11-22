@@ -16,9 +16,15 @@ const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [6000, 1.12, 0.15]
 export const ARRIVAL_TURN = 0.45
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
-/** Nobody has touched the page for this long: the view starts turning, one round in about four minutes. */
-const ALONE_TURN_MS = 3 * 60_000
+/** Nobody has moved the mouse or touched the page for this long: the cinematic mode takes over, as a screen saver. */
+const ALONE_CINEMA_MS = 60_000
 const TURN_SPEED = 0.25
+/**
+ * The cinematic mode, for a screen on a wall: the view turns a little faster, and whatever sets off across the village
+ * is followed from closer, this share of the home view wide; then, this long after it arrived, the view goes home.
+ * Two cuts are at least this far apart, so that the eye is never thrown from one thing to the next.
+ */
+const [CINEMA_TURN_SPEED, CINEMA_CLOSE, CINEMA_HOME_MS, CINEMA_CUT_MS] = [0.6, 0.45, 2500, 6000]
 /**
  * A screen that draws too slowly is drawn less sharply: when the frames of the last few seconds came, half of them,
  * further apart than the first, the picture takes the next step down, down to one pixel per pixel; when they come
@@ -121,6 +127,10 @@ export class World {
   isArriving = false
   /** While a day is replayed, the light is that of the hour replayed: the real hour waits. */
   isLightHeld = false
+  /** Whether the camera is the director's: it turns on its own and goes to what happens. */
+  isCinematic = false
+  /** Told each time the cinematic mode starts or ends, also when a press on the map ends it. */
+  onCinematic: (isOn: boolean) => void = () => {}
   /** The point of the map the camera looks at. */
   get lookedAt(): THREE.Vector3 {
     return this.controls.target
@@ -190,8 +200,13 @@ export class World {
 
     // Left alone a while, the view turns slowly, as a screen saver: the first touch hands it back.
     let stirredAt = performance.now()
-    for (const doing of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
-    this.controls.autoRotateSpeed = TURN_SPEED
+    for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
+    // A hand on the map takes the camera back from the director.
+    for (const doing of ['pointerdown', 'wheel'] as const) {
+      for (const surface of [renderer.domElement, this.labels]) surface.addEventListener(doing, (event) => event.isTrusted && this.setCinematic(false))
+    }
+    // Come on by itself, it ends as soon as the mouse moves again over the map.
+    for (const surface of [renderer.domElement, this.labels]) surface.addEventListener('pointermove', () => this.isCinematicAlone && this.setCinematic(false))
 
     let last = 0
     let frames: number[] = []
@@ -229,7 +244,13 @@ export class World {
         frames = []
       }
       // Not under someone reading a ledger.
-      this.controls.autoRotate = !isStill() && time - stirredAt > ALONE_TURN_MS && !document.querySelector('#ledger:not([hidden])')
+      const isReading = !!document.querySelector('#ledger:not([hidden])')
+      if (!this.isCinematic && !this.isArriving && !isReading && time - stirredAt > ALONE_CINEMA_MS) {
+        this.setCinematic(true)
+        this.isCinematicAlone = true
+      }
+      this.controls.autoRotate = !isStill() && this.isCinematic && !isReading
+      this.controls.autoRotateSpeed = this.isCinematic ? CINEMA_TURN_SPEED : TURN_SPEED
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
@@ -359,7 +380,10 @@ export class World {
   frame(centre: THREE.Vector3, width: number, room = width, isGlance = false) {
     this.framedWidth = width
     // A glance closer is measured from the view framed last, not from the previous glance.
-    if (!isGlance) this.homeWidth = width
+    if (!isGlance) {
+      this.homeWidth = width
+      this.homeCentre.copy(centre)
+    }
     this.room = room
     this.limitZoom()
     this.lookAt(centre, this.distanceFor(width))
@@ -440,8 +464,27 @@ export class World {
     }
   }
 
-  /** The width of the view framed last, before any glance closer. */
+  /** The width of the view framed last, before any glance closer, and its middle. */
   private homeWidth = 1
+  private readonly homeCentre = new THREE.Vector3()
+  /** When the director last cut to something. */
+  private cutAt = -Infinity
+
+  /** Whether the cinematic mode came on by itself, the mouse left alone: the mouse moving again ends it. */
+  private isCinematicAlone = false
+
+  /** Start or end the cinematic mode: started, the view first goes home, the whole village in sight. */
+  setCinematic(isOn: boolean) {
+    this.isCinematicAlone = false
+    if (isOn === this.isCinematic) return
+    this.isCinematic = isOn
+    this.onCinematic(isOn)
+    if (!isOn) {
+      this.followed = undefined
+      return
+    }
+    if (!this.isArriving) this.travelTo(this.homeCentre, this.homeWidth, this.room)
+  }
   /** What the pointer lights up: outlines and moving lines. */
   private glow!: THREE.Group
   /** How to stop the journey under way, if any. */
@@ -457,6 +500,12 @@ export class World {
   /** Say that `thing` travels, named `name`, until it is told to stop: it can then be pointed at and followed. */
   track(thing: THREE.Object3D, traveller: Traveller): () => void {
     this.travelling.set(thing, traveller)
+    // The director goes to what sets off, unless the eye is already on something, or only just left it.
+    const now = performance.now()
+    if (this.isCinematic && !this.isArriving && !this.followed && !this.journey && now - this.cutAt > CINEMA_CUT_MS) {
+      this.cutAt = now
+      this.follow(thing)
+    }
     return () => this.travelling.delete(thing)
   }
 
@@ -466,12 +515,22 @@ export class World {
     // Its name rides above it all the way, so that the eye knows which one it follows.
     const [over, step] = [new THREE.Vector3(), new THREE.Vector3()]
     const name = this.label(this.travelling.get(thing)?.name ?? '', over)
-    const stop = this.onFrame(() => {
+    const stop = this.onFrame((_seconds, delta) => {
       // Arrived, it is no longer travelling, though what it carried may stay where it was put down.
       if (this.followed !== thing || !thing.parent || !this.travelling.has(thing)) {
         if (this.followed === thing) this.followed = undefined
         name.remove()
+        // In the cinematic mode, a moment after it arrived, the view goes home, unless the director found something else.
+        if (this.isCinematic) {
+          window.setTimeout(() => this.isCinematic && !this.followed && !this.journey && this.travelTo(this.homeCentre, this.homeWidth, this.room), CINEMA_HOME_MS)
+        }
         return stop()
+      }
+      // The director comes closer to what it follows, little by little.
+      if (this.isCinematic) {
+        const back = step.copy(this.camera.position).sub(this.controls.target)
+        back.setLength(THREE.MathUtils.damp(back.length(), this.distanceFor(this.homeWidth * CINEMA_CLOSE), 1.5, delta))
+        this.camera.position.copy(this.controls.target).add(back)
       }
       thing.getWorldPosition(over).y += 0.9
       // Along the ground: following a parachute or a drone does not lift the eye into the sky.

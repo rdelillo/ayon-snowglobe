@@ -10,12 +10,13 @@ import { isModified, isTyping } from './keys'
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · Esc close`
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · C cinematic · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
   news: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   layers: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+  cinema: '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 11 6-3.5v9L15 13"/>',
 }
 /** A round tool showing a picture. */
 function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
@@ -51,7 +52,10 @@ layers.onclick = () => {
 // What the layer shown is, in a word, under the tools.
 const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
 document.body.append(legend)
-tools.append(layerMenu, layers, news, snow)
+// The cinematic mode, for a screen on a wall: the camera turns on its own and goes to what happens.
+const cinema = iconButton('cinema')
+cinema.hidden = true
+tools.append(layerMenu, layers, news, snow, cinema)
 // What opens at the top of the screen (the ledger) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
@@ -131,7 +135,7 @@ addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
   const key = event.key.toLowerCase()
   if (key === 'i') return toggleActivity()
-  const tool = { n: news, s: snow }[key]
+  const tool = { n: news, s: snow, c: cinema }[key]
   if (tool && !tool.hidden) tool.click()
 })
 
@@ -162,6 +166,32 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
     choose(!isSnowy)
     store(SNOW_KEY, String(isSnowy))
   }
+}
+
+const CINEMA_KEY = 'village-cinema'
+
+/**
+ * Offer the cinematic mode: off until asked for, or until the mouse is left alone a minute; a choice is remembered by this browser. `onChoice` is told the choice now and at
+ * each press; what is returned shows the mode as it is, when it ends otherwise (a hand on the map).
+ */
+export function offerCinema(onChoice: (isOn: boolean) => void): (isOn: boolean) => void {
+  const show = (isOn: boolean) => {
+    cinema.title = isOn ? 'Cinematic: on (C)' : 'Cinematic (C)'
+    cinema.setAttribute('aria-label', cinema.title)
+    cinema.setAttribute('aria-pressed', String(isOn))
+  }
+  cinema.hidden = false
+  cinema.onclick = () => {
+    const isOn = cinema.getAttribute('aria-pressed') !== 'true'
+    show(isOn)
+    // Only a choice of the player's is remembered: not the mode coming on by itself, the mouse left alone.
+    store(CINEMA_KEY, String(isOn))
+    onChoice(isOn)
+  }
+  const isOn = stored(CINEMA_KEY) === 'true'
+  show(isOn)
+  onChoice(isOn)
+  return show
 }
 
 // The bar of time, at the foot of the screen, as the speeds of a city builder: live or not, the clock, the replay's

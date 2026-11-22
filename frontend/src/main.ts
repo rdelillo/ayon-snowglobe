@@ -2,7 +2,7 @@ import { loadKit, setSnow, toWorld } from './art/kit'
 import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
 import { waitForSession } from './ayon/session'
-import { offerSnow } from './hud/hud'
+import { offerCinema, offerSnow } from './hud/hud'
 import { darkness, hourOf } from './model/time'
 import type { Span } from './model/span'
 import { buildSite } from './scene/site'
@@ -60,6 +60,8 @@ async function start() {
   // village, on the side the warehouse's doors open to, the chapel's, so that the warehouse is seen from the front.
   world.lookFrom(toWorld(site.village.church).sub(toWorld(site.village.warehouse)))
   world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)
+  // The cinematic mode, remembered from the last visit, takes over once the camera has landed.
+  world.onCinematic = offerCinema((isOn) => world.setCinematic(isOn))
 }
 
 start().catch((error: Error) => {
