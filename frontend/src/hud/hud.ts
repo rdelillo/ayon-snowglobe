@@ -10,7 +10,7 @@ import { isModified, isTyping } from './keys'
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · L light · C cinematic · Esc close`
+const ABOUT = `Snow Globe addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · L light · C cinematic · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
