@@ -714,10 +714,10 @@ export class VillageLife {
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)} in review`
     }, undefined, undefined, () => ({ height: 2.6 }))
-    offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${this.counted(count)} ingested`)
+    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)} ingested`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ height: QUARRY_HEIGHT }))
-    offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count}${this.isCut ? '+' : ''} delivered`)
+    offer(place.dock.spot, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${count}${this.isCut ? '+' : ''} delivered`)
     this.projection = new Projection(world, place)
     this.undo.push(
       () => this.projection.dispose(),
