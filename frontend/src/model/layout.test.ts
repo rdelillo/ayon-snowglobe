@@ -185,6 +185,13 @@ describe('a village', () => {
     expect(groundAt(land, dock.spot)).toBe('river')
     expect(groundAt(land, dock.gate)).toBe('road')
   })
+
+  it.each([1, 8, 30])('keeps a lawn for the boathouse between the end of the lane and the mooring (%i departments)', (count) => {
+    const { land, village: { boathouse, dock } } = village(count)
+    expect(groundAt(land, boathouse)).toBe('lawn')
+    expect(areNeighbours(boathouse, dock.spot)).toBe(true)
+    expect(areNeighbours(boathouse, dock.gate)).toBe(true)
+  })
 })
 
 describe('isWild', () => {

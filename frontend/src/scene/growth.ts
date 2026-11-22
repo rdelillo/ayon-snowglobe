@@ -256,8 +256,8 @@ export class Growth {
     site.rotation.y = workshop.turn + Math.PI / 2
     site.scale.setScalar(REPAIRS_SIZE)
     this.world.add(site)
-    // The light blinks, as on any roadworks.
-    const stop = this.world.onFrame((seconds) => (lamp.visible = Math.sin(seconds * 6) > -0.2))
+    // The light blinks, as on any roadworks: slowly, once every three seconds.
+    const stop = this.world.onFrame((seconds) => (lamp.visible = Math.sin(seconds * 2.1) > -0.2))
     this.mending.set(taskType, { site, isScaffolded, stop })
   }
 

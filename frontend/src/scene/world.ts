@@ -15,6 +15,8 @@ const JOURNEY_MS = 1800
  */
 const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [6000, 1.12, 0.15]
 export const ARRIVAL_TURN = 0.45
+/** A view asked to hold something more keeps it this far inside the picture, of its half; it grows this much wider at most, and moves this far at most, in this many steps. */
+const HOLDING = { within: 0.86, wider: 1.3, moved: 3, steps: 30 }
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
 /** Nobody has moved the mouse or touched the page for this long: the cinematic mode takes over, as a screen saver. */
@@ -25,7 +27,14 @@ const TURN_SPEED = 0.25
  * is followed from closer, this share of the home view wide; then, this long after it arrived, the view goes home.
  * Two cuts are at least this far apart, so that the eye is never thrown from one thing to the next.
  */
-const [CINEMA_TURN_SPEED, CINEMA_CLOSE, CINEMA_HOME_MS, CINEMA_CUT_MS] = [0.6, 0.45, 2500, 6000]
+const [CINEMA_TURN_SPEED, CINEMA_CLOSE, CINEMA_HOME_MS, CINEMA_CUT_MS] = [0.6, 0.38, 2500, 6000]
+/**
+ * The director's camera glides: it closes this fast on what it follows, in shares of the gap left a second, where a
+ * player's own follow holds on tight; it comes closer at its own pace, and takes this long to go back home.
+ */
+const [CINEMA_GLIDE, FOLLOW_HOLD, CINEMA_NEARING, CINEMA_HOME_JOURNEY_MS] = [1.8, 7.5, 0.9, 4200]
+/** It sets off gently, reaching that pace over this many seconds; and stays this far back for each unit of height of what it follows, so that a drone or a parachute is in its picture too. */
+const [CINEMA_SETS_OFF_S, CINEMA_BACK_PER_HEIGHT] = [2, 4.4]
 /**
  * A screen that draws too slowly is drawn less sharply: when the frames of the last few seconds came, half of them,
  * further apart than the first, the picture takes the next step down, down to one pixel per pixel; when they come
@@ -529,6 +538,30 @@ export class World {
     this.lookAt(centre, this.distanceFor(width))
   }
 
+  /**
+   * The view of `centre`, `width` wide, stepped back and moved over just enough to hold `points` as well, as seen from
+   * the side the camera looks from: never wider than by HOLDING.wider, nor moved further than HOLDING.moved.
+   */
+  holding({ centre, width }: { centre: THREE.Vector3; width: number }, points: THREE.Vector3[]): { centre: THREE.Vector3; width: number } {
+    const held = { centre: centre.clone(), width }
+    const eye = this.camera.clone()
+    const isHeld = () => {
+      eye.position.copy(held.centre).addScaledVector(this.bearing, this.distanceFor(held.width))
+      eye.lookAt(held.centre)
+      eye.updateMatrixWorld(true)
+      return points.every((point) => {
+        const { x, y } = point.clone().project(eye)
+        return Math.abs(x) < HOLDING.within && Math.abs(y) < HOLDING.within
+      })
+    }
+    const towards = points.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(Math.max(1, points.length)).sub(centre).setY(0).normalize()
+    for (let step = 1; step <= HOLDING.steps && !isHeld(); step++) {
+      held.width = width * (1 + ((HOLDING.wider - 1) * step) / HOLDING.steps)
+      held.centre.copy(centre).addScaledVector(towards, (HOLDING.moved * step) / HOLDING.steps)
+    }
+    return held
+  }
+
   /** Look at the map from the side `towards` points to, seen from the middle, tilted down as always. */
   lookFrom(towards: THREE.Vector3) {
     const heading = Math.atan2(towards.x, towards.z)
@@ -574,7 +607,7 @@ export class World {
   }
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
-  travelTo(centre: THREE.Vector3, width: number, room = width, isGlance = false) {
+  travelTo(centre: THREE.Vector3, width: number, room = width, isGlance = false, lasting = JOURNEY_MS) {
     // A journey that starts ends the one under way.
     this.journey?.()
     const from = { centre: this.controls.target.clone(), distance: this.distance }
@@ -588,7 +621,7 @@ export class World {
     const stop = this.onFrame((seconds) => {
       // By the clock, not by the pictures drawn: a slow screen shortens no journey and lengthens none.
       start ??= seconds
-      const progress = Math.min(1, ((seconds - start) * 1000) / JOURNEY_MS)
+      const progress = Math.min(1, ((seconds - start) * 1000) / lasting)
       const eased = progress * progress * (3 - 2 * progress)
       // Distances are followed in proportion: a zoom feels even when each step multiplies the distance.
       this.lookAt(from.centre.clone().lerp(to.centre, eased), from.distance * (to.distance / from.distance) ** eased)
@@ -655,26 +688,30 @@ export class World {
     // Its name rides above it all the way, so that the eye knows which one it follows.
     const [over, step] = [new THREE.Vector3(), new THREE.Vector3()]
     const name = this.label(this.travelling.get(thing)?.name ?? '', over)
+    let since = 0
     const stop = this.onFrame((_seconds, delta) => {
+      since += delta
       // Arrived, it is no longer travelling, though what it carried may stay where it was put down.
       if (this.followed !== thing || !thing.parent || !this.travelling.has(thing)) {
         if (this.followed === thing) this.followed = undefined
         name.remove()
         // In the cinematic mode, a moment after it arrived, the view goes home, unless the director found something else.
         if (this.isCinematic) {
-          window.setTimeout(() => this.isCinematic && !this.followed && !this.journey && this.travelTo(this.homeCentre, this.homeWidth, this.room), CINEMA_HOME_MS)
+          window.setTimeout(() => this.isCinematic && !this.followed && !this.journey && this.travelTo(this.homeCentre, this.homeWidth, this.room, false, CINEMA_HOME_JOURNEY_MS), CINEMA_HOME_MS)
         }
         return stop()
       }
       // The director comes closer to what it follows, little by little.
       if (this.isCinematic) {
         const back = step.copy(this.camera.position).sub(this.controls.target)
-        back.setLength(THREE.MathUtils.damp(back.length(), this.distanceFor(this.homeWidth * CINEMA_CLOSE), 1.5, delta))
+        const close = Math.max(this.distanceFor(this.homeWidth * CINEMA_CLOSE), CINEMA_BACK_PER_HEIGHT * (thing.getWorldPosition(over).y - this.controls.target.y))
+        back.setLength(THREE.MathUtils.damp(back.length(), Math.min(close, this.distanceFor(this.homeWidth)), CINEMA_NEARING, delta))
         this.camera.position.copy(this.controls.target).add(back)
       }
       thing.getWorldPosition(over).y += 0.9
       // Along the ground: following a parachute or a drone does not lift the eye into the sky.
-      thing.getWorldPosition(step).sub(this.controls.target).multiplyScalar(0.12).setY(0)
+      // By the clock, not by the pictures drawn: as soft on a slow screen as on a fast one.
+      thing.getWorldPosition(step).sub(this.controls.target).multiplyScalar(1 - Math.exp(-(this.isCinematic ? CINEMA_GLIDE * THREE.MathUtils.smoothstep(since, 0, CINEMA_SETS_OFF_S) : FOLLOW_HOLD) * delta)).setY(0)
       this.controls.target.add(step)
       this.camera.position.add(step)
     })

@@ -58,7 +58,7 @@ export class Walkers {
           const along = walker.done / walker.length
           walker.way.getPointAt(along, walker.body.position)
           // A step: a little bounce.
-          walker.body.position.y = Math.abs(Math.sin(seconds * 9 + walker.length)) * 0.03
+          walker.body.position.y = Math.abs(Math.sin(seconds * 6 + walker.length)) * 0.02
           const ahead = walker.way.getTangentAt(along)
           walker.body.rotation.y = Math.atan2(ahead.x, ahead.z)
           if (walker.done < walker.length) continue

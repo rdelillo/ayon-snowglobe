@@ -173,6 +173,8 @@ export interface VillagePlan {
   pad: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
   dock: Place
+  /** The boathouse of the deliveries: on the bank between that end of the lane and the mooring, on a lawn of its own. */
+  boathouse: Hex
   bridge: Hex
   /** How many hexagons the village reaches from its church: its farthest street or building. */
   reach: number
@@ -265,7 +267,7 @@ const wayFrom = (from: Hex, heading: number[], random: () => number, isClear = (
 /** A village laid alone, around the origin, waiting for its lane to be taken to the river (see `bridgeOver`). */
 interface Laid {
   land: Land
-  village: Omit<VillagePlan, 'dock' | 'bridge'>
+  village: Omit<VillagePlan, 'dock' | 'boathouse' | 'bridge'>
   lane: Way
 }
 
@@ -616,7 +618,11 @@ function bridgeOver(laid: Laid, length: number): VillagePlan {
   trace(land, 'road', lane.path[lane.laid - 1] ?? lane.from, lane.path.slice(lane.laid, length).map((hex, nth, rest) => towards(rest[nth - 1] ?? lane.path[lane.laid - 1] ?? lane.from, hex)))
   const [bridge] = trace(land, 'road', end, [SOUTH_WEST, SOUTH_WEST])
   land.tiles.set(keyOf(bridge), 'bridge')
-  return { ...laid.village, dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) }, bridge }
+  // The boathouse stands on the bank west of the lane's end, the mooring at its feet: the lane comes down to the river
+  // south of everything, so that bank is free.
+  const boathouse = step(bridge, NORTH_WEST)
+  land.tiles.set(keyOf(boathouse), 'lawn')
+  return { ...laid.village, dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) }, boathouse, bridge }
 }
 
 // ----------------------------------------------------------------- map

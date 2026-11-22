@@ -1,11 +1,11 @@
-import { loadKit, setSnow, toWorld } from './art/kit'
+import { loadKit, setSnow } from './art/kit'
 import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
 import { waitForSession } from './ayon/session'
 import { offerCinema, offerSnow } from './hud/hud'
 import { darkness, hourOf } from './model/time'
 import type { Span } from './model/span'
-import { buildSite } from './scene/site'
+import { arrivalSide, buildSite } from './scene/site'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
 import { greySmoke } from './scene/trimmings'
@@ -58,7 +58,9 @@ async function start() {
   document.getElementById('loading')!.remove()
   // The village opens on its snow globe, seen whole from outside; then the camera comes down through the glass into the
   // village, on the side the warehouse's doors open to, the chapel's, so that the warehouse is seen from the front.
-  world.lookFrom(toWorld(site.village.church).sub(toWorld(site.village.warehouse)))
+  world.lookFrom(arrivalSide(site.village))
+  // It steps back a little, towards the cascade across the river, so that it holds it.
+  site.stage = world.holding(site.stage, site.sights)
   world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)
   // The cinematic mode, remembered from the last visit, takes over once the camera has landed.
   world.onCinematic = offerCinema((isOn) => world.setCinematic(isOn))

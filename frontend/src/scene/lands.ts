@@ -142,7 +142,8 @@ export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number)
       const angle = seconds * speed + nth * 1.3
       bird.position.set(centre.x + Math.cos(angle) * round, height + Math.sin(seconds + nth) * 0.3, centre.z + Math.sin(angle) * round)
       bird.rotation.set(0, -angle, 0)
-      bird.scale.y = 0.4 + Math.abs(Math.sin(seconds * 6 + nth)) * 1.6
+      // A slow beat of the wings: they glide more than they flap.
+      bird.scale.y = 0.4 + Math.abs(Math.sin(seconds * 2.6 + nth)) * 1.6
     })
   }
 }

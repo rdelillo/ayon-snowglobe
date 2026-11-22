@@ -56,9 +56,9 @@ export class Harbour {
       const heading = this.river.getTangentAt(away)
       // The canoe is drawn lying west to east.
       this.boat.rotation.y = Math.atan2(-heading.z, heading.x)
-      // It rocks and bobs on the water.
-      this.boat.rotation.z = Math.sin(seconds * 2.5) * 0.06
-      this.boat.position.y += Math.sin(seconds * 2.5) * 0.03
+      // It rocks and bobs on the water, slowly.
+      this.boat.rotation.z = Math.sin(seconds * 1.1) * 0.05
+      this.boat.position.y += Math.sin(seconds * 1.1) * 0.02
       if (age < 2 * SAIL_S) return
       stop()
       this.moor()

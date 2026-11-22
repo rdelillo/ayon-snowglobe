@@ -33,8 +33,8 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['building_lumberyard_red', 'lumberyard', 1.9, 2.0],
   ['building_gearworks_red', 'gearworks', 1.5, 2.2],
   ['building_studio_blue', 'studio', 1.9, 2.0],
-  ['building_animhall_blue', 'animhall', 1.7, 2.2],
-  ['building_gramophone_blue', 'gramophone', 1.65, 2.3],
+  ['building_animhall_blue', 'animhall_v2', 1.9, 2.0],
+  ['building_gramophone_blue', 'gramophone_v2', 1.65, 2.3],
   ['building_editinghouse_blue', 'editinghouse', 1.7, 2.2],
   ['building_markethall_yellow', 'markethall', 1.75, 2.0],
   ['building_tradingpost_yellow', 'tradingpost', 1.75, 2.0],
@@ -66,6 +66,10 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['footbridge', 'footbridge', 0.9, 0.35],
   // The canoe of the deliveries: varnished cedar, leather seats. The village draws it larger than life.
   ['canoe', 'canoe_luxe', 1.0, 0.2],
+  // The boathouse of the deliveries: a small timber house on the bank, its pier before its door, out over the water.
+  ['boathouse', 'boathouse', 2.3, 1.7],
+  // The rock of the cascade: a cliff of warm granite, stepped, a channel cut down its front. Nearly as tall as the chapel.
+  ['cascade_rock', 'cascade_rock', 5.2, 4.2],
   ['building_windmill_yellow', 'windmill', 1.4, 2.0],
   // The render farm: a quarry in the mountain. The village draws it larger still, so that its rock runs into the slopes.
   ['quarry', 'quarry', 2.6, 2.3],
@@ -97,14 +101,16 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
 ]
 
 /** The pieces whose warm, bright windows light up at night. */
-const LIT = /^(building_|chapel|quarry)/
+const LIT = /^(building_|chapel|quarry|boathouse)/
 /** What a piece is, for its colours: a building, a tree, a thing of pale stone or white paint, or any other prop. */
 type Kind = 'building' | 'tree' | 'stone' | 'prop'
-const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry)/
+const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry|boathouse|cascade_rock)/
 /** How much of the landing pad's file is its disc of stone, of its whole height: the rest is the pole and its windsock. */
 const PAD_DISC = 0.318
 /** The stone bridge stands this deep in the river bed: its feet in the water, its deck humped over the lane. */
 const BRIDGE_SUNK = 0.4
+/** The boathouse stands this deep in its bank: its footing of rock is let into the ground, the piles of its pier reach the water. */
+const BOATHOUSE_SUNK = 0.14
 /** How much of the canoe's height lies under the water. */
 const CANOE_DRAUGHT = 0.3
 /** What keeps its greens: the firs of the squares, and the hedge. */
@@ -220,7 +226,7 @@ const MADE_OF: [piece: RegExp, light: number][] = [
   // Greens: the firs of the squares and the hedge, as deep as the forest.
   [/^(oldfir|firtrio|fence_hedge)$/, 0.26],
   // Rock and old stone.
-  [/^(quarry|building_bridge_A)$/, 0.38],
+  [/^(quarry|building_bridge_A|cascade_rock)$/, 0.38],
   // Everything else is timber, a little deeper than the walls of the workshops.
   [/./, 0.42],
 ]
@@ -240,7 +246,7 @@ function lightOf(picture: THREE.Texture): number {
 const HONEY = new THREE.Color(1, 0.93, 0.8)
 /** What the pickets' colours are multiplied by: painted a grey white, they are drawn an ivory, as the cream stone about them. */
 const IVORY = new THREE.Color(1, 0.96, 0.86)
-/** What the quarry's colours are multiplied by: less blue, a little more red. */
+/** What the colours of the quarry and of the cascade's rock are multiplied by: less blue, a little more red. */
 const WARM_STONE = new THREE.Color(1.18, 0.98, 0.7)
 
 /** The windmill comes in two meshes, its tower and its sails: the sails turn about their hub, under the name the pack gave its fan. */
@@ -271,7 +277,7 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   if (name === 'building_bridge_A') lying.premultiply(new THREE.Matrix4().makeRotationY(Math.PI / 6))
   // The landing pad's thick disc is let into the ground: its top is where a parachute puts its load down.
   // The canoe floats: this much of its hull is under the water.
-  const sunk = name === 'building_bridge_A' ? -BRIDGE_SUNK : name === 'landing_pad' ? PAD_TOP - PAD_DISC * size.y * wide : name === 'canoe' ? -CANOE_DRAUGHT * size.y * wide : 0
+  const sunk = name === 'building_bridge_A' ? -BRIDGE_SUNK : name === 'boathouse' ? -BOATHOUSE_SUNK : name === 'landing_pad' ? PAD_TOP - PAD_DISC * size.y * wide : name === 'canoe' ? -CANOE_DRAUGHT * size.y * wide : 0
   const middle = box.getCenter(new THREE.Vector3())
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
   const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
@@ -286,16 +292,14 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   // The warehouse is painted in pale honey wood, its roof a pale pink: its colours are pulled to the chapel's timber.
   if (name === 'warehouse') material.color.multiply(HONEY)
   if (name === 'fence_picket') material.color.multiply(IVORY)
-  // The animation hall's roof is painted a slate nearly white, paler than the chapel's: the whole hall is drawn a little deeper.
-  if (name === 'building_animhall_blue') material.color.multiplyScalar(0.85)
   // Every piece is levelled with the others of its kind: a power under 1 lifts a dark picture, over 1 deepens a pale
   // one, and neither burns out its lights. A workshop then takes the tint of its land.
   const land = LAND_OF.get(name)
   const light = land ? WORKSHOP_LIGHT : MADE_OF.find(([piece]) => piece.test(name))![1]
   const lift = light ? 1 + (Math.log(light) / Math.log(lightOf(material.map!)) - 1) * LEVELLED : 1
   if (land) material.color.multiply(LAND_TINT[land])
-  // The quarry's rock is painted a cold blue-grey: warmed to the stone of the village.
-  if (name === 'quarry') material.color.multiply(WARM_STONE)
+  // The rock of the quarry and of the cascade is painted a cold blue-grey: warmed to the stone of the village.
+  if (name === 'quarry' || name === 'cascade_rock') material.color.multiply(WARM_STONE)
   const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name), lift)
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })

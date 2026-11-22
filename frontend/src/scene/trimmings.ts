@@ -112,7 +112,7 @@ function waving(): THREE.Material {
     shader.vertexShader = `uniform float uTime;\nuniform float uWind;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-      transformed.z += sin(uTime * 6.0 - position.x * 14.0 + instanceMatrix[3].x) * 0.2 * position.x * (0.4 + uWind);`,
+      transformed.z += sin(uTime * 2.4 - position.x * 14.0 + instanceMatrix[3].x) * 0.2 * position.x * (0.4 + uWind);`,
     )
   }
   return material
@@ -199,7 +199,8 @@ export function christmasTree(world: World, at: THREE.Vector3) {
     return bulb
   })
   world.onFrame((seconds) => {
-    star.rotation.y = seconds
-    bulbs.forEach((bulb, nth) => (bulb.visible = Math.sin(seconds * 2 + nth * 1.7) > -0.4))
+    star.rotation.y = seconds * 0.2
+    // Each bulb rests a moment in turn, slowly: a garland that breathes, not one that blinks.
+    bulbs.forEach((bulb, nth) => (bulb.visible = Math.sin(seconds * 0.5 + nth * 1.7) > -0.7))
   })
 }

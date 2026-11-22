@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { copyOf, Crowd, heightOf, SIXTH, snowfall, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
-import { isWinding, swaying } from './ground'
+import { swaying } from './ground'
 import { glow } from './sky'
 import { morningMist } from '../model/weather'
 import { isStill } from './stillness'
@@ -16,25 +16,17 @@ const [LILIES, REEDS, BANK_ROCKS] = [0.2, 0.3, 0.12]
 const BUTTERFLIES = 4
 /** The water of the river runs this high: what floats on it floats there. */
 const WATER = -0.09
-/** A fish jumps out of the river about this often, in seconds. */
-const FISH_EVERY = 5
+/** A fish jumps out of the river about this often, in seconds: an event, not a habit. */
+const FISH_EVERY = 16
 /**
- * The cascade's rock is one of the pack's mountains drawn this much larger: a crag nearly as tall as the chapel, across
- * the river from the village. It stands this far back from the middle of its bank, its foot at the water's edge.
+ * The cascade's rock is a cliff of warm granite, nearly as tall as the chapel, across the river from the village. It
+ * stands this far back from the middle of its bank, its foot at the water's edge.
  */
-const [CASCADE_ROCK, CASCADE_BACK] = [2.3, 0.6]
-/**
- * Two lesser rocks shoulder it, so that it reads as a small massif and not as one block: how far to the side, how far
- * back, and how large.
- */
-const SHOULDERS: [aside: number, back: number, size: number][] = [
-  [1.75, 0.7, 1.5],
-  [-1.6, 1.1, 1.2],
-]
+const [CASCADE_ROCK, CASCADE_BACK] = ['cascade_rock', 1]
 /** The water wells up on the last ledge that stands this high on the rock, of its whole height. */
 const SPRING_HIGH = 0.55
 /** The sheet of water is this wide where it leaves the rock, and where it lands. */
-const FALL_WIDE = [1, 1.6]
+const FALL_WIDE = [0.8, 1.3]
 /** Froth, spray and mist are a pale grey-white, a little blue: never a pure white. */
 const FROTH = 0xe6eeee
 
@@ -48,16 +40,22 @@ export interface Cascade {
   clear: Hex[]
 }
 
-/** How the rock of a cascade is turned, in sixths. */
-const turnOf = (bank: Hex) => Math.floor(noise(bank, 33) * 6)
+/** The way the cascade falls, from its bank to the river, along the ground. */
+const fallOf = ({ bank, river }: Pick<Cascade, 'bank' | 'river'>) => toWorld(river).sub(toWorld(bank)).setY(0).normalize()
 
 /**
  * Where the rock of a cascade stands: on its bank, back from the river, its foot at the level of the river's banks. A
  * bank that stands higher is a terrace the rock rises through, not a shelf it hangs over.
  */
-function rockOf({ bank, river }: Pick<Cascade, 'bank' | 'river'>): THREE.Vector3 {
-  const at = toWorld(bank)
-  return at.addScaledVector(toWorld(river).sub(at).setY(0).normalize(), -CASCADE_BACK).setY(toWorld(river).y)
+function rockOf(cascade: Pick<Cascade, 'bank' | 'river'>): THREE.Vector3 {
+  return toWorld(cascade.bank).addScaledVector(fallOf(cascade), -CASCADE_BACK).setY(toWorld(cascade.river).y)
+}
+
+/** What of a cascade the first view must hold: the top of its rock, from side to side, and where its water lands. */
+export function sightsOf(cascade: Cascade): THREE.Vector3[] {
+  const [rock, out, tall] = [rockOf(cascade), fallOf(cascade), heightOf(CASCADE_ROCK)]
+  const across = new THREE.Vector3(-out.z, 0, out.x)
+  return [rock.clone().addScaledVector(across, 1.6).setY(rock.y + tall), rock.clone().addScaledVector(across, -1.6).setY(rock.y + tall), toWorld(cascade.river)]
 }
 
 /** A point on a hexagon, `share` of the way to its neighbour in `direction`, moved `aside` along their common side. */
@@ -69,45 +67,37 @@ function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.V
 }
 
 /**
- * Where the cascade falls: from the far bank of a reach of the river, a straight one if any will do: the side away from
- * the village, so that it faces the village across the water; never by the bridge or the mooring, where `isUnder` says: well under the
- * glass, the rock too. Its bank and the ground behind it are wild grass, no street or yard near. Of the reaches that
- * will do, the one most squarely behind the village as it is first seen, from the chapel's side looking to the
- * warehouse; if the river runs on the near side only, the one furthest to the side. Nothing if no reach will do.
+ * Where the cascade falls: from the far bank of the river, the side away from the village, so that it is seen from the
+ * village across the water; never by the bridge or the mooring, and where `isUnder` says: well under the glass, the rock
+ * too. Its bank and the ground behind it are wild grass, no street or yard near. Of the banks that will do, the one
+ * that faces the eye of the first view most squarely and lies best in its picture: `eye` is the side that view looks
+ * from, `stage` what it frames. Nothing if no bank will do.
  */
-export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Under): Cascade | undefined {
-  const isStraight = new Map([...rivers].map(([key, ways]) => [key, ways.length === 2 && (ways[0] + 3) % 6 === ways[1] && !isWinding(hexOf(key))]))
-  const reaches = [...rivers]
-    .filter(([key, ways]) => tiles.get(key) === 'river' && ways.length === 2)
-    .map(([key]) => hexOf(key))
-    .filter((hex) => isUnder(hex) && distance(hex, village.bridge) >= 3 && distance(hex, village.church) > village.reach)
-  // How far a reach lies to the side of the line of sight of the first view. One on the eye's own side of the village
-  // comes after all those beyond it, and the further to the side the better: its fall, which faces the village, is then
-  // seen from the side, not from behind.
-  const [eye, sight] = [toWorld(village.church), toWorld(village.warehouse).sub(toWorld(village.church)).setY(0).normalize()]
-  const aside = (hex: Hex) => {
-    const from = toWorld(hex).sub(eye)
-    const offLine = Math.abs(from.x * sight.z - from.z * sight.x)
-    return from.dot(sight) > 0 ? offLine : 1000 - offLine
-  }
-  // A straight reach before a bend: the water lands in the middle of the stream.
-  const rank = (hex: Hex) => (isStraight.get(keyOf(hex)) ? 0 : 10_000) + aside(hex)
-  reaches.sort((one, other) => rank(one) - rank(other))
+export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Under, eye: THREE.Vector3, stage: { centre: THREE.Vector3; width: number }): Cascade | undefined {
   const groundAt = (hex: Hex) => tiles.get(keyOf(hex)) ?? 'grass'
-  // First where nothing but wild grass and water is about the bank; failing that, where the bank and the ground behind are.
-  for (const isAlone of [true, false]) {
-    for (const river of reaches) {
-      if (distance(river, village.dock.spot) < 3) continue
-      for (const direction of [0, 1, 2, 3, 4, 5]) {
-        const [bank, behind] = [step(river, direction), step(step(river, direction), direction)]
-        const around = neighbours(bank)
-        const isFar = distance(bank, village.church) > distance(river, village.church)
-        const isWild = isUnder(bank) && [bank, behind].every((hex) => groundAt(hex) === 'grass') && (!isAlone || around.every((hex) => ['grass', 'river'].includes(groundAt(hex))))
-        if (isFar && isWild) return { bank, river, clear: [bank, ...around.filter((hex) => groundAt(hex) === 'grass')] }
-      }
+  // The village's side of the river: all that is reached from the church without crossing the water.
+  const near = new Set([keyOf(village.church)])
+  for (const key of near) for (const next of neighbours(hexOf(key))) if (tiles.has(keyOf(next)) && !['river', 'bridge'].includes(groundAt(next))) near.add(keyOf(next))
+  const reaches = [...rivers.keys()].map(hexOf).filter((hex) => groundAt(hex) === 'river' && isUnder(hex) && distance(hex, village.bridge) >= 3 && distance(hex, village.dock.spot) >= 3)
+  const [towardsEye, sideways] = [eye.clone().setY(0).normalize(), new THREE.Vector3(-eye.z, 0, eye.x).normalize()]
+  let best: { cascade: Cascade; cost: number } | undefined
+  for (const river of reaches) {
+    for (const direction of [0, 1, 2, 3, 4, 5]) {
+      const [bank, behind] = [step(river, direction), step(step(river, direction), direction)]
+      const around = [...neighbours(bank), ...neighbours(behind)].filter((hex) => keyOf(hex) !== keyOf(bank))
+      if (near.has(keyOf(bank)) || !isUnder(bank) || ![bank, behind].every((hex) => groundAt(hex) === 'grass')) continue
+      // Nothing but wild grass and water about the rock, if it can be.
+      const isAlone = around.every((hex) => ['grass', 'river'].includes(groundAt(hex)))
+      const cascade = { bank, river, clear: [bank, ...around.filter((hex) => groundAt(hex) === 'grass')] }
+      const from = rockOf(cascade).sub(stage.centre)
+      // How far it is turned away from the eye; how far beyond the picture it lies, in depth and to the side; and
+      // never on the eye's own side of the village, where it would stand before everything.
+      const [turned, deep, aside] = [1 - fallOf(cascade).dot(towardsEye), -from.dot(towardsEye), Math.abs(from.dot(sideways))]
+      const cost = (isAlone ? 0 : 50) + 8 * turned + Math.max(0, deep - 0.3 * stage.width) + 2 * Math.max(0, aside - 0.4 * stage.width) + (deep < -0.2 * stage.width ? 100 : 0)
+      if (!best || cost < best.cost) best = { cascade, cost }
     }
   }
-  return undefined
+  return best?.cascade
 }
 
 /** Lay the small things of the village and its river, and set its creatures going: under the glass, as the land. */
@@ -121,7 +111,8 @@ export function scatterDetails(world: World, layout: VillageLayout, isUnder: Und
     if (!isUnder(hex)) continue
     if (ground === 'river') {
       if (noise(hex, 21) < LILIES) things.add(noise(hex, 22) < 0.5 ? 'waterlily_A' : 'waterlily_B', toWorld(hex, WATER).add(new THREE.Vector3((noise(hex, 23) - 0.5) * 0.5, 0, (noise(hex, 24) - 0.5) * 0.5)), noise(hex, 25) * 6, 1.5)
-      const banks = neighbours(hex).flatMap((next, direction) => (groundAt(next) === 'grass' ? [direction] : []))
+      // Not at the foot of the cascade's rock.
+      const banks = neighbours(hex).flatMap((next, direction) => (groundAt(next) === 'grass' && !cascade?.clear.some((bare) => keyOf(bare) === keyOf(next)) ? [direction] : []))
       if (banks.length && noise(hex, 26) < REEDS) {
         const bank = banks[Math.floor(noise(hex, 27) * banks.length)]
         swayers.add(`waterplant_${'ABC'[Math.floor(noise(hex, 28) * 3)]}`, towards(hex, bank, 0.4, (noise(hex, 29) - 0.5) * 0.8), noise(hex, 30) * 6, 1.4)
@@ -132,10 +123,9 @@ export function scatterDetails(world: World, layout: VillageLayout, isUnder: Und
     }
   }
   if (cascade) {
-    const rock = rockOf(cascade)
-    const out = toWorld(cascade.river).sub(toWorld(cascade.bank)).setY(0).normalize()
-    things.add('mountain_A_grass', rock, turnOf(cascade.bank), CASCADE_ROCK)
-    for (const [aside, back, size] of SHOULDERS) things.add('mountain_A_grass', rock.clone().addScaledVector(new THREE.Vector3(-out.z, 0, out.x), aside).addScaledVector(out, -back), Math.floor(noise(cascade.bank, 34 + size) * 6), size)
+    // The rock faces the river: its channel is cut down its front.
+    const out = fallOf(cascade)
+    things.add(CASCADE_ROCK, rockOf(cascade), Math.atan2(out.x, out.z) / SIXTH)
   }
   world.add(things.build())
   world.add(swayers.build())
@@ -176,14 +166,13 @@ function mistOverTheRiver(world: World, { tiles }: VillageLayout, isUnder: Under
  */
 function pourCascade(world: World, { bank, river }: Cascade) {
   const rock = rockOf({ bank, river })
-  const out = toWorld(river).sub(toWorld(bank)).setY(0).normalize()
+  const out = fallOf({ bank, river })
   const across = new THREE.Vector3(-out.z, 0, out.x)
-  const tall = heightOf('mountain_A_grass') * CASCADE_ROCK
+  const tall = heightOf(CASCADE_ROCK)
   // The rock as it stands, to feel its ledges: how high it is `far` out towards the river, under the width of the sheet.
-  const crag = copyOf('mountain_A_grass')
+  const crag = copyOf(CASCADE_ROCK)
   crag.position.copy(rock)
-  crag.rotation.y = turnOf(bank) * SIXTH
-  crag.scale.setScalar(CASCADE_ROCK)
+  crag.rotation.y = Math.atan2(out.x, out.z)
   crag.updateMatrixWorld(true)
   const feel = new THREE.Raycaster()
   const down = new THREE.Vector3(0, -1, 0)
@@ -246,17 +235,17 @@ function pourCascade(world: World, { bank, river }: Cascade) {
   mist.position.copy(foot)
   world.onFrame((running, delta) => {
     const seconds = isStill() ? 0 : running
-    if (!isStill()) water.offset.y += delta * 0.9
+    if (!isStill()) water.offset.y += delta * 0.6
     // Water has no light of its own: at night it is as dim as the river.
     const lit = 1 - 0.6 * world.darkness
     falling.color.setScalar(lit)
     pale.color.set(FROTH).multiplyScalar(lit)
-    haze.opacity = 0.5 * lit
-    froth.scale.setScalar(1 + 0.06 * Math.sin(seconds * 3))
+    haze.opacity = 0.32 * lit
+    froth.scale.setScalar(1 + 0.05 * Math.sin(seconds * 1.1))
     mist.position.y = foot.y + 0.06 * Math.sin(seconds * 0.5)
     mist.rotation.y = seconds * 0.05
     drops.forEach((drop, nth) => {
-      const age = (seconds * 0.8 + nth / drops.length) % 1
+      const age = (seconds * 0.4 + nth / drops.length) % 1
       const angle = nth * 1.05
       drop.position.set(foot.x + Math.cos(angle) * 0.7 * age, WATER + Math.sin(age * Math.PI) * 0.5, foot.z + Math.sin(angle) * 0.7 * age)
     })
@@ -283,10 +272,10 @@ function flutter(world: World, { tiles, village }: VillageLayout) {
     for (const { body, wings, home, phase } of butterflies) {
       body.visible = isOut
       if (!isOut) continue
-      const t = seconds * 0.6 + phase
+      const t = seconds * 0.35 + phase
       body.position.set(home.x + Math.sin(t) * 0.7 + Math.sin(t * 2.3) * 0.2, 0.35 + 0.15 * Math.sin(t * 3.1), home.z + Math.cos(t * 0.8) * 0.7)
       body.rotation.y = t
-      const beat = Math.sin(seconds * 22 + phase) * 1.1
+      const beat = Math.sin(seconds * 11 + phase) * 1.1
       wings[0].rotation.z = beat
       wings[1].rotation.z = -beat
     }

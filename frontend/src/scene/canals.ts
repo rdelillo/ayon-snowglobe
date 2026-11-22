@@ -32,7 +32,7 @@ const FLOWING = new THREE.ShaderMaterial({
       float ripple = sin(along * 6.0 + sin(vUv.x * 9.0 + uTime) * 1.5) * 0.5 + 0.5;
       vec3 colour = mix(uWater * vec3(0.35, 0.75, 0.8), uWater * 1.25, across * across * 0.8 + ripple * 0.18);
       vec2 cell = floor(vec2(vUv.x * 5.0, along * 4.0));
-      colour += vec3(1.0, 0.95, 0.8) * step(0.97, hash(cell)) * (0.5 + 0.5 * sin(uTime * 6.0 + hash(cell + 3.0) * 6.28)) * 0.5;
+      colour += vec3(1.0, 0.95, 0.8) * step(0.97, hash(cell)) * (0.5 + 0.5 * sin(uTime * 1.8 + hash(cell + 3.0) * 6.28)) * 0.5;
       colour = mix(colour, colour * vec3(0.18, 0.22, 0.45) + vec3(0.10, 0.06, 0.0) * ripple, uNight);
       gl_FragColor = vec4(colour, 1.0);
       #include <colorspace_fragment>
@@ -169,8 +169,8 @@ export function floatDown(world: World, canal: Hex[], from: number, load: THREE.
     done = Math.min(length, done + speed * delta)
     line.getPointAt(done / length, raft.position)
     line.getTangentAt(done / length, heading)
-    raft.position.y = 0.05 + Math.sin(seconds * 3) * 0.015
-    raft.rotation.set(0, Math.atan2(heading.x, heading.z), Math.sin(seconds * 2.2) * 0.05)
+    raft.position.y = 0.05 + Math.sin(seconds * 1.6) * 0.015
+    raft.rotation.set(0, Math.atan2(heading.x, heading.z), Math.sin(seconds * 1.1) * 0.04)
     if (done < length) return
     stop()
     world.remove(raft)

@@ -717,7 +717,11 @@ export class VillageLife {
     offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)} ingested`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
     offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ height: QUARRY_HEIGHT }))
-    offer(place.dock.spot, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${count}${this.isCut ? '+' : ''} delivered`)
+    // The deliveries: the canoe at its mooring and the boathouse on the bank, one place.
+    const { boathouse } = this.setting.site
+    for (const hex of [place.dock.spot, place.boathouse]) {
+      offer(hex, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${count}${this.isCut ? '+' : ''} delivered`, undefined, undefined, () => ({ shapes: [boathouse], height: hex === place.boathouse ? heightOf(boathouse.name) : undefined }))
+    }
     this.projection = new Projection(world, place)
     this.undo.push(
       () => this.projection.dispose(),

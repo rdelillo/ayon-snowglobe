@@ -3,7 +3,7 @@ import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorl
 import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
-import { cascadeOf, scatterDetails } from './details'
+import { cascadeOf, scatterDetails, sightsOf } from './details'
 import { LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
@@ -25,6 +25,8 @@ const [GLOBE_ROOM, GLOBE_HEART] = [2.6, 0.35]
 /** A hexagon reaches this far from its middle, to its corners. */
 const HEX_REACH = 2 / Math.sqrt(3)
 const CANOE_SCALE = 1.5
+/** The boathouse stands this far from the middle of its bank towards the mooring: the end of its pier reaches the canoe. */
+const BOATHOUSE_OUT = 0.45
 const UP = new THREE.Vector3(0, 1, 0)
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
@@ -81,6 +83,16 @@ const PLAZA_OPENS: Ground[] = ['plaza', 'road', 'bridge']
 const PLAZA_SEAT = { bench: 1.9, fir: 1.45, benchIn: 0.4, firOut: 0.3 }
 /** A bench keeps this far from the warehouse and from the other bench; the second one, at least this far. */
 const SEATS_APART = { wanted: 2, least: 1.1 }
+
+/**
+ * The side the village is first seen from: the one the warehouse's doors open to, the chapel's, so that the warehouse
+ * is seen from the front. The river runs south of every village: where that side is the river's own, the view comes
+ * from the east or the west instead, whichever is nearer, so that the far bank and its cascade are never behind the eye.
+ */
+export function arrivalSide({ church, warehouse }: { church: Hex; warehouse: Hex }): THREE.Vector3 {
+  const side = toWorld(church).sub(toWorld(warehouse)).setY(0).normalize()
+  return side.z > 0.1 ? side.set(side.x < 0 ? -1 : 1, 0, 0) : side
+}
 
 /** The chapel turns its back to the warehouse: its porch, under the spire, faces the open side of the plaza. */
 const churchTurn = ({ church, warehouse }: { church: Hex; warehouse: Hex }) => (toWorld(warehouse).z > toWorld(church).z ? Math.PI : 0)
@@ -139,7 +151,11 @@ export interface Site {
   width: number
   /** Where the work is done, seen from close: the workshops around the church, without the quarry and its fields. */
   stage: { centre: THREE.Vector3; width: number }
+  /** What the first view holds besides: the cascade across the river, if there is one. */
+  sights: THREE.Vector3[]
   canoe: THREE.Object3D
+  /** The boathouse of the deliveries, as it stands on its bank. */
+  boathouse: Shape
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
   /** The glass over it all, and the ground under the glass. */
@@ -175,19 +191,22 @@ export function buildSite(world: World, project: Project): Site {
   // The plaza's stones are laid in rings about the chapel.
   plazaMiddle.value.set(toWorld(church).x, toWorld(church).z)
 
+  const work = boundsOf([layout.village.church, ...[...layout.village.departments.values()].map((place) => place.spot)])
+  const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
+
   world.keep(() => {
-    // The cascade falls well inside the glass.
-    const cascade = cascadeOf(layout, (hex) => isUnder(hex, AROUND))
+    // The cascade falls well inside the glass, facing the first view.
+    const cascade = cascadeOf(layout, (hex) => isUnder(hex, AROUND), arrivalSide(layout.village), stage)
     layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade?.clear.map(keyOf)))
     scatterDetails(world, layout, isUnder, cascade)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
-      for (const star of stars) star.rotation.y = seconds * 0.8
+      // A turn every half minute: a jewel shown, not a top.
+      for (const star of stars) star.rotation.y = seconds * 0.2
     })
     addSky(world, dome)
-    // The plaque faces where the globe is first seen from: a little round from the side the warehouse's doors open to.
-    const front = toWorld(layout.village.church).sub(toWorld(layout.village.warehouse)).setY(0)
-    addGlobe(world, dome, project.name, front.applyAxisAngle(new THREE.Vector3(0, 1, 0), ARRIVAL_TURN))
+    // The plaque faces where the globe is first seen from: a little round from the side the village is seen from.
+    addGlobe(world, dome, project.name, arrivalSide(layout.village).applyAxisAngle(UP, ARRIVAL_TURN))
 
     const buildings = new Crowd(true)
     const colours: { at: THREE.Vector3; color: string }[] = []
@@ -408,18 +427,23 @@ export function buildSite(world: World, project: Project): Site {
       if (next) boat.rotation.y = Math.atan2(mooring.z - next.z, next.x - mooring.x)
       // Larger than life, to be seen from the village.
       boat.scale.setScalar(CANOE_SCALE)
+      // The boathouse on the bank beside it, where the lane ends: its door and its pier turned to the mooring, a
+      // small light on its pier at night.
+      const bank = toWorld(village.boathouse)
+      const toWater = toWorld(village.dock.spot).sub(bank).setY(0).normalize()
+      const boathouse: Shape = { name: 'boathouse', at: bank.clone().addScaledVector(toWater, BOATHOUSE_OUT), turn: Math.atan2(toWater.x, toWater.z), size: 1 }
+      buildings.add(boathouse.name, boathouse.at, boathouse.turn / SIXTH)
+      lamps.push(boathouse.at.clone().addScaledVector(toWater, 0.55).setY(bank.y + 0.3))
 
-      const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
-      const work = boundsOf(busy)
-      const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, dome, workshops, canoe: boat }
+      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse }
     }
     world.add(buildings.build())
     world.add(flags(colours))
     // At night the lanterns glow, and the campfire of the plaza: nothing glows that is not a flame.
     addLamps(world, [...lamps, toWorld(layout.village.fire, 0.35)])
     world.onFrame((seconds) => {
-      for (const each of flames) each.scale.y = 0.85 + 0.25 * Math.sin(seconds * 13 + each.position.x)
+      // A flame that breathes: two slow waves that never fall in step, no flicker.
+      for (const each of flames) each.scale.y = 0.92 + 0.08 * Math.sin(seconds * 2.3 + each.position.x) + 0.05 * Math.sin(seconds * 3.7)
     })
   })
   return site
