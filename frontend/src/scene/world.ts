@@ -982,7 +982,9 @@ export class World {
     const { x, z } = this.camera.position.clone().sub(controls.target).setY(0).normalize()
     rim.position.set(RIM_FROM.z * x + RIM_FROM.x * z, RIM_FROM.y, RIM_FROM.z * z - RIM_FROM.x * x)
     const whole = this.ground.reach * SHADOWS_PAST_GROUND
-    const reach = shadowReach(this.distance, SHADOW_STEPS, whole)
+    // Coming down into the globe and at the view first framed, the shadows cover the whole ground, the same all the
+    // way: none appears as the camera lands. Only closer than that do they tighten, for sharper edges.
+    const reach = this.isArriving || this.distance >= this.homeDistance * 0.95 ? whole : shadowReach(this.distance, SHADOW_STEPS, whole)
     const point = (2 * reach) / SHADOW_POINTS
     // From far enough for the whole ground to be shadowed, the shadows are those of the globe, wherever in it the camera looks.
     sun.target.position.copy(reach < whole ? controls.target : this.ground.centre)
