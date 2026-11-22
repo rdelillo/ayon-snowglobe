@@ -15,6 +15,33 @@ const JOURNEY_MS = 1800
  * then it comes down through the glass into the village, turning this much of a round as it comes.
  */
 const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [5000, 1.12, 0.15]
+/**
+ * The opening is framed as a film, 2.39:1: dark bands above and below, never covering more than this share of the
+ * height each; as the camera lands they draw back over this long, and the screen is the player's.
+ */
+const [WIDESCREEN, BAND_MOST, OPENING_S] = [2.39, 0.28, 0.9]
+
+/** Frame the screen in widescreen bands; what is returned draws them back and takes them away. */
+function letterbox(): () => void {
+  const bands = (['top', 'bottom'] as const).map((side) => {
+    const band = document.createElement('div')
+    Object.assign(band.style, { position: 'fixed', left: '0', right: '0', [side]: '0', height: '0', background: '#0a0705', zIndex: '40', pointerEvents: 'none' })
+    document.body.append(band)
+    return band
+  })
+  const fit = () => bands.forEach((band) => (band.style.height = `${Math.max(0, Math.min((innerHeight - innerWidth / WIDESCREEN) / 2, innerHeight * BAND_MOST))}px`))
+  fit()
+  addEventListener('resize', fit)
+  return () => {
+    removeEventListener('resize', fit)
+    for (const band of bands) {
+      band.style.transition = `height ${OPENING_S}s cubic-bezier(0.4, 0, 0.2, 1)`
+      band.style.height = '0'
+    }
+    setTimeout(() => bands.forEach((band) => band.remove()), OPENING_S * 1000 + 100)
+  }
+}
+
 /** The arrival hands the camera back as soon as it has as good as landed: its last steps are too slow to be seen. */
 const LANDED = 0.97
 export const ARRIVAL_TURN = 0.45
@@ -605,6 +632,8 @@ export class World {
   arrive(centre: THREE.Vector3, width: number, room = width, whole = centre) {
     this.frame(centre, width, room)
     if (isStill()) return
+    // In widescreen while the camera comes in; the bands open as it lands.
+    const open = letterbox()
     const home = this.bearing.clone()
     const heading = Math.atan2(home.x, home.z)
     // From as far as the player may step back: the globe whole, an object on its table.
@@ -620,6 +649,7 @@ export class World {
       this.bearing.copy(home)
       this.frame(centre, width, room)
       this.controls.enabled = true
+      open()
     }
     const stop = this.onFrame((seconds) => {
       start ??= seconds
