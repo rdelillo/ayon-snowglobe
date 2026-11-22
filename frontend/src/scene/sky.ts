@@ -1,46 +1,18 @@
 import * as THREE from 'three'
 import { isRaining } from '../model/weather'
 import { isStill } from './stillness'
-import { copyOf } from '../art/kit'
 import { windowsLit } from '../art/rodin'
-import { seasonOf } from '../model/season'
 import { sway } from './ground'
+import { glassOver, type Dome } from './globe'
 import type { World } from './world'
 
-/** Clouds fly at this height, under the eye of a player however close they look; there is one for this much ground, within these numbers. */
-const [CLOUD_HEIGHT, GROUND_PER_CLOUD, FEWEST_CLOUDS, MOST_CLOUDS] = [6.5, 700, 2, 12]
-/** Clouds are kept small and flat: they are there for their shadows, not to hide the map. */
-const [CLOUD_SIZE, CLOUD_FLATNESS] = [0.8, 0.6]
-/** A cloud is a ring of soft round puffs, white, warmed a little from within: greyer under rain, dim at night. */
-const PUFF = new THREE.IcosahedronGeometry(1, 2)
-const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe3d0, emissiveIntensity: 0.3, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false })
-const [CLEAR_CLOUD, RAIN_CLOUD] = [new THREE.Color(0xffffff), new THREE.Color(0x9aa0a8)]
-
-/** A soft cloud: a few puffs around its middle, the largest in the middle of the ring, sitting on a flattish bottom. */
-function softCloud(index: number): THREE.Object3D {
-  const cloud = new THREE.Group()
-  const puffs = 5 + (index % 3) * 2
-  for (let nth = 0; nth < puffs; nth++) {
-    const bearing = (nth / puffs) * Math.PI * 2
-    const size = 0.55 + 0.45 * Math.abs(Math.sin(nth * 2.1 + index))
-    const puff = new THREE.Mesh(PUFF, cloudMaterial)
-    puff.scale.set(size, size * 0.8, size)
-    puff.position.set(Math.cos(bearing) * (0.9 + size * 0.4), size * 0.35, Math.sin(bearing) * 0.5)
-    cloud.add(puff)
-  }
-  return cloud
-}
-
-/** One airship tours the map this high, this far out from its middle, taking this many seconds a round. */
-const [AIRSHIP_HEIGHT, AIRSHIP_REACH, AIRSHIP_ROUND_S] = [5.5, 0.32, 80]
-/** A balloon is tied above the map, bobbing this high. */
-const BALLOON_HEIGHT = 2.6
-/** There is one firefly for this much ground, up to this many. */
-
-/** Snow falls around where the player looks: this many flakes, in a box this wide and this high, at this speed. */
-const [FLAKES, SNOW_WIDTH, SNOW_HEIGHT, SNOW_SPEED] = [1500, 70, 22, 1.6]
-/** From further than this, flakes are too small to see: none are drawn. */
-const SNOW_WITHIN = 120
+/**
+ * Snow swirls slowly inside the glass, as in a globe that was shaken a while ago: this many flakes when it snows, this
+ * share of them at any other time; falling this fast, turning about the middle this fast.
+ */
+const [FLAKES, FEW_FLAKES, SNOW_SPEED, SWIRL] = [2600, 0.25, 1.1, 0.035]
+/** What falls stays this far inside the glass. */
+const INSIDE = 0.95
 
 /** The wind blows eastwards, in gusts: from 0 (still air) to 1. */
 export function windAt(seconds: number): number {
@@ -69,8 +41,10 @@ export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture
 // A point's size is measured for a wide camera: ours is narrow, and shows it four times smaller. This glow is 2.7 wide,
 // and faint enough to leave what it lights its own colours.
 const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 190, 110', [0.8, 0.4]), size: 11, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })
-/** Rain: this many drops, falling this fast, in a box as wide and high as the snow's. */
+/** Rain: this many drops, falling this fast, straight down from the glass. */
 const [DROPS, RAIN_SPEED] = [1400, 14]
+/** By day the windows are lit this much: a village under glass, in a dark room, always has someone at home. */
+const WINDOWS_BY_DAY = 0.25
 /** Rain sets in, and stops, over this many seconds. */
 const RAIN_FADE_S = 4
 /** A drop is a streak: a thin upright stroke, fading at both ends. */
@@ -91,14 +65,7 @@ const rainMaterial = new THREE.PointsMaterial({
   transparent: true,
   depthWrite: false,
 })
-/** Under each cloud by day, a soft shadow drifts over the land with it. */
-const cloudShadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
-const [BIG_SHADOW, SMALL_SHADOW] = [2.2, 1.3]
-
-const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.45, transparent: true, depthWrite: false })
-/** In autumn, without snow, a few leaves drift down instead: fewer, larger, slower, in an autumn orange. */
-const [LEAVES, LEAF_SPEED, LEAF_DRIFT] = [300, 0.7, 1.2]
-const leafMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 140, 40'), size: 0.8, transparent: true, depthWrite: false })
+const flakeMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 255, 255'), size: 0.5, transparent: true, depthWrite: false })
 
 /** The bulbs of a garland are white lights, each tinted with its own colour; they show by day and shine at night. */
 const BULB_SIZE = 0.7
@@ -137,56 +104,38 @@ export function addLamps(world: World, points: THREE.Vector3[]) {
 }
 
 /**
- * The sky over the map: the wind sways the trees and pushes clouds, whose shadows cross the ground;
- * at night the lamps glow and fireflies come out.
+ * The weather under the glass: the wind sways the trees, snow swirls slowly, thick when it snows; rain falls now and
+ * then; at night the lamps glow and the windows light up.
  */
-export function addSky(world: World, { min, max }: THREE.Box3) {
-  const [wide, deep] = [max.x - min.x, max.z - min.z]
-  // Spread over the map by two numbers that never fall in step.
-  const spread = (index: number, height: number) => new THREE.Vector3(min.x + ((index * 0.618) % 1) * wide, height, min.z + ((index * 0.381) % 1) * deep)
-
-  const count = THREE.MathUtils.clamp(Math.round((wide * deep) / GROUND_PER_CLOUD), FEWEST_CLOUDS, MOST_CLOUDS)
-  const clouds = Array.from({ length: count }, (_, index) => {
-    const cloud = world.add(softCloud(index))
-    cloud.position.copy(spread(index, CLOUD_HEIGHT + (index % 3) * 0.5))
-    // Wide and flat, as seen from above; the small ones smaller.
-    const size = CLOUD_SIZE * (index % 2 ? 0.6 : 0.85)
-    cloud.scale.set(size, size * CLOUD_FLATNESS * 1.4, size)
-    return cloud
+export function addSky(world: World, dome: Dome) {
+  // Each flake and each drop has its own place over the ground, and its own moment to start again from the glass.
+  const noise = (index: number, salt: number) => Math.abs((Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1)
+  const falling = Array.from({ length: FLAKES }, (_, index) => {
+    const reach = dome.ground * INSIDE * Math.sqrt(noise(index, 1))
+    return { reach, bearing: noise(index, 2) * Math.PI * 2, start: noise(index, 3), pace: 0.6 + 0.8 * noise(index, 4), top: glassOver(dome, reach) * INSIDE }
   })
-  // An airship tours the map, a balloon bobs above it: they come from the same workshops as the village.
-  const middle = new THREE.Vector3((min.x + max.x) / 2, 0, (min.z + max.z) / 2)
-  const reach = AIRSHIP_REACH * Math.min(wide, deep)
-  const airship = world.add(copyOf('airship'))
-  const balloon = world.add(copyOf('balloon'))
-  balloon.position.copy(spread(7, BALLOON_HEIGHT))
-  const shadows = clouds.map((_, index) => {
-    const shadow = world.add(new THREE.Mesh(new THREE.CircleGeometry(index % 2 ? SMALL_SHADOW : BIG_SHADOW, 20).rotateX(-Math.PI / 2), cloudShadow))
-    shadow.scale.z = 0.7
-    return shadow
-  })
-
-  // The same box of flakes twice, one above the other: both slide down by one box, then start again, and nothing shows.
-  const noise = (index: number, salt: number) => (Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1
-  const flakes = Array.from({ length: FLAKES }, (_, index) => {
-    return new THREE.Vector3((noise(index, 1) * SNOW_WIDTH) / 2, Math.abs(noise(index, 2)) * SNOW_HEIGHT, (noise(index, 3) * SNOW_WIDTH) / 2)
-  })
-  const box = new THREE.BufferGeometry().setFromPoints(flakes)
-  const [lower, upper] = [new THREE.Points(box, flakeMaterial), new THREE.Points(box, flakeMaterial)]
-  upper.position.y = SNOW_HEIGHT
-  const snow = world.add(new THREE.Group().add(lower, upper))
-  // The leaves are the first flakes of the same box, drawn in their own colour.
-  const leafBox = new THREE.BufferGeometry().setFromPoints(flakes.slice(0, LEAVES))
-  const [lowLeaves, highLeaves] = [new THREE.Points(leafBox, leafMaterial), new THREE.Points(leafBox, leafMaterial)]
-  highLeaves.position.y = SNOW_HEIGHT
-  const leaves = world.add(new THREE.Group().add(lowLeaves, highLeaves))
-  const isAutumn = seasonOf(new Date()) === 'autumn'
-  const drift = new THREE.Vector3()
-  // Rain: streaks in the same kind of box as the snow, twice over, falling fast.
-  const shower = new THREE.BufferGeometry().setFromPoints(flakes.slice(0, DROPS))
-  const [lowRain, highRain] = [new THREE.Points(shower, rainMaterial), new THREE.Points(shower, rainMaterial)]
-  highRain.position.y = SNOW_HEIGHT
-  const rain = world.add(new THREE.Group().add(lowRain, highRain))
+  /** Where each of the first `count` falls from the glass to the ground at `speed`, turning about the middle at `swirl`. */
+  const fall = (points: THREE.Points, count: number, seconds: number, speed: number, swirl: number) => {
+    const places = points.geometry.attributes.position as THREE.BufferAttribute
+    for (let index = 0; index < count; index++) {
+      const { reach, bearing, start, pace, top } = falling[index]
+      const fallen = (start + (seconds * speed * pace) / top) % 1
+      const turned = bearing + seconds * swirl * pace
+      // A flake wanders a little on its way down.
+      const wander = swirl ? Math.sin(seconds * 0.4 * pace + index) * 0.6 : 0
+      places.setXYZ(index, Math.cos(turned) * (reach + wander), top * (1 - fallen), Math.sin(turned) * (reach + wander))
+    }
+    places.needsUpdate = true
+    points.geometry.setDrawRange(0, count)
+  }
+  const scatter = (count: number, material: THREE.Material) => {
+    const points = world.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3)), material))
+    // They are all over the globe: always in view.
+    points.frustumCulled = false
+    points.position.copy(dome.centre)
+    return points
+  }
+  const [snow, rain] = [scatter(FLAKES, flakeMaterial), scatter(DROPS, rainMaterial)]
   // Whether it rains is asked of the clock once in a while: it changes by the hour.
   let [isRainy, askedAt] = [false, -Infinity]
 
@@ -194,79 +143,25 @@ export function addSky(world: World, { min, max }: THREE.Box3) {
     // Kept still, the weather hangs in the air as it was: nothing falls, drifts or sways.
     const seconds = isStill() ? 0 : running
     const wind = windAt(seconds)
-    snow.visible = world.isSnowing && world.distance < SNOW_WITHIN
     if (running - askedAt > 10 || askedAt > running) [isRainy, askedAt] = [isRaining(new Date()), running]
     // Rain comes and goes over a few seconds; never under snow, nor over an hour replayed, whose light is not the clock's.
     const isWet = isRainy && !world.isSnowing && !world.isLightHeld
     world.wetness = THREE.MathUtils.clamp(world.wetness + (isWet ? delta : -delta) / RAIN_FADE_S, 0, 1)
     rainMaterial.opacity = world.wetness * (1 - 0.7 * world.darkness)
-    rain.visible = world.wetness > 0 && world.distance < SNOW_WITHIN
-    if (rain.visible) rain.position.copy(world.lookedAt).setY(-((seconds * RAIN_SPEED) % SNOW_HEIGHT))
-    snow.position.copy(world.lookedAt).setY(-((seconds * SNOW_SPEED) % SNOW_HEIGHT))
-    leaves.visible = isAutumn && !world.isSnowing && world.distance < SNOW_WITHIN
-    // They fall slowly and drift with the wind, swaying a little.
-    leaves.position.copy(world.lookedAt).add(drift.set(Math.sin(seconds * 0.7) * LEAF_DRIFT * wind, 0, 0)).setY(-((seconds * LEAF_SPEED) % SNOW_HEIGHT))
+    rain.visible = world.wetness > 0
+    if (rain.visible) fall(rain, DROPS, seconds, RAIN_SPEED, 0)
+    // Under rain the few flakes of the globe melt away.
+    snow.visible = world.wetness < 1
+    flakeMaterial.opacity = (1 - world.wetness) * (1 - 0.4 * world.darkness)
+    if (snow.visible) fall(snow, world.isSnowing ? FLAKES : Math.round(FLAKES * FEW_FLAKES), seconds, SNOW_SPEED, SWIRL)
     sway.uTime.value = seconds
     sway.uWind.value = wind
-    clouds.forEach((cloud, index) => {
-      if (!isStill()) cloud.position.x += (0.15 + 0.4 * wind) * delta
-      if (cloud.position.x > max.x + 3) cloud.position.x = min.x - 3
-      shadows[index].position.set(cloud.position.x, 0.04, cloud.position.z)
-    })
-    // Kept still, they hang where they were at the start.
-    {
-      const round = (seconds / AIRSHIP_ROUND_S) * Math.PI * 2
-      airship.position.set(middle.x + Math.cos(round) * reach, AIRSHIP_HEIGHT + Math.sin(seconds * 0.5) * 0.2, middle.z + Math.sin(round) * reach)
-      // It heads along its round: the model faces +z, the round turns anticlockwise seen from above.
-      airship.rotation.y = -round
-      balloon.position.y = BALLOON_HEIGHT + Math.sin(seconds * 0.8) * 0.25
-      balloon.rotation.y = Math.sin(seconds * 0.3) * 0.3
-    }
-    // Clouds grey under rain and dim at night; windows light up as night falls.
-    cloudMaterial.color.copy(CLEAR_CLOUD).lerp(RAIN_CLOUD, world.wetness)
-    cloudMaterial.emissiveIntensity = 0.3 * (1 - world.darkness)
-    windowsLit.value = world.darkness
-    // A cloud casts its shadow by day, and a darker one under rain.
-    cloudShadow.visible = world.darkness < 0.5
-    cloudShadow.opacity = THREE.MathUtils.lerp(0.12, 0.2, world.wetness)
+    // The windows are lit a little at any hour, in the dark of the room, and fully as night falls.
+    windowsLit.value = Math.max(WINDOWS_BY_DAY, world.darkness)
     // By day the lamps are not drawn at all.
     lampMaterial.visible = world.darkness > 0
     lampMaterial.opacity = 0.55 * world.darkness
     // Garlands show by day and shine at night.
     bulbMaterial.size = BULB_SIZE * (1 + 0.6 * world.darkness)
   })
-}
-
-/** A sea of mist lies this high: over the roofs and the trees. Its inner edge thins out over this distance. */
-const MIST_HEIGHT = 3.6
-export const [MIST_EDGE, MIST_REACH] = [7, 4000]
-
-/**
- * A sea of mist around a clearing: from the village, the edge of the map is out of sight.
- * A flat ring over the roofs, of the colour of the sky, clear at its inner edge and thick a little further out.
- */
-export function addMist(world: World, centre: THREE.Vector3, radius: number) {
-  const [SIDES, rings] = [48, [radius, radius + MIST_EDGE, MIST_REACH]]
-  const [points, shades, faces]: [number[], number[], number[]] = [[], [], []]
-  rings.forEach((reach, ring) => {
-    for (let side = 0; side < SIDES; side++) {
-      const bearing = (side / SIDES) * Math.PI * 2
-      points.push(Math.cos(bearing) * reach, 0, Math.sin(bearing) * reach)
-      // White, and as thick as the ring is far out: nothing at the inner edge.
-      shades.push(1, 1, 1, ring === 0 ? 0 : 1)
-      if (ring === 0) continue
-      const [here, next] = [ring * SIDES + side, ring * SIDES + ((side + 1) % SIDES)]
-      faces.push(here - SIDES, next - SIDES, here, next - SIDES, next, here)
-    }
-  })
-  const shape = new THREE.BufferGeometry()
-  shape.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  shape.setAttribute('color', new THREE.Float32BufferAttribute(shades, 4))
-  shape.setIndex(faces)
-  const veil = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })
-  const mist = world.add(new THREE.Mesh(shape, veil))
-  mist.position.copy(centre).setY(MIST_HEIGHT)
-  mist.renderOrder = 2
-  // The mist is of the colour of the sky, whatever the hour.
-  world.onFrame(() => veil.color.copy(world.skyColor))
 }

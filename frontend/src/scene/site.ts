@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
+import { distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
@@ -9,18 +9,23 @@ import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
 import { LANDS, quarterOf } from '../model/quarters'
 import { flame, flags } from './trimmings'
-import { addGarlands, addLamps, addSky, MIST_EDGE, windAt } from './sky'
+import { addGarlands, addLamps, addSky, windAt } from './sky'
+import { addGlobe, domeOver, outOf, type Dome } from './globe'
 import type { Workshop } from './growth'
 import { warehouseAt } from './pile'
-import type { World } from './world'
+import { ARRIVAL_TURN, type World } from './world'
 import { isStill } from './stillness'
 import { addPropellers, addWaterWheels } from './motion'
 
 /** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
+/** Under the glass, a ring of forest this wide stands round all that is built, with the drift of snow at its foot. */
+const FOREST_RING = 5
+/** Seen whole, the globe has this much room in the picture, for its width of glass; the eye then rests this high in it. */
+const [GLOBE_ROOM, GLOBE_HEART] = [2.6, 0.35]
+/** A hexagon reaches this far from its middle, to its corners. */
+const HEX_REACH = 2 / Math.sqrt(3)
 const CANOE_SCALE = 2
-/** How much further out than the mist the eye sees the ground, through it, from the farthest the view steps back. */
-const SEEN_THROUGH = 4
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
 /** The chapel is drawn this much larger than its piece, perched on its rock, and wears this star on its spire. */
@@ -38,10 +43,10 @@ const GROVE_SIZE = 1.1
 
 /** What the life of the village plays with: built once, and always there. */
 export interface Site {
-  /** The whole map: the village, its forest and its river. */
+  /** The whole map: the village, its forest and its river. Only what is under the glass is drawn. */
   land: VillageLayout
   village: VillagePlan
-  /** The middle of the village; how much of the map can be seen at most: the clear ground, and a little of the mist around it. */
+  /** The middle of the globe seen whole, from outside; how much can be seen at most: all of it, glass and base. */
   centre: THREE.Vector3
   width: number
   /** Where the work is done, seen from close: the workshops around the church, without the quarry and its fields. */
@@ -49,21 +54,23 @@ export interface Site {
   canoe: THREE.Object3D
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
-  /** How far from its church the mist begins: over the forest, thick just before the edge of the map. */
-  radius: number
+  /** The glass over it all, and the ground under the glass. */
+  dome: Dome
 }
 
 /** Build the project's village once and for all: the map of the tab. */
 export function buildSite(world: World, project: Project): Site {
   // The project's name makes its village its own, and the same every time.
   const layout = layoutVillage(project.departments.map((department) => department.taskType), seedOf(project.name))
-  const all = boundsOf([...layout.tiles.keys()].map(hexOf))
   let site!: Site
-  // The map is centred on the church, and so is the mist: it closes over the forest before the nearest edge.
-  // Zoomed out as far as can be, a little of it shows all round. The mist floats over the roofs: seen aslant, the eye
-  // looks through it at ground a little further out, which is drawn up to the edge; beyond, under thick mist, nothing is.
-  const edge = Math.min(-all.min.x, all.max.x, -all.min.z, all.max.z)
-  const radius = edge - MIST_EDGE - SEEN_THROUGH
+  // The glass stands round all that is built or tilled, and a ring of forest: its middle is theirs, not the church's,
+  // so that the quarry at the end of its road does not call for twice the forest on the other side. Only the hexagons
+  // that lie wholly under it are laid: nothing of the map is outside the globe.
+  const made = [...layout.tiles].filter(([, kind]) => ['built', 'lawn', 'plaza', 'field', 'bridge'].includes(kind)).map(([key]) => toWorld(hexOf(key)))
+  const round = new THREE.Sphere().setFromPoints([...made, toWorld(layout.village.dock.spot)])
+  const radius = round.radius + FOREST_RING
+  const dome = domeOver(round.center.setY(0), radius)
+  const isUnder = (hex: Hex, short = 0) => outOf(dome, toWorld(hex)) <= radius - HEX_REACH - short
 
   // The village lies in a valley: beyond its last street the forest rises in steps, the further the higher.
   // Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the fields,
@@ -72,22 +79,27 @@ export function buildSite(world: World, project: Project): Site {
   const { church, reach } = layout.village
   for (const [key, kind] of layout.tiles) {
     const beyond = distance(hexOf(key), church) - reach
-    if (beyond > 0 && kind === 'grass') drops.set(key, Math.min(RISES, beyond) * RISE)
+    // Towards the glass the slopes come down again, step by step: the ground meets the base level, all round.
+    const toGlass = Math.floor((radius - HEX_REACH - outOf(dome, toWorld(hexOf(key)))) / 2)
+    if (beyond > 0 && toGlass > 0 && kind === 'grass') drops.set(key, Math.min(RISES, beyond, toGlass) * RISE)
   }
   setLifts(drops)
   // The plaza's stones are laid in rings about the chapel.
   plazaMiddle.value.set(toWorld(church).x, toWorld(church).z)
 
   world.keep(() => {
-    // The cascade falls where it is seen, short of the mist.
-    const cascade = cascadeOf(layout, radius)
-    const lanterns = layLand(world, layout, edge, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade ? [keyOf(cascade.bank)] : []))
-    scatterDetails(world, layout, edge, cascade)
+    // The cascade falls well inside the glass.
+    const cascade = cascadeOf(layout, (hex) => isUnder(hex, AROUND))
+    const lanterns = layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade ? [keyOf(cascade.bank)] : []))
+    scatterDetails(world, layout, isUnder, cascade)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
       for (const star of stars) star.rotation.y = seconds * 0.8
     })
-    addSky(world, all)
+    addSky(world, dome)
+    // The plaque faces where the globe is first seen from: a little round from the side the warehouse's doors open to.
+    const front = toWorld(layout.village.church).sub(toWorld(layout.village.warehouse)).setY(0)
+    addGlobe(world, dome, project.name, front.applyAxisAngle(new THREE.Vector3(0, 1, 0), ARRIVAL_TURN))
 
     const buildings = new Crowd(true)
     const colours: { at: THREE.Vector3; color: string }[] = []
@@ -227,9 +239,9 @@ export function buildSite(world: World, project: Project): Site {
       boat.scale.setScalar(CANOE_SCALE)
 
       const busy = [village.church, ...[...village.departments.values()].map((place) => place.spot)]
-      const [places, work] = [boundsOf([...busy, village.mill.spot, village.bridge]), boundsOf(busy)]
+      const work = boundsOf(busy)
       const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
-      site = { land: layout, village, centre: places.getCenter(new THREE.Vector3()).setY(0), width: 2 * radius + MIST_EDGE, stage, radius, workshops, canoe: boat }
+      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, dome, workshops, canoe: boat }
     }
     world.add(buildings.build())
     world.add(flags(colours))

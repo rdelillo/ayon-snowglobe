@@ -24,6 +24,9 @@ const FISH_EVERY = 5
 /** The cascade's rock is drawn this much smaller than the pack's mountain. */
 const CASCADE_ROCK = 0.85
 
+/** Whether a hexagon is laid: wholly under the glass of the globe. */
+type Under = (hex: Hex) => boolean
+
 /** Where the cascade falls: a bank, kept clear of trees, and the reach of river below it. */
 export interface Cascade {
   bank: Hex
@@ -39,13 +42,13 @@ function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.V
 
 /**
  * Where the cascade falls: from the bank of a straight reach of the river, the nearest the village out of it, never by the
- * bridge, `within` of the church. Nothing if no reach will do.
+ * bridge, where `isUnder` says: well under the glass. Nothing if no reach will do.
  */
-export function cascadeOf({ tiles, rivers, village }: VillageLayout, within: number): Cascade | undefined {
+export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Under): Cascade | undefined {
   const reaches = [...rivers]
     .filter(([key, ways]) => tiles.get(key) === 'river' && ways.length === 2 && (ways[0] + 3) % 6 === ways[1] && !isWinding(hexOf(key)))
     .map(([key]) => hexOf(key))
-    .filter((hex) => toWorld(hex).length() < within && distance(hex, village.bridge) >= 3 && distance(hex, village.church) > village.reach)
+    .filter((hex) => isUnder(hex) && distance(hex, village.bridge) >= 3 && distance(hex, village.church) > village.reach)
     .sort((one, other) => distance(one, village.church) - distance(other, village.church))
   for (const river of reaches) {
     const bank = [1, 2, 4, 5].map((direction) => step(river, direction)).find((hex) => (tiles.get(keyOf(hex)) ?? 'grass') === 'grass')
@@ -54,15 +57,15 @@ export function cascadeOf({ tiles, rivers, village }: VillageLayout, within: num
   return undefined
 }
 
-/** Lay the small things of the village and its river, and set its creatures going: `within` of the church, as the land. */
-export function scatterDetails(world: World, layout: VillageLayout, within: number, cascade?: Cascade) {
+/** Lay the small things of the village and its river, and set its creatures going: under the glass, as the land. */
+export function scatterDetails(world: World, layout: VillageLayout, isUnder: Under, cascade?: Cascade) {
   const { tiles, village } = layout
   const groundAt = (hex: Hex) => tiles.get(keyOf(hex)) ?? 'grass'
   const [things, swayers] = [new Crowd(true), new Crowd(false, swaying())]
 
   for (const [key, ground] of tiles) {
     const hex = hexOf(key)
-    if (toWorld(hex).length() >= within) continue
+    if (!isUnder(hex)) continue
     // Nothing is strewn along the streets: what stands there is set where streets meet, with the land.
     if (ground === 'river') {
       if (noise(hex, 21) < LILIES) things.add(noise(hex, 22) < 0.5 ? 'waterlily_A' : 'waterlily_B', toWorld(hex, WATER).add(new THREE.Vector3((noise(hex, 23) - 0.5) * 0.5, 0, (noise(hex, 24) - 0.5) * 0.5)), noise(hex, 25) * 6, 1.5)
@@ -87,14 +90,14 @@ export function scatterDetails(world: World, layout: VillageLayout, within: numb
 
   if (cascade) pourCascade(world, cascade)
   flutter(world, layout)
-  jumpingFish(world, layout, within)
-  fireflies(world, layout, within)
-  mistOverTheRiver(world, layout, within)
+  jumpingFish(world, layout, isUnder)
+  fireflies(world, layout, isUnder)
+  mistOverTheRiver(world, layout, isUnder)
 }
 
 /** At dawn a mist lies over the river, and thins away by mid-morning: soft white, drifting slowly downstream. */
-function mistOverTheRiver(world: World, { tiles }: VillageLayout, within: number) {
-  const waters = [...tiles].filter(([key, ground]) => (ground === 'river' || ground === 'bridge') && toWorld(hexOf(key)).length() < within).map(([key]) => toWorld(hexOf(key)))
+function mistOverTheRiver(world: World, { tiles }: VillageLayout, isUnder: Under) {
+  const waters = [...tiles].filter(([key, ground]) => (ground === 'river' || ground === 'bridge') && isUnder(hexOf(key))).map(([key]) => toWorld(hexOf(key)))
   if (!waters.length) return
   // A few puffs over each hexagon of river.
   const puffs = waters.flatMap((water, nth) => [0, 1, 2].map((salt) => water.clone().add(new THREE.Vector3(noise({ q: nth, r: salt }) - 0.5, 0.25 + 0.2 * noise({ q: nth, r: salt + 5 }), noise({ q: nth, r: salt + 9 }) - 0.5))))
@@ -116,10 +119,10 @@ function mistOverTheRiver(world: World, { tiles }: VillageLayout, within: number
 }
 
 /** Fireflies blink over the river and the grass near the village, on summer nights. */
-function fireflies(world: World, { tiles, village }: VillageLayout, within: number) {
+function fireflies(world: World, { tiles, village }: VillageLayout, isUnder: Under) {
   if (!FIREFLY_MONTHS.includes(new Date().getMonth())) return
   const near = [...tiles]
-    .filter(([key, ground]) => (ground === 'river' || ground === 'grass') && toWorld(hexOf(key)).length() < within && distance(hexOf(key), village.church) <= village.reach + 3)
+    .filter(([key, ground]) => (ground === 'river' || ground === 'grass') && isUnder(hexOf(key)) && distance(hexOf(key), village.church) <= village.reach + 3)
     .map(([key]) => toWorld(hexOf(key)))
   if (!near.length) return
   const homes = Array.from({ length: FIREFLIES }, (_, nth) => near[Math.floor(noise({ q: nth, r: 11 }) * near.length)])
@@ -215,9 +218,9 @@ function flutter(world: World, { tiles, village }: VillageLayout) {
 }
 
 /** Now and then a fish leaps out of the river near the village, in an arc, and a ring spreads where it falls back. */
-function jumpingFish(world: World, { tiles, village }: VillageLayout, within: number) {
+function jumpingFish(world: World, { tiles, village }: VillageLayout, isUnder: Under) {
   const waters = [...tiles]
-    .filter(([key, ground]) => ground === 'river' && toWorld(hexOf(key)).length() < within && distance(hexOf(key), village.church) <= village.reach + 6)
+    .filter(([key, ground]) => ground === 'river' && isUnder(hexOf(key)) && distance(hexOf(key), village.church) <= village.reach + 6)
     .map(([key]) => toWorld(hexOf(key)))
   if (!waters.length) return
   const fish = world.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.7, 2.4), new THREE.MeshStandardMaterial({ color: 0xc0ccd4, metalness: 0.4, roughness: 0.4 })))

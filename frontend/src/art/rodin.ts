@@ -84,9 +84,6 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['postbox', 'postbox', 0.13, 0.38],
   ['pumpkins', 'pumpkins', 0.3, 0.22],
   ['cargo', 'cargo', 0.28, 0.32],
-  // In the sky.
-  ['airship', 'airship', 1.8, 1.2],
-  ['balloon', 'balloon', 0.9, 1.5],
 ]
 
 /** The pieces whose warm, bright windows light up at night. */

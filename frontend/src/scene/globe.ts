@@ -1,0 +1,238 @@
+import * as THREE from 'three'
+import type { World } from './world'
+
+// The village lives in a snow globe: a glass dome over it, a turned base of blond wood under it, with a band of tan
+// leather, orange saddle stitching and an engraved brass plaque; behind, a warm dark room, out of focus.
+
+/** The glass is a ball cut by the ground: this much of it, from its top down, stands over the village. */
+const CUT = Math.PI * 0.62
+/** The base was drawn for a ground this wide (see mockup/hermes.js): it is turned to the size of the village's. */
+const DRAWN_FOR = 6.88
+/** The turned profile of the base, from the middle of its foot up to its lip under the glass: how far out, how high. */
+const PROFILE = [[0, -2.6], [7.9, -2.6], [8, -2.5], [7.95, -2.3], [7.62, -2.2], [7.6, -1.6], [7.38, -1.3], [7.35, -0.6], [7.5, -0.35], [7.55, -0.05], [7.2, 0]]
+/** The leather band lies in the waist of the base; the brass plaque, under it, on the straight of the foot. */
+const [BAND_HEIGHT, BAND_WIDTH, BAND_OUT] = [-0.95, 0.55, 7.42]
+const [PLAQUE_HEIGHT, PLAQUE_WIDTH, PLAQUE_OUT, PLAQUE_ARC] = [-1.9, 0.5, 7.64, 0.5]
+/** A stitch of the saddle stitching is this long, the next this far on; each slants a little, as sewn by hand. */
+const [STITCH, STITCH_APART, STITCH_SLANT] = [0.1, 0.17, 0.3]
+/** Snow gathers against the inside of the glass: a drift this wide, this high at the glass. */
+const [DRIFT_WIDTH, DRIFT_HEIGHT] = [2.7, 0.75]
+/** The ground of the village is a slab this deep, set into the top of the base. */
+const SLAB = 0.98
+const [BLOND_WOOD, TAN_LEATHER, ORANGE] = [0xc9a073, 0x9a6a43, 0xe8641c]
+/** The room behind is this far away, and holds this many lights, all out of focus. */
+const [ROOM, ROOM_LIGHTS] = [2000, 70]
+/** By night the room's own light still falls on the base: this much of its colours shows whatever the hour. */
+const ROOM_LIGHT = 0.3
+
+/** The glass over a village: the middle of its ground, how far that ground reaches, how wide the ball of glass is, and how high its middle floats. */
+export interface Dome {
+  centre: THREE.Vector3
+  ground: number
+  glass: number
+  middle: number
+}
+
+/** The glass that stands on a ground this wide about `centre`. */
+export function domeOver(centre: THREE.Vector3, ground: number): Dome {
+  const glass = ground / Math.sin(CUT)
+  return { centre, ground, glass, middle: -glass * Math.cos(CUT) }
+}
+
+/** How far a point is from the middle of the ground under the glass, along the ground. */
+export const outOf = ({ centre }: Dome, at: THREE.Vector3) => Math.hypot(at.x - centre.x, at.z - centre.z)
+
+/** How high the glass is over a point of the ground this far from the middle. */
+export const glassOver = ({ glass, middle }: Dome, reach: number) => middle + Math.sqrt(Math.max(0, glass * glass - reach * reach))
+
+/** Numbers that look random and are the same every time: the room does not change from one visit to the next. */
+function sameEveryTime(seed: number): () => number {
+  let state = seed
+  return () => (state = (state * 16807) % 2147483647) / 2147483647
+}
+
+/** The room behind the globe, as a picture wrapped all round it: dark and warm, its lamps soft discs of light. */
+function roomPicture(): THREE.Texture {
+  const [wide, high] = [2048, 1024]
+  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high })
+  const pen = canvas.getContext('2d')!
+  // Warmest at the height of the eye, dark towards the ceiling and the floor.
+  const walls = pen.createLinearGradient(0, 0, 0, high)
+  for (const [stop, color] of [[0, '#0b0807'], [0.5, '#33261d'], [0.72, '#221811'], [1, '#0e0a08']] as const) walls.addColorStop(stop, color)
+  pen.fillStyle = walls
+  pen.fillRect(0, 0, wide, high)
+  const random = sameEveryTime(11)
+  for (let nth = 0; nth < ROOM_LIGHTS; nth++) {
+    // From a little over the eye down to the floor: where the camera, which looks down, sees the room.
+    const [x, y, size] = [random() * wide, high * (0.42 + 0.42 * random()), 12 + random() * 34]
+    const disc = pen.createRadialGradient(0, 0, 0, 0, 0, size)
+    const tint = `255, ${Math.round(165 + random() * 60)}, 105`
+    const shine = 0.2 + 0.25 * random()
+    disc.addColorStop(0, `rgba(${tint}, ${shine})`)
+    disc.addColorStop(0.75, `rgba(${tint}, ${shine * 0.85})`)
+    disc.addColorStop(1, `rgba(${tint}, 0)`)
+    pen.fillStyle = disc
+    // The picture is stretched where it wraps away from the height of the eye: a disc is drawn as much wider, and stays round.
+    const stretch = 1 / Math.cos((y / high - 0.5) * Math.PI)
+    // One that crosses the seam of the picture is drawn on both sides of it.
+    for (const across of [x - wide, x, x + wide]) {
+      pen.save()
+      pen.translate(across, y)
+      pen.scale(stretch, 1)
+      pen.beginPath()
+      pen.arc(0, 0, size, 0, Math.PI * 2)
+      pen.fill()
+      pen.restore()
+    }
+  }
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  return picture
+}
+
+/** The table the globe stands on: its shadow under the foot, a pool of warm light round it, fading into the dark of the room. */
+function tablePicture(foot: number): THREE.Texture {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 512 })
+  const pen = canvas.getContext('2d')!
+  const pool = pen.createRadialGradient(256, 256, 0, 256, 256, 256)
+  for (const [stop, color] of [[0, 'rgba(8, 5, 3, 0.95)'], [foot * 0.98, 'rgba(8, 5, 3, 0.95)'], [foot * 1.25, 'rgba(74, 50, 32, 0.9)'], [0.45, 'rgba(40, 27, 18, 0.4)'], [1, 'rgba(18, 13, 10, 0)']] as const) pool.addColorStop(stop, color)
+  pen.fillStyle = pool
+  pen.fillRect(0, 0, 512, 512)
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  return picture
+}
+
+/** The brass of the plaque, brushed, with a fine line round it and the name engraved in spaced capitals. */
+function engraving(name: string): THREE.Texture {
+  // As long for its height as the plaque itself.
+  const [wide, high] = [1024, Math.round((1024 * PLAQUE_WIDTH) / (PLAQUE_ARC * PLAQUE_OUT))]
+  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high })
+  const pen = canvas.getContext('2d')!
+  const brass = pen.createLinearGradient(0, 0, 0, high)
+  brass.addColorStop(0, '#e6c682')
+  brass.addColorStop(0.5, '#cba55c')
+  brass.addColorStop(1, '#a9813f')
+  pen.fillStyle = brass
+  pen.fillRect(0, 0, wide, high)
+  // Brushed along its length: fine lines, a little lighter or darker.
+  const random = sameEveryTime(7)
+  for (let line = 0; line < high; line++) {
+    pen.fillStyle = random() < 0.5 ? `rgba(255, 240, 200, ${random() * 0.1})` : `rgba(70, 45, 10, ${random() * 0.1})`
+    pen.fillRect(0, line, wide, 1)
+  }
+  pen.strokeStyle = pen.fillStyle = '#5d421d'
+  pen.lineWidth = 2
+  pen.strokeRect(10, 10, wide - 20, high - 20)
+  const spaced = [...name.toUpperCase().replace(/[_-]+/g, ' ')].join('  ')
+  pen.textAlign = 'center'
+  pen.textBaseline = 'middle'
+  // A long name is engraved smaller, to fit between the lines.
+  let size = 60
+  do pen.font = `500 ${size}px Georgia, 'Times New Roman', serif`
+  while (pen.measureText(spaced).width > wide - 110 && (size -= 4) > 20)
+  pen.fillText(spaced, wide / 2, high / 2 + 3)
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  picture.anisotropy = 8
+  return picture
+}
+
+/**
+ * Clear glass: nothing of it shows but its rim, which catches the light, a long soft highlight where the lamp of the
+ * room is thrown back, and the faint shape of a window. Seen from inside, it is not there at all.
+ */
+function glassOf({ glass, middle }: Dome): THREE.Mesh {
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vNormal; varying vec3 vView;
+      void main() {
+        vec4 at = modelMatrix * vec4(position, 1.0);
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vView = normalize(cameraPosition - at.xyz);
+        gl_Position = projectionMatrix * viewMatrix * at;
+      }`,
+    fragmentShader: `varying vec3 vNormal; varying vec3 vView;
+      void main() {
+        vec3 normal = normalize(vNormal), view = normalize(vView);
+        float rim = pow(1.0 - max(dot(normal, view), 0.0), 3.0);
+        vec3 lamp = normalize(vec3(-14.0, 12.0, 8.0));
+        float streak = pow(max(dot(reflect(-lamp, normal), view), 0.0), 60.0);
+        float window = smoothstep(0.92, 0.99, dot(normal, normalize(vec3(-0.5, 0.6, 0.6)))) * 0.22;
+        gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * rim * 0.5 + vec3(1.0, 0.92, 0.8) * (streak * 1.0 + window), 1.0);
+      }`,
+  })
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(glass, 96, 64, 0, Math.PI * 2, 0, CUT), material)
+  dome.position.y = middle
+  // Over everything inside it.
+  dome.renderOrder = 3
+  return dome
+}
+
+/** The stitches of one seam round the band: small slanted strokes of orange thread, all drawn together. */
+function seam(out: number, height: number, scale: number, thread: THREE.Material): THREE.InstancedMesh {
+  const count = Math.floor((Math.PI * 2 * out) / STITCH_APART)
+  const stitches = new THREE.InstancedMesh(new THREE.BoxGeometry(STITCH * scale, 0.024 * scale, 0.02 * scale), thread, count)
+  const stitch = new THREE.Object3D()
+  for (let nth = 0; nth < count; nth++) {
+    const bearing = (nth / count) * Math.PI * 2
+    stitch.position.set(Math.sin(bearing) * out * scale, height * scale, Math.cos(bearing) * out * scale)
+    stitch.rotation.set(0, bearing, STITCH_SLANT, 'YXZ')
+    stitch.updateMatrix()
+    stitches.setMatrixAt(nth, stitch.matrix)
+  }
+  return stitches
+}
+
+/**
+ * Put the village under glass, on its base, in its room. The ground of the village reaches as far as the dome's; the
+ * plaque, engraved with `name`, is on the side `front` points to from the middle.
+ */
+export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.Vector3) {
+  const { ground, glass } = dome
+  const globe = outside.add(new THREE.Group())
+  globe.position.copy(dome.centre)
+  const world = { add: <T extends THREE.Object3D>(part: T) => (globe.add(part), part) }
+  const scale = ground / DRAWN_FOR
+  const heading = Math.atan2(front.x, front.z)
+
+  // The room, all round and far away, and the table under the globe: neither is lit by the village's day.
+  const room = world.add(new THREE.Mesh(new THREE.SphereGeometry(ROOM, 48, 24), new THREE.MeshBasicMaterial({ map: roomPicture(), side: THREE.BackSide, depthWrite: false, toneMapped: false })))
+  room.renderOrder = -1
+  const reach = glass * 5
+  const table = world.add(new THREE.Mesh(new THREE.CircleGeometry(reach, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tablePicture((PROFILE[2][0] * scale) / reach), transparent: true, depthWrite: false, toneMapped: false })))
+  table.position.y = PROFILE[0][1] * scale
+
+  // The base: turned wood from its foot to its lip, then down inside to the bed the ground of the village lies in.
+  const [wood, leather, thread] = [
+    new THREE.MeshStandardMaterial({ color: BLOND_WOOD, emissive: BLOND_WOOD, roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: TAN_LEATHER, emissive: TAN_LEATHER, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: ORANGE, emissive: ORANGE, roughness: 0.8 }),
+  ]
+  const turned = [...PROFILE.map(([out, height]) => new THREE.Vector2(out * scale, height * scale)), new THREE.Vector2(ground - 0.3, 0), new THREE.Vector2(ground - 0.3, -SLAB), new THREE.Vector2(0, -SLAB)]
+  world.add(new THREE.Mesh(new THREE.LatheGeometry(turned, 128), wood))
+  const band = world.add(new THREE.Mesh(new THREE.CylinderGeometry(BAND_OUT * scale, BAND_OUT * scale, BAND_WIDTH * scale, 128, 1, true), leather))
+  band.position.y = BAND_HEIGHT * scale
+  // Two seams, one along each edge of the band.
+  for (const edge of [-1, 1]) world.add(seam(BAND_OUT + 0.012, BAND_HEIGHT + edge * (BAND_WIDTH / 2 - 0.07), scale, thread))
+  const brass = engraving(name)
+  const plaque = world.add(
+    new THREE.Mesh(
+      new THREE.CylinderGeometry(PLAQUE_OUT * scale, PLAQUE_OUT * scale, PLAQUE_WIDTH * scale, 48, 1, true, heading - PLAQUE_ARC / 2, PLAQUE_ARC),
+      new THREE.MeshStandardMaterial({ map: brass, emissiveMap: brass, emissive: 0xffffff, emissiveIntensity: 0.25, metalness: 0.5, roughness: 0.35 }),
+    ),
+  )
+  plaque.position.y = PLAQUE_HEIGHT * scale
+
+  // Snow has gathered all along the inside of the glass: the ground of the village ends under it.
+  const slope = [[ground - DRIFT_WIDTH, 0.03], [ground - DRIFT_WIDTH * 0.6, 0.12], [ground - DRIFT_WIDTH * 0.2, 0.42], [ground, DRIFT_HEIGHT]].map(([out, height]) => new THREE.Vector2(out, height))
+  const drift = world.add(new THREE.Mesh(new THREE.LatheGeometry(slope, 128), new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 1, side: THREE.DoubleSide })))
+  drift.receiveShadow = true
+
+  world.add(glassOf(dome))
+  outside.onFrame(() => {
+    for (const material of [wood, leather, thread]) material.emissiveIntensity = ROOM_LIGHT * outside.darkness
+  })
+}

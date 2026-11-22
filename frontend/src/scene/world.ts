@@ -1,18 +1,19 @@
 import * as THREE from 'three'
 import { isModified, isTyping } from '../hud/keys'
 import { MapControls } from 'three/addons/controls/MapControls.js'
-import { copyOf, WATER } from '../art/kit'
+import { copyOf } from '../art/kit'
 import { isStill } from './stillness'
 
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
 /** A journey of the camera takes this long. */
 const JOURNEY_MS = 1800
-/** Arriving, the camera comes down over the village in this long, turning this much of a round as it comes. */
-const [ARRIVAL_MS, ARRIVAL_TURN] = [3200, 0.7]
-/** The arrival starts this share of the way from the usual view to the farthest one: from there, the map is a little round world in its mist. */
-const ARRIVAL_HEIGHT = 1
-const UP = new THREE.Vector3(0, 1, 0)
+/**
+ * Arriving, the camera first rests outside the globe, seen whole from this low an angle, for this share of the time;
+ * then it comes down through the glass into the village, turning this much of a round as it comes.
+ */
+const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [6000, 1.12, 0.15]
+export const ARRIVAL_TURN = 0.45
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
 /** Nobody has touched the page for this long: the view starts turning, one round in about four minutes. */
@@ -26,7 +27,10 @@ const TURN_SPEED = 0.25
 const [SLOW_FRAME_MS, FAST_FRAME_MS] = [40, 18]
 const SHARPNESS_STEPS = [2, 1.5, 1.25, 1]
 const FRAMES_JUDGED = 120
-const [DAY_SKY, NIGHT_SKY] = [new THREE.Color(0xd6eef2), new THREE.Color(0x18244a)]
+/** The dark of the room the globe stands in, where its walls are not drawn. */
+const ROOM = 0x120d0a
+/** A cool light from behind, as from a window of the room, picks out the edges of the roofs and the trees. */
+const [RIM_LIGHT, RIM_FROM] = [new THREE.Color(0x9fbaff), new THREE.Vector3(10, 9, -14)]
 const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffe3b3), new THREE.Color(0xb8c8ff)]
 /**
  * What the sky lends to the shadows, and the ground to what faces down: by day, and by night,
@@ -40,8 +44,6 @@ const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
 const UNDER_PX = 46
 /** What a label names: places give way to one another, a reward passes over them. */
 type Kind = 'place' | 'reward'
-/** The lake around the map is this wide: far beyond it. */
-const LAKE = 20_000
 /** A reward floats for this long. */
 const FLOAT_S = 1.6
 /** Shadows are drawn only when the camera is closer than this: from further they are too small to see, and cost as much as the map itself. */
@@ -113,11 +115,10 @@ export class World {
   isSnowing = false
   /** How wet the weather is, from 0 to 1: the sun is veiled as much. It comes and goes over a few seconds. */
   wetness = 0
-  /** The colour of the sky, and of the haze: it changes with the hour. */
-  get skyColor(): THREE.Color {
-    return this.scene.background as THREE.Color
-  }
-
+  /** The ground of the map: its middle, and how far from it the player may look. */
+  ground = { centre: new THREE.Vector3(), reach: Infinity }
+  /** Whether the camera is still on its way in from outside the globe. */
+  isArriving = false
   /** While a day is replayed, the light is that of the hour replayed: the real hour waits. */
   isLightHeld = false
   /** The point of the map the camera looks at. */
@@ -156,13 +157,10 @@ export class World {
     // Bright colours stay bright without burning out.
     renderer.toneMapping = THREE.NeutralToneMapping
     parent.append(renderer.domElement, this.labels)
-    scene.background = DAY_SKY.clone()
-    // The map is an island: a lake lies around it, and the distance fades into the sky.
-    scene.fog = new THREE.Fog(DAY_SKY.clone(), 1, 1000)
-    const lake = new THREE.Mesh(new THREE.PlaneGeometry(LAKE, LAKE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: WATER, roughness: 1 }))
-    lake.position.y = -0.6
-    lake.receiveShadow = true
-    scene.add(lake)
+    scene.background = new THREE.Color(ROOM)
+    const rim = new THREE.DirectionalLight(RIM_LIGHT, 0.5)
+    rim.position.copy(RIM_FROM)
+    scene.add(rim)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0005
@@ -238,6 +236,7 @@ export class World {
       for (const onFrame of [...this.kept.frames, ...this.view.frames]) onFrame(seconds, delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
       if (this.controls.enabled) this.controls.update(delta)
+      this.stayOverGround()
       this.light()
       const hasMoved = !lastSeenFrom.equals(camera.position) || !lastLookedAt.equals(this.controls.target)
       renderer.shadowMap.needsUpdate = hasMoved || ++shadowFrame % SHADOW_EVERY === 0
@@ -373,21 +372,23 @@ export class World {
   }
 
   /**
-   * Arrive over the village: from as high as the view goes, a little to one side, the camera comes down and round to
-   * `centre` with `width` in view, as a game opens on its map. A press, a key or the wheel lands at once; someone who
-   * asked their system for less motion lands there straight away.
+   * Arrive in the village: from as far as the view goes, looking at `whole` from low and a little to one side, the
+   * camera comes down and round to `centre` with `width` in view, as a game opens on its map. A press, a key or the
+   * wheel lands at once; someone who asked their system for less motion lands there straight away.
    */
-  arrive(centre: THREE.Vector3, width: number, room = width) {
+  arrive(centre: THREE.Vector3, width: number, room = width, whole = centre) {
     this.frame(centre, width, room)
     if (isStill()) return
     const home = this.bearing.clone()
-    // From as far as the player may step back: the village a little round world in its mist, as through a fish-eye.
-    const low = this.distanceFor(width)
-    const high = THREE.MathUtils.lerp(low, this.controls.maxDistance, ARRIVAL_HEIGHT)
+    const heading = Math.atan2(home.x, home.z)
+    // From as far as the player may step back: the globe whole, an object on its table.
+    const [low, high] = [this.distanceFor(width), this.controls.maxDistance]
     this.controls.enabled = false
+    this.isArriving = true
     let start: number | undefined
     const land = () => {
       stop()
+      this.isArriving = false
       for (const doing of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(doing, land, true)
       this.journey = undefined
       this.bearing.copy(home)
@@ -396,10 +397,12 @@ export class World {
     }
     const stop = this.onFrame((seconds) => {
       start ??= seconds
-      const progress = Math.min(1, ((seconds - start) * 1000) / ARRIVAL_MS)
-      const eased = progress * progress * (3 - 2 * progress)
-      this.bearing.copy(home).applyAxisAngle(UP, ARRIVAL_TURN * (1 - eased))
-      this.lookAt(centre, high * (low / high) ** eased)
+      const progress = THREE.MathUtils.clamp(((seconds - start) * 1000) / ARRIVAL_MS, 0, 1)
+      const moved = Math.max(0, (progress - ARRIVAL_REST) / (1 - ARRIVAL_REST))
+      const eased = moved * moved * (3 - 2 * moved)
+      const [turn, tilt] = [heading + ARRIVAL_TURN * (1 - eased), THREE.MathUtils.lerp(ARRIVAL_TILT, TILT, eased)]
+      this.bearing.set(Math.sin(turn) * Math.sin(tilt), Math.cos(tilt), Math.cos(turn) * Math.sin(tilt))
+      this.lookAt(whole.clone().lerp(centre, eased), high * (low / high) ** eased)
       if (progress >= 1) land()
     })
     this.journey = land
@@ -522,18 +525,35 @@ export class World {
   }
 
   /**
-   * The player can come close, and step back until `room` fills the longer side of the screen, no further: on a tall
-   * screen, beyond its width, there would be only mist. Also after a resize.
+   * The player can come close, and step back until `room` fits in the screen both ways, no further: the globe is then
+   * seen whole, as high as it is wide. Also after a resize.
    */
   private limitZoom() {
     this.controls.minDistance = Math.min(12, this.distanceFor(this.framedWidth))
-    const roomDistance = this.distanceFor(this.room) * Math.min(1, Math.max(this.camera.aspect, UPRIGHT))
+    const roomDistance = this.room / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect)
     this.controls.maxDistance = Math.max(this.distanceFor(this.framedWidth), roomDistance)
   }
 
   /**
+   * The point looked at stays over the ground of the map: dragged further, the view is brought back as a whole. And the
+   * further the player steps back from the view first framed, the nearer the middle it stays: from the farthest, the
+   * globe is whole in the picture.
+   */
+  private stayOverGround() {
+    const { target, maxDistance } = this.controls
+    const home = this.distanceFor(this.homeWidth)
+    const steppedBack = maxDistance > home ? THREE.MathUtils.clamp((this.distance - home) / (maxDistance - home), 0, 1) : 0
+    const [centre, reach] = [this.ground.centre, this.ground.reach * (1 - steppedBack)]
+    const far = Math.hypot(target.x - centre.x, target.z - centre.z)
+    if (!this.controls.enabled || far <= reach) return
+    const back = new THREE.Vector3(target.x - centre.x, 0, target.z - centre.z).multiplyScalar(1 - reach / far)
+    target.sub(back)
+    this.camera.position.sub(back)
+  }
+
+  /**
    * How far back the camera stands for `width` of the map to fill the view across. A view taller than wide frames a
-   * little less than the width rather than stepping back so far that the sky beyond the map shows over it.
+   * little less than the width rather than stepping back too far from the village.
    */
   private distanceFor(width: number): number {
     return width / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.max(this.camera.aspect, UPRIGHT)
@@ -564,11 +584,6 @@ export class World {
     sky.groundColor.lerpColors(DAY_EARTH, NIGHT_EARTH, darkness)
     // Snow throws back a lot of light: the picture is taken a little darker.
     this.renderer.toneMappingExposure = this.isSnowing ? 0.95 : 1
-    ;(this.scene.background as THREE.Color).lerpColors(DAY_SKY, NIGHT_SKY, darkness)
-    // The haze takes the colour of the sky; seen from the usual height, it begins where the view ends, and the lake melts into it.
-    const fog = this.scene.fog as THREE.Fog
-    fog.color.copy(this.scene.background as THREE.Color)
-    ;[fog.near, fog.far] = [this.distance * 1.1, this.distance * 3]
   }
 
   // ---------------------------------------------------- clicks and names
@@ -737,7 +752,6 @@ export class World {
     const ranked = this.tags.map((tag) => ({ tag, rank: Number(tag.element.dataset.rank ?? 0) }))
     const byRank = ranked.sort((a, b) => b.rank - a.rank)
     const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
-    const haze = (this.scene.fog as THREE.Fog).far
     // All the sizes are read first, then all the places written: the page is laid out once, not once per name.
     const sizes = byRank.map(({ tag }) => (tag.element.hidden ? [0, 0] : [tag.element.offsetWidth / 2, tag.element.offsetHeight]))
     byRank.forEach(({ tag, rank }, nth) => {
@@ -748,15 +762,13 @@ export class World {
       const [halfWidth, height] = sizes[nth]
       // Beyond the far plane means behind the camera: the name would show mirrored, in the sky.
       const isBehind = point.z > 1
-      // Nor does a name float over the haze.
-      const isInHaze = position.distanceTo(this.camera.position) > haze
       const isFree = (at: number) => !shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - at) < Math.max(other.height, height))
       // A name whose place is taken tries under what it names, before giving way. One that stands for no count first tries
       // where it stood last, so that it does not jump about; one that counts always tries its own place first, so that
       // the larger counts get the better places whatever came before. A reward passes over the names, and hides none.
       const [over, under] = [y, y + height + UNDER_PX]
       const place = kind === 'reward' ? over : (tag.isUnder && !rank ? [under, over] : [over, under]).find(isFree)
-      const isHidden = isBehind || isInHaze || place === undefined
+      const isHidden = isBehind || place === undefined
       element.style.visibility = isHidden ? 'hidden' : ''
       if (isHidden) return
       tag.isUnder = place === under

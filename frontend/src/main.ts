@@ -5,7 +5,6 @@ import { waitForSession } from './ayon/session'
 import { offerSnow } from './hud/hud'
 import { darkness, hourOf } from './model/time'
 import type { Span } from './model/span'
-import { addMist } from './scene/sky'
 import { buildSite } from './scene/site'
 import { VillageLife } from './scene/village'
 import { World } from './scene/world'
@@ -38,8 +37,8 @@ async function start() {
   const [project] = await Promise.all([fetchProject(session, session.projectName), loadKit().then(loadRodin)])
   const world = new World(document.getElementById('game')!)
   const site = buildSite(world, project)
-  // Around the village, a sea of mist: the edge of the map is out of sight. Laid once, as the map is.
-  world.keep(() => addMist(world, toWorld(site.village.church), site.radius))
+  // The player looks about under the glass, no further.
+  world.ground = { centre: site.dome.centre, reach: site.dome.ground }
   const show = (span: Span) => {
     // Another span: the same village, over another stretch of time.
     new VillageLife(world, session, project, site, span, (next) => {
@@ -57,10 +56,10 @@ async function start() {
   })
   // Only once everything is there: until then, this is also where a failure is told.
   document.getElementById('loading')!.remove()
-  // The village opens as a game does on its map: the camera comes down over it, on the side the warehouse's doors open
-  // to, the chapel's, so that the warehouse is seen from the front.
+  // The village opens on its snow globe, seen whole from outside; then the camera comes down through the glass into the
+  // village, on the side the warehouse's doors open to, the chapel's, so that the warehouse is seen from the front.
   world.lookFrom(toWorld(site.village.church).sub(toWorld(site.village.warehouse)))
-  world.arrive(site.stage.centre, site.stage.width, site.width)
+  world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)
 }
 
 start().catch((error: Error) => {

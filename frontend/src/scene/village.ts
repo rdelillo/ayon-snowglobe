@@ -30,6 +30,7 @@ import { pileAt, Stock } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
 import { REVIEW_SCALE, type Site } from './site'
+import { outOf } from './globe'
 import type { Target, World } from './world'
 import { GOLD, STAGE } from '../art/figures'
 import { isTyping } from '../hud/keys'
@@ -48,6 +49,8 @@ const LIVE_BACKLOG_MS = 30_000
 const VERDICT_MS = 600
 /** The canoe takes a delivery this many hexagons down the river, or as far as the map goes. */
 const CANOE_TRIP = 12
+/** It turns back this far short of the glass, before the drift of snow. */
+const CANOE_SHORT = 5
 /** A chimney smokes for the publishes of the last hour; this many make the thickest smoke. */
 const THICKEST_SMOKE = 5
 /** A review session is considered over when nobody has commented or changed a status for this long. */
@@ -835,7 +838,7 @@ export class VillageLife {
     letBirdsFly(world, toWorld(place.church), place.reach * 2)
     letDucksSwim(world, place.canals)
 
-    this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex))).map((hex) => toWorld(hex, WATER_LEVEL)))
+    this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex)) && outOf(this.setting.site.dome, toWorld(hex)) < this.setting.site.dome.ground - CANOE_SHORT).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
     this.undo.push(() => this.harbour.moor(), () => this.releaseLight(), () => (this.history = undefined))
     world.onFrame(() => this.followClock())
@@ -899,10 +902,14 @@ export class VillageLife {
     this.showLife()
     this.updateHud()
     // The names of the workshops show for a while, then only from close (or with a layer of the map): the map speaks by itself.
-    document.body.classList.add('named')
-    const unname = window.setTimeout(() => document.body.classList.remove('named'), NAMES_MS)
+    // Seen whole from outside, the globe is an object: its names wait for the camera to come down into the village.
+    let unname: number | undefined
     let isClose = false
     world.onFrame(() => {
+      if (unname === undefined && !world.isArriving) {
+        document.body.classList.add('named')
+        unname = window.setTimeout(() => document.body.classList.remove('named'), NAMES_MS)
+      }
       if (world.isClose === isClose) return
       isClose = world.isClose
       document.body.classList.toggle('close', isClose)

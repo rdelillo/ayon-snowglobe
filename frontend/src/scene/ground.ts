@@ -9,8 +9,8 @@ import type { World } from './world'
 const [TREES_PER_HEX, MOST_TREES] = [6, 45_000]
 /** Up to the first share, a wild hexagon carries a hill instead of trees; from there up to the second, a rock among its trees. */
 const [HILLS, ROCKS] = [0.05, 0.12]
-/** Mountains close the map to the north: on its first rows, this share of the wild hexagons. */
-const [MOUNTAIN_ROWS, MOUNTAINS] = [2, 0.6]
+/** Mountains close the valley to the north: on the last rows of the ground that way, this share of the wild hexagons. */
+const [MOUNTAIN_ROWS, MOUNTAINS] = [4, 0.6]
 /** A hexagon is 2 wide: trees stay this far from its centre at most, within its own ground. */
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
@@ -174,11 +174,11 @@ function towards(at: THREE.Vector3, direction: number, reach: number): THREE.Vec
 }
 
 /**
- * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass: only within `within` of the middle
- * of the map, beyond which the mist is thick and nothing would be seen. A road leads on to the door of each of `places`
+ * Lay the hexagons of a map, and grow trees, hills, rocks and mountains on its grass: only those `isUnder` the glass of
+ * the globe, beyond which nothing is. A road leads on to the door of each of `places`
  * that opens on it, when the pack has the shape. Returns where the lanterns of its roads shine.
  */
-export function layLand(world: World, land: Land, within: number, places: Place[] = [], bare = new Set<string>()): THREE.Vector3[] {
+export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean, places: Place[] = [], bare = new Set<string>()): THREE.Vector3[] {
   // Which way each door lies from the road it opens on.
   const doors = new Map<string, number[]>()
   for (const { spot, gate } of places) {
@@ -190,12 +190,8 @@ export function layLand(world: World, land: Land, within: number, places: Place[
   const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
   // Roads and the plaza are paved with flagstones.
   const [roads, plaza] = [new Crowd(false, paved(false)), new Crowd(false, paved(true))]
-  let [north, grass] = [Infinity, 0]
-  const seen = [...land.tiles].filter(([key]) => toWorld(hexOf(key)).length() <= within)
-  for (const [key, kind] of seen) {
-    north = Math.min(north, hexOf(key).r)
-    if (kind === 'grass') grass++
-  }
+  const seen = [...land.tiles].filter(([key]) => isUnder(hexOf(key)))
+  const grass = seen.filter(([, kind]) => kind === 'grass').length
   const treesPerHex = Math.min(TREES_PER_HEX, MOST_TREES / Math.max(1, grass))
 
   for (const [key, kind] of seen) {
@@ -241,7 +237,7 @@ export function layLand(world: World, land: Land, within: number, places: Place[
       if (kind !== 'grass' || bare.has(key)) continue
       const isOpen = isWild(land, hex)
       const what = noise(hex)
-      if (isOpen && hex.r < north + MOUNTAIN_ROWS && what < MOUNTAINS) things.add(`mountain_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_grass_trees`, at, Math.floor(noise(hex, 2) * 6))
+      if (isOpen && !isUnder({ q: hex.q + MOUNTAIN_ROWS / 2, r: hex.r - MOUNTAIN_ROWS }) && what < MOUNTAINS) things.add(`mountain_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_grass_trees`, at, Math.floor(noise(hex, 2) * 6))
       else if (isOpen && what < HILLS) things.add(`hills_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_trees`, at, Math.floor(noise(hex, 2) * 6))
       else {
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
