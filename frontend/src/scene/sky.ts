@@ -17,7 +17,7 @@ const [SNOW_IN_S, SNOW_OUT_S] = [2, 0.6]
  * Arriving, the globe is shaken: all the flakes swirl. Once the camera has landed they settle, over this long, to this
  * share of them: enough to snow, not a blizzard over the village.
  */
-const [SETTLE_S, SETTLED] = [5, 0.4]
+const [SETTLE_S, SETTLED] = [4, 0.15]
 /** What falls stays this far inside the glass. */
 const INSIDE = 0.95
 
