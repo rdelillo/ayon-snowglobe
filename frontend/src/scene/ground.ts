@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { seasonOf } from '../model/season'
 import { Crowd, kitMaterial, liftOf, riverFor, roadFor, snowCapped, toWorld } from '../art/kit'
 import { LANTERN_HEIGHT } from '../art/figures'
 import { DIRECTIONS, hexOf, isWild, keyOf, noise, type Hex, type Land, type Place } from '../model/layout'
@@ -24,12 +23,8 @@ export function lanternSideOf(land: Land, hex: Hex): number | undefined {
 
 /** Whether a straight reach of river winds in its bed, on this hexagon. */
 export const isWinding = (hex: Hex) => noise(hex, 11) < 0.5
-/** The share of the village's grass that holds a clump of trees instead. */
-const CLUMPS = 0.35
 /** Trees cast shadows only with the camera closer than this to the point it looks at. */
 const TREE_SHADOWS_WITHIN = 45
-/** The share of the trees of the leafier kind. */
-const LEAFY = 0.25
 
 /** What the wind moves: the time in seconds and the strength of the wind, from 0 to 1. Set by the sky. */
 export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
@@ -37,8 +32,6 @@ export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 /** What lightens the pack's dark earth into the packed earth of a plaza. */
 const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
 
-/** What tints a tree's own colour: most stay as they are, some turn yellower, bluer or warmer; in autumn, redder, golder or browner. */
-const TREE_TINTS = (seasonOf(new Date()) === 'autumn' ? [0xffffff, 0xffb8a8, 0xff9c8c, 0xfff2c0, 0xd8c8a8] : [0xffffff, 0xffffff, 0xf2ffe8, 0xe8f6ff, 0xfff6e0]).map((tint) => new THREE.Color(tint))
 
 /** Where the middle of the plaza is, on the ground: its stones are laid in rings about it. Set with the village. */
 export const plazaMiddle = { value: new THREE.Vector2() }
@@ -121,9 +114,18 @@ ${shader.fragmentShader}`.replace(
 }
 
 /** Rodin's trees, of many kinds, grow among the pack's in the forest about the village, as far out as this. */
-const RODIN_TREES = ['oak', 'pine', 'birch', 'poplar', 'willow', 'spruce', 'bush', 'umbrellapine', 'oak', 'pine', ...(seasonOf(new Date()) === 'autumn' ? ['maple', 'goldtree'] : [])]
-/** Within this of the middle, every tree is one of Rodin's: the pack's, of another hand, only grow further out. */
-const RODIN_TREES_WITHIN = 30
+/**
+ * The forest is one family of firs, near and far: seen close, each kind in full; further out than this, its light
+ * version, of the same shape and colours. A birch now and then near the village, never alone.
+ */
+const [FIRS, FAR_FIRS] = [['fir', 'tallfir', 'youngfir', 'widefir', 'oldfir', 'firtrio', 'pine', 'fir', 'youngfir'], ['fir_far', 'tallfir_far', 'youngfir_far', 'widefir_far', 'pine_far', 'fir_far']]
+const [FULL_FIRS_WITHIN, BIRCHES] = [30, 0.06]
+
+/**
+ * How thick the forest grows here, from 0 to about 1: in broad massifs with clearings between, which wander over the
+ * map, never in a grid.
+ */
+const massif = ({ x, z }: THREE.Vector3) => 0.5 + 0.5 * Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2.1) * Math.cos(z * 0.17 + x * 0.05)
 
 /** A material of its own made to sway in the wind, as the pack's trees do: once only. */
 function swayed(material: THREE.Material): THREE.Material {
@@ -192,9 +194,8 @@ export function layLand(world: World, land: Land, within: number, places: Place[
   }
   const lamps: THREE.Vector3[] = []
   // The ground, what stands on it, and its trees.
-  const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swaying())]
-  // Rodin's trees: each kind keeps its own picture, and sways.
-  const rodinTrees = new Crowd(true, swayed)
+  // The trees keep their own pictures, and sway.
+  const [ground, things, trees] = [new Crowd(false), new Crowd(true), new Crowd(true, swayed)]
   // Roads and the plaza are paved with flagstones.
   const [roads, plaza] = [new Crowd(false, paved(false)), new Crowd(false, paved(true))]
   let [north, grass] = [Infinity, 0]
@@ -255,8 +256,9 @@ export function layLand(world: World, land: Land, within: number, places: Place[
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
         // The forest is thick in the wild; in the village, a grove between the streets and the workshops: now and then
         // one of the pack's, a clump of trees grown together.
-        if (!isOpen && noise(hex, 13) < CLUMPS && at.length() >= RODIN_TREES_WITHIN) trees.add(`trees_${noise(hex, 14) < 0.5 ? 'A' : 'B'}_${noise(hex, 15) < 0.7 ? 'medium' : 'large'}`, at, noise(hex, 16) * 6, 0.85)
-        else plant(at.length() < RODIN_TREES_WITHIN ? rodinTrees : undefined, trees, hex, at, isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE))
+        // Thick in the massifs, thin in the clearings; thicker up the slopes of the valley.
+        const thickness = (0.3 + 1.4 * massif(at)) * (1 + 0.25 * Math.max(0, at.y))
+        plant(trees, hex, at, (isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE)) * thickness)
       }
     }
   }
@@ -264,7 +266,6 @@ export function layLand(world: World, land: Land, within: number, places: Place[
   world.add(roads.build())
   world.add(plaza.build())
   world.add(things.build())
-  world.add(rodinTrees.build())
   const forest = world.add(trees.build())
   // Seen from high above, the shadows of the trees cannot be told apart, and would cost as much again to draw:
   // the trees cast them only close up, in a village.
@@ -284,19 +285,17 @@ export function layLand(world: World, land: Land, within: number, places: Place[
  * A count of 2.3 plants two trees, and a third on three hexagons out of ten.
  */
 /** Near the village (`rodin` given), half the trees are of Rodin's kinds. */
-function plant(rodin: Crowd | undefined, trees: Crowd, hex: Hex, at: THREE.Vector3, count: number) {
+function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number) {
+  const isNear = at.length() < FULL_FIRS_WITHIN
   const whole = Math.floor(count) + (noise(hex, 5) < count % 1 ? 1 : 0)
   for (let tree = 0; tree < whole; tree++) {
     const salt = 10 * (tree + 1)
     const [bearing, reach] = [noise(hex, salt) * Math.PI * 2, TREE_REACH * Math.sqrt(noise(hex, salt + 1))]
     const spot = new THREE.Vector3(at.x + Math.cos(bearing) * reach, at.y, at.z + Math.sin(bearing) * reach)
-    // No two trees are quite the same green, nor as bright.
-    const tint = TREE_TINTS[Math.floor(noise(hex, salt + 5) * TREE_TINTS.length)].clone().multiplyScalar(0.88 + 0.2 * noise(hex, salt + 6))
-    if (rodin) {
-      rodin.add(RODIN_TREES[Math.floor(noise(hex, salt + 8) * RODIN_TREES.length)], spot, noise(hex, salt + 3) * 6, 0.8 + 0.5 * noise(hex, salt + 4))
-      continue
-    }
-    // The leafier kind costs four times the triangles of the other: one tree in four, enough to vary the forest.
-    trees.add(noise(hex, salt + 2) < LEAFY ? 'tree_single_B' : 'tree_single_A', spot, noise(hex, salt + 3) * 6, 0.8 + 0.7 * noise(hex, salt + 4), tint)
+    // Birches grow together, on a hexagon of their own; firs everywhere else, of every kind.
+    const kinds = isNear ? FIRS : FAR_FIRS
+    const name = isNear && noise(hex, 71) < BIRCHES ? 'birch' : kinds[Math.floor(noise(hex, salt + 8) * kinds.length)]
+    // Taller low in the valley, smaller up the slopes.
+    trees.add(name, spot, noise(hex, salt + 3) * 6, (0.8 + 0.5 * noise(hex, salt + 4)) * (1 - 0.06 * Math.max(0, at.y)))
   }
 }

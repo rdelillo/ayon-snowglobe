@@ -33,7 +33,7 @@ const [RISE, RISES] = [0.45, 5]
 const [LOT_STONE, LOT_SOFTENED] = [new THREE.Color(0xd8c8a8), 0.4]
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
-const GROVE: [string, number, number][] = [['oak', -0.35, 0.3], ['pine', 0.4, -0.25]]
+const GROVE: [string, number, number][] = [['fir', -0.35, 0.3], ['youngfir', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
 
 /** What the life of the village plays with: built once, and always there. */
@@ -156,10 +156,10 @@ export function buildSite(world: World, project: Project): Site {
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
       const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
       buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
-      // Each small square has its tree, an oak or a maple, barrels, one time in two with a cat asleep on them, and a lamp.
+      // Each small square has its firs, an old one or three young ones, barrels, one time in two with a cat asleep on them, and a lamp.
       village.squares.forEach((square, nth) => {
         const at = toWorld(square)
-        buildings.add(nth % 2 ? 'maple' : 'oak', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
+        buildings.add(nth % 2 ? 'firtrio' : 'oldfir', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
         buildings.add(nth % 2 ? 'barrel' : 'cat_on_barrels', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, nth % 2 ? 1.2 : 1.5)
         lamps.push(toWorld(square, 0.6))
       })
