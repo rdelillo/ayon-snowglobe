@@ -253,6 +253,9 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   // The canoe lies along x instead: the river steers it as a thing drawn west to east.
   const isTurned = isBridge || isFence ? size.x > size.z : name === 'canoe' && size.z > size.x
   const lying = isTurned ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
+  // The pack's bridge, whose place the stone one takes, is drawn across its hexagon from corner side to corner side,
+  // a twelfth of a turn from z: so is this one, or it would lie askew on the lane.
+  if (name === 'building_bridge_A') lying.premultiply(new THREE.Matrix4().makeRotationY(Math.PI / 6))
   // The landing pad's thick disc is let into the ground: its top is where a parachute puts its load down.
   // The canoe floats: this much of its hull is under the water.
   const sunk = name === 'building_bridge_A' ? -BRIDGE_SUNK : name === 'landing_pad' ? PAD_TOP - PAD_DISC * size.y * wide : name === 'canoe' ? -CANOE_DRAUGHT * size.y * wide : 0

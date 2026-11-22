@@ -113,9 +113,9 @@ export interface Copy {
   turn: number
 }
 
-/** Where a copy stands, how it is turned, in sixths, and how large it is. */
-const placing = (position: THREE.Vector3, turn: number, scale: number) =>
-  new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH), new THREE.Vector3(scale, scale, scale))
+/** Where a copy stands, how it is turned, in sixths, and how large it is: all round, or in width, height and depth. */
+const placing = (position: THREE.Vector3, turn: number, scale: number | THREE.Vector3) =>
+  new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn * SIXTH), typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : scale)
 
 export class Crowd {
   private readonly places = new Map<string, { place: THREE.Matrix4; tint?: THREE.Color }[]>()
@@ -128,7 +128,7 @@ export class Crowd {
   ) {}
 
   /** A `tint` colours this copy alone, over the model's own colours. */
-  add(name: string, position: THREE.Vector3, turn = 0, scale = 1, tint?: THREE.Color): Copy {
+  add(name: string, position: THREE.Vector3, turn = 0, scale: number | THREE.Vector3 = 1, tint?: THREE.Color): Copy {
     // Copies are drawn together by square piece of the map, so that the pieces out of view cost nothing.
     const key = `${name} ${Math.floor(position.x / PIECE)} ${Math.floor(position.z / PIECE)}`
     if (!this.places.has(key)) this.places.set(key, [])

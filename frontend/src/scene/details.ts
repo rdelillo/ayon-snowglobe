@@ -33,8 +33,9 @@ export interface Cascade {
 /** A point on a hexagon, `share` of the way to its neighbour in `direction`, moved `aside` along their common side. */
 function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.Vector3 {
   const [at, next] = [toWorld(hex), toWorld(step(hex, direction))]
-  const way = next.clone().sub(at)
-  return at.add(way.clone().multiplyScalar(share)).add(new THREE.Vector3(-way.z, 0, way.x).normalize().multiplyScalar(aside))
+  const way = next.clone().sub(at).setY(0)
+  // On the ground of whichever of the two it lies on: a bank may stand high over its river.
+  return at.add(way.clone().multiplyScalar(share)).add(new THREE.Vector3(-way.z, 0, way.x).normalize().multiplyScalar(aside)).setY(share < 0.5 ? at.y : next.y)
 }
 
 /**
@@ -110,7 +111,8 @@ function mistOverTheRiver(world: World, { tiles }: VillageLayout, isUnder: Under
 
 /** The cascade: a ribbon of water running down from the rock into the river, froth and spray at its foot. */
 function pourCascade(world: World, { bank, river }: Cascade) {
-  const top = toWorld(bank).lerp(toWorld(river), 0.2).setY(heightOf('mountain_A_grass') * CASCADE_ROCK * 0.62)
+  // It springs from the rock, which stands on its bank, however high that bank is.
+  const top = toWorld(bank).lerp(toWorld(river), 0.2).setY(toWorld(bank, heightOf('mountain_A_grass') * CASCADE_ROCK * 0.62).y)
   const foot = toWorld(bank).lerp(toWorld(river), 0.8).setY(WATER)
   const across = new THREE.Vector3(foot.z - top.z, 0, top.x - foot.x).normalize().multiplyScalar(0.24)
   const wider = across.clone().multiplyScalar(1.4)

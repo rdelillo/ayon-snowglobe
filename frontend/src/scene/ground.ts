@@ -14,6 +14,19 @@ const [MOUNTAIN_ROWS, MOUNTAINS] = [4, 0.6]
 const TREE_REACH = 0.8
 /** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
 const IN_VILLAGE = 2.6
+/**
+ * A forest of all ages. Most trees are grown: from the first to the second of these heights, for a tree of the pack
+ * drawn at 1. Some are saplings, half as high; a few, deep in the wild, are old giants that stand well over the rest.
+ * Each is [lowest, highest].
+ */
+const [SAPLING, GROWN, GIANT] = [[0.42, 0.72], [0.8, 1.55], [1.8, 2.5]]
+/**
+ * The share of saplings and of giants, each [at the edge of a clearing, in the heart of a massif]: the young grow
+ * where there is light, the old stand where the forest is thick. No giant grows among the workshops.
+ */
+const [SAPLINGS, GIANTS] = [[0.34, 0.1], [0, 0.14]]
+/** A tree is this wide for its height, more or less: slender or stout. The taller, the more slender. */
+const [GIRTH, SLENDER] = [[0.86, 1.14], 0.3]
 /** Whether a straight reach of river winds in its bed, on this hexagon. */
 export const isWinding = (hex: Hex) => noise(hex, 11) < 0.5
 /** Trees cast shadows only with the camera closer than this to the point it looks at. */
@@ -223,8 +236,9 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
         // The forest is thick in the wild; in the village, a grove between the streets and the workshops.
         // Thick in the massifs, thin in the clearings; thicker up the slopes of the valley.
-        const thickness = (0.3 + 1.4 * massif(at)) * (1 + 0.25 * Math.max(0, at.y))
-        plant(trees, hex, at, (isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE)) * thickness)
+        const heart = massif(at)
+        const thickness = (0.3 + 1.4 * heart) * (1 + 0.25 * Math.max(0, at.y))
+        plant(trees, hex, at, (isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE)) * thickness, heart, isOpen)
       }
     }
   }
@@ -246,10 +260,12 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
 }
 
 /**
- * Plant `count` trees on a hexagon, each at its own place, of its own kind, size, bearing and tint.
- * A count of 2.3 plants two trees, and a third on three hexagons out of ten.
+ * Plant `count` trees on a hexagon, each at its own place, of its own kind, age, girth, bearing and tint.
+ * A count of 2.3 plants two trees, and a third on three hexagons out of ten. `heart` says how deep in a massif the
+ * hexagon is, from 0 to 1; `isWild`, whether it is out in the forest, where the giants are.
  */
-function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number) {
+function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number, heart: number, isWild: boolean) {
+  const between = ([low, high]: number[], share: number) => low + (high - low) * share
   const whole = Math.floor(count) + (noise(hex, 5) < count % 1 ? 1 : 0)
   for (let tree = 0; tree < whole; tree++) {
     const salt = 10 * (tree + 1)
@@ -259,7 +275,12 @@ function plant(trees: Crowd, hex: Hex, at: THREE.Vector3, count: number) {
     // No two trees are quite the same colour, nor as bright.
     const tints = isLeafy ? LEAF_TINTS : FIR_TINTS
     const tint = tints[Math.floor(noise(hex, salt + 5) * tints.length)].clone().multiplyScalar(0.9 + 0.16 * noise(hex, salt + 6))
-    // Taller low in the valley, smaller up the slopes.
-    trees.add(isLeafy ? 'tree_single_B' : 'tree_single_A', spot, noise(hex, salt + 3) * 6, (0.8 + 0.6 * noise(hex, salt + 4)) * (1 - 0.06 * Math.max(0, at.y)), tint)
+    // A sapling, a grown tree or a giant; taller low in the valley, smaller up the slopes.
+    const [age, grown] = [noise(hex, salt + 7), noise(hex, salt + 4)]
+    const span = age < between(SAPLINGS, heart) ? SAPLING : isWild && age > 1 - between(GIANTS, heart) ? GIANT : GROWN
+    const height = between(span, grown) * (1 - 0.06 * Math.max(0, at.y))
+    // Neither a twig nor a ball: a tree keeps its shape, the tall ones a little more slender for their height.
+    const girth = height ** (1 - SLENDER) * between(GIRTH, noise(hex, salt + 8))
+    trees.add(isLeafy ? 'tree_single_B' : 'tree_single_A', spot, noise(hex, salt + 3) * 6, new THREE.Vector3(girth, height, girth), tint)
   }
 }

@@ -147,21 +147,22 @@ function press(tool: HTMLElement, isOn: boolean) {
   tool.setAttribute('aria-pressed', String(isOn))
 }
 
-const SNOW_KEY = 'village-snow'
+// Not the name it was remembered under while the snow was off until asked for: an old « off » was nobody's choice.
+const SNOW_KEY = 'village-snowfall'
 
 /**
- * Offer the snow: off until asked for, and remembered by this browser for the next visit.
+ * Offer the snow: on until turned off, and remembered by this browser for the next visit.
  * `onChoice` is told the choice now and each time it changes.
  */
 export function offerSnow(onChoice: (isSnowy: boolean) => void) {
-  let isSnowy = false
+  let isSnowy = true
   const choose = (choice: boolean) => {
     isSnowy = choice
     press(snow, isSnowy)
     onChoice(isSnowy)
   }
-  // A browser may refuse to remember: the snow is then simply off at the next visit.
-  choose(stored(SNOW_KEY) === 'true')
+  // A browser may refuse to remember: the snow is then simply on again at the next visit.
+  choose(stored(SNOW_KEY) !== 'false')
   snow.onclick = () => {
     choose(!isSnowy)
     store(SNOW_KEY, String(isSnowy))

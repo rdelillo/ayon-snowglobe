@@ -7,10 +7,10 @@ import { glassOver, type Dome } from './globe'
 import type { World } from './world'
 
 /**
- * Snow swirls slowly inside the glass, as in a globe that was shaken a while ago: this many flakes when it snows, this
- * share of them at any other time; falling this fast, turning about the middle this fast.
+ * Snow swirls slowly inside the glass, as in a globe that was shaken a while ago: this many flakes while it snows, and
+ * not one at any other time; falling this fast, turning about the middle this fast, come or gone in this many seconds.
  */
-const [FLAKES, FEW_FLAKES, SNOW_SPEED, SWIRL] = [2600, 0.25, 1.1, 0.035]
+const [FLAKES, SNOW_SPEED, SWIRL, SNOW_FADE_S] = [2600, 1.1, 0.035, 2]
 /** What falls stays this far inside the glass. */
 const INSIDE = 0.95
 
@@ -73,8 +73,8 @@ export function addLamps(world: World, points: THREE.Vector3[]) {
 }
 
 /**
- * The weather under the glass: the wind sways the trees, snow swirls slowly, thick when it snows; rain falls now and
- * then; at night the lamps glow and the windows light up.
+ * The weather under the glass, and nowhere else: the wind sways the trees, snow swirls slowly while it snows; rain falls
+ * now and then; at night the lamps glow and the windows light up.
  */
 export function addSky(world: World, dome: Dome) {
   // Each flake and each drop has its own place over the ground, and its own moment to start again from the glass.
@@ -92,7 +92,9 @@ export function addSky(world: World, dome: Dome) {
       const turned = bearing + seconds * swirl * pace
       // A flake wanders a little on its way down.
       const wander = swirl ? Math.sin(seconds * 0.4 * pace + index) * 0.6 : 0
-      places.setXYZ(index, Math.cos(turned) * (reach + wander), top * (1 - fallen), Math.sin(turned) * (reach + wander))
+      // Never past the glass.
+      const out = Math.min(reach + wander, dome.ground * INSIDE)
+      places.setXYZ(index, Math.cos(turned) * out, top * (1 - fallen), Math.sin(turned) * out)
     }
     places.needsUpdate = true
     points.geometry.setDrawRange(0, count)
@@ -107,6 +109,8 @@ export function addSky(world: World, dome: Dome) {
   const [snow, rain] = [scatter(FLAKES, flakeMaterial), scatter(DROPS, rainMaterial)]
   // Whether it rains is asked of the clock once in a while: it changes by the hour.
   let [isRainy, askedAt] = [false, -Infinity]
+  /** How much of the snow is in the air: none without the snow, all of it a moment after it is asked for. */
+  let flurry = 0
 
   world.onFrame((running, delta) => {
     // Kept still, the weather hangs in the air as it was: nothing falls, drifts or sways.
@@ -119,10 +123,11 @@ export function addSky(world: World, dome: Dome) {
     rainMaterial.opacity = world.wetness * (1 - 0.7 * world.darkness)
     rain.visible = world.wetness > 0
     if (rain.visible) fall(rain, DROPS, seconds, RAIN_SPEED, 0)
-    // Under rain the few flakes of the globe melt away.
-    snow.visible = world.wetness < 1
-    flakeMaterial.opacity = (1 - world.wetness) * (1 - 0.4 * world.darkness)
-    if (snow.visible) fall(snow, world.isSnowing ? FLAKES : Math.round(FLAKES * FEW_FLAKES), seconds, SNOW_SPEED, SWIRL)
+    // Without the snow there is not a flake in the air: the last ones fade as it stops, with the rain if any is left.
+    flurry = THREE.MathUtils.clamp(flurry + (world.isSnowing ? delta : -delta) / SNOW_FADE_S, 0, 1)
+    snow.visible = flurry > 0
+    flakeMaterial.opacity = flurry * (1 - world.wetness) * (1 - 0.4 * world.darkness)
+    if (snow.visible) fall(snow, FLAKES, seconds, SNOW_SPEED, SWIRL)
     sway.uTime.value = seconds
     sway.uWind.value = wind
     // The windows are lit a little at any hour, in the dark of the room, and fully as night falls.

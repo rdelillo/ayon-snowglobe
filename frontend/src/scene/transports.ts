@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { liftOf, toHex } from '../art/kit'
 import type { World } from './world'
 
 // The ways a box travels besides being carried: down a zipline, under a drone.
@@ -7,6 +8,8 @@ import type { World } from './world'
 const [SAG, ZIP_S] = [0.5, 5]
 /** A drone flies this high over the village, at this speed; it rises and lands in this many seconds. */
 const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 1.1, 1]
+/** Over the slopes of the valley it keeps this far above the ground, clear of the tallest trees. */
+const OVER_FOREST = 2.8
 
 const CABLE = new THREE.MeshBasicMaterial({ color: 0x2a1c14 })
 const DARK = new THREE.MeshStandardMaterial({ color: 0x3a3a44, flatShading: true })
@@ -66,13 +69,19 @@ export function flyDrone(world: World, from: THREE.Vector3, to: THREE.Vector3, l
   const { body, rotors } = drone()
   load.position.y = -0.4
   const flyer = world.add(body.add(load))
-  const way = new THREE.CubicBezierCurve3(from, from.clone().setY(DRONE_HEIGHT), to.clone().setY(DRONE_HEIGHT), to)
+  // As high as the highest ground on its way calls for: the forest climbs the sides of the valley.
+  const highest = Math.max(...Array.from({ length: 33 }, (_, nth) => liftOf(toHex(from.clone().lerp(to, nth / 32)))))
+  const height = Math.max(DRONE_HEIGHT, highest + OVER_FOREST)
+  // Straight up out of where it stands, level over the forest, straight down: a slope may rise right beside either end.
+  const way = new THREE.CatmullRomCurve3([from, from.clone().setY(height), to.clone().setY(height), to], false, 'centripetal')
   const seconds = 2 * LIFT_S + way.getLength() / (inHaste ? DRONE_SPEED * 2 : DRONE_SPEED)
   let age = 0
   const stop = world.onFrame((_clock, delta) => {
     age = Math.min(1, age + delta / seconds)
-    // Smooth off, smooth down.
-    way.getPoint(age * age * (3 - 2 * age), flyer.position)
+    // Smooth off, smooth down, and a steady pace between the two: it gathers speed, and loses it, in the time of a lift.
+    const gathering = LIFT_S / seconds
+    const flown = age < gathering ? (age * age) / (2 * gathering) : age > 1 - gathering ? 1 - gathering - (1 - age) ** 2 / (2 * gathering) : age - gathering / 2
+    way.getPointAt(flown / (1 - gathering), flyer.position)
     flyer.position.y += 0.4
     flyer.rotation.z = 0.15 * Math.sin(age * Math.PI)
     for (const rotor of rotors) rotor.rotation.y += delta * 40
