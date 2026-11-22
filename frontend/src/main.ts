@@ -38,7 +38,19 @@ function followDaylight(world: World) {
 async function start() {
   const session = await waitForSession()
   // The pack first, then our own pieces, some of which take the place of the pack's.
-  const [project] = await Promise.all([fetchProject(session, session.projectName), loadKit().then(loadRodin)])
+  // The globe is drawn as they come: the pack is a fifth of the way, our pieces the rest.
+  const loading = document.getElementById('loading')!
+  const drawn = (share: number) => loading.style.setProperty('--drawn', String(share))
+  drawn(0.04)
+  const [project] = await Promise.all([
+    fetchProject(session, session.projectName),
+    loadKit().then(() => {
+      drawn(0.2)
+      return loadRodin((share) => drawn(0.2 + 0.8 * share))
+    }),
+  ])
+  drawn(1)
+  loading.classList.add('drawn')
   const world = new World(document.getElementById('game')!)
   const site = buildSite(world, project)
   // The player looks about under the glass, no further.
@@ -58,8 +70,9 @@ async function start() {
     world.isSnowing = isSnowy
     greySmoke(isSnowy)
   })
-  // Only once everything is there: until then, this is also where a failure is told.
-  document.getElementById('loading')!.remove()
+  // Only once everything is there: until then, this is also where a failure is told. The drawing fades into the globe.
+  loading.classList.add('gone')
+  setTimeout(() => loading.remove(), 1200)
   // The village opens on its snow globe, seen whole from outside; then the camera comes down through the glass into the
   // village, on the side the warehouse's doors open to, the chapel's, so that the warehouse is seen from the front.
   world.lookFrom(arrivalSide(site.village))

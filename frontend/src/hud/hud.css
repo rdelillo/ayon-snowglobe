@@ -19,49 +19,88 @@
   --shadow: 0 8px 24px #00000040;
 }
 
-/* Shown until the village is there, or to say why it is not. */
+/*
+ * Shown until the village is there, or to say why it is not: the globe drawn in a fine brass line as the village
+ * loads, on the warm black of the room; once drawn, snow falls in it, and it fades into the globe itself.
+ */
 #loading {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: #120d0a;
+  transition: opacity 0.9s ease;
 }
 
-/* A pill of dark glass, with a wheel turning while the village is laid. */
-#loading span {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: min(520px, calc(100vw - 48px));
-  padding: 10px 20px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  box-shadow: var(--shadow);
+#loading.gone {
+  opacity: 0;
+  pointer-events: none;
 }
 
-#loading span::before {
-  content: '';
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--accent);
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: turning 0.9s linear infinite;
+#loading svg {
+  width: min(200px, 40vmin);
+  overflow: visible;
 }
 
-#loading.failed span::before {
-  display: none;
+#loading .line {
+  fill: none;
+  stroke: #d9b25f;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--drawn, 0));
+  transition: stroke-dashoffset 0.6s ease-out;
 }
 
-@keyframes turning {
-  to {
-    transform: rotate(1turn);
+#loading .flake {
+  fill: #f4ead6;
+  opacity: 0;
+}
+
+#loading.drawn .flake {
+  animation: settling 3.6s linear infinite;
+}
+
+@keyframes settling {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
   }
+  15% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(88px);
+  }
+}
+
+/* What is loading, in small capitals, quiet; a failure says why, legibly. */
+#loading span {
+  max-width: min(520px, calc(100vw - 48px));
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #b9a990;
+  text-align: center;
+}
+
+#loading.failed span {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text);
+}
+
+#loading.failed .line {
+  stroke: #8a7d6d;
 }
 
 /* Names floating over the map: cream letters with a dark outline, readable over any scenery. */

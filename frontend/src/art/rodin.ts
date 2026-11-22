@@ -319,12 +319,14 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
 }
 
 /** Fetch every piece, all at once, and draw each under its name. Call after `loadKit`. */
-export async function loadRodin() {
+export async function loadRodin(onShare: (share: number) => void = () => {}) {
   const loader = new GLTFLoader()
+  let done = 0
   await Promise.all(
     PIECES.map(async ([name, file, width, height]) => {
       const { scene } = await loader.loadAsync(files[`./rodin/${file}.glb`])
       register(name, standing(scene, name, width, height))
+      onShare(++done / PIECES.length)
     }),
   )
 }

@@ -19,7 +19,17 @@
   </head>
   <body>
     <div id="game"></div>
-    <div id="loading"><span>Loading the village…</span></div>
+    <div id="loading">
+      <!-- The globe drawn in a brass line as the village loads: its glass, its base, its plaque; then the snow starts. -->
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <g class="flakes"><circle class="flake" cx="78" cy="48" r="1.6" style="animation-delay:0s" /><circle class="flake" cx="96" cy="48" r="1.6" style="animation-delay:1.1s" /><circle class="flake" cx="114" cy="48" r="1.6" style="animation-delay:0.4s" /><circle class="flake" cx="88" cy="48" r="1.6" style="animation-delay:1.8s" /><circle class="flake" cx="124" cy="48" r="1.6" style="animation-delay:2.4s" /><circle class="flake" cx="70" cy="48" r="1.6" style="animation-delay:2.9s" /><circle class="flake" cx="104" cy="48" r="1.6" style="animation-delay:0.7s" /><circle class="flake" cx="132" cy="48" r="1.6" style="animation-delay:1.5s" /><circle class="flake" cx="92" cy="48" r="1.6" style="animation-delay:3.2s" /><circle class="flake" cx="116" cy="48" r="1.6" style="animation-delay:2s" /></g>
+        <path class="line" pathLength="1" d="M 48 142 A 70 70 0 1 1 152 142" />
+        <path class="line" pathLength="1" d="M 40 150 Q 100 162 160 150 L 166 176 Q 100 190 34 176 Z" />
+        <path class="line" pathLength="1" d="M 37 163 Q 100 176 163 163" />
+        <path class="line" pathLength="1" d="M 84 181 L 116 181" />
+      </svg>
+      <span>Loading the village</span>
+    </div>
     <div id="tools"></div>
     <div id="feed"></div>
     <div id="ledger" hidden></div>
