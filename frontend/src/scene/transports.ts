@@ -11,7 +11,9 @@ const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 1.1, 1]
 /** Over the slopes of the valley it keeps this far above the ground, clear of the tallest trees. */
 const OVER_FOREST = 2.8
 
-const CABLE = new THREE.MeshBasicMaterial({ color: 0x2a1c14 })
+/** A zipline is a fine waxed rope, the colour of hemp: drawn, not a black pipe across the sky. */
+const CABLE = new THREE.MeshBasicMaterial({ color: 0xb59a6c })
+const CABLE_RADIUS = 0.007
 const DARK = new THREE.MeshStandardMaterial({ color: 0x3a3a44, flatShading: true })
 const ROTOR = new THREE.MeshBasicMaterial({ color: 0xd9e4f0, transparent: true, opacity: 0.55, depthWrite: false })
 // The shapes of the pulley and the drone, made once and shared by all.
@@ -21,28 +23,27 @@ const [DRONE_BODY, DRONE_ARM, DRONE_ROTOR] = [new THREE.BoxGeometry(0.22, 0.08, 
 const heading = new THREE.Vector3()
 
 /** The line of a zipline from a roof to the pile, sagging in its middle. */
-function lineOf(from: THREE.Vector3, to: THREE.Vector3): THREE.QuadraticBezierCurve3 {
+export function lineOf(from: THREE.Vector3, to: THREE.Vector3): THREE.QuadraticBezierCurve3 {
   const middle = from.clone().lerp(to, 0.5)
   middle.y -= SAG
   return new THREE.QuadraticBezierCurve3(from.clone(), middle, to.clone())
 }
 
-/** A roof lower than this is a workshop not built yet: no cable is strung from it. */
-const STRUNG_FROM = 0.5
 
 /**
  * The cable of a workshop's zipline, strung for good from its roof to the pile, as a real one is: `roof` moves as the
- * building grows, and the cable with it.
+ * building grows, and the cable with it. `isStrung` says, now and then, whether it may hang: not through a building.
  */
-export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3) {
+export function stringCable(world: World, roof: THREE.Vector3, to: THREE.Vector3, isStrung: () => boolean) {
   const cable = world.add(new THREE.Mesh(new THREE.BufferGeometry(), CABLE))
   const strung = new THREE.Vector3(NaN)
-  world.onFrame(() => {
+  let askedAt = -Infinity
+  world.onFrame((seconds) => {
+    if (seconds - askedAt > 1 || askedAt > seconds) [askedAt, cable.visible] = [seconds, isStrung()]
     if (strung.equals(roof)) return
     strung.copy(roof)
-    cable.visible = roof.y > STRUNG_FROM
     cable.geometry.dispose()
-    cable.geometry = new THREE.TubeGeometry(lineOf(roof, to), 16, 0.015, 4)
+    cable.geometry = new THREE.TubeGeometry(lineOf(roof, to), 24, CABLE_RADIUS, 5)
   })
 }
 

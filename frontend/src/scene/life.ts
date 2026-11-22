@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GOLD, PAD_TOP, box } from '../art/figures'
-import { copyOf, kitMaterial, toWorld } from '../art/kit'
+import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { keyOf, route, type Hex, type Place } from '../model/layout'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import type { Harbour } from './harbour'
-import { flyDrone, stringCable, zipline } from './transports'
+import { flyDrone, lineOf, stringCable, zipline } from './transports'
 import { pileAt, warehouseAt } from './pile'
 import { floatDown } from './canals'
 import type { Site } from './site'
@@ -52,14 +52,43 @@ const [SPARKS, SPARKS_S] = [12, 0.8]
 /** How a workshop sends its boxes to the pile, always the same: on a cart, or down a zipline from its roof. */
 const wayOf = (village: Setting['site']['village'], taskType: string) => WAYS[[...village.departments.keys()].indexOf(taskType) % WAYS.length]
 
+/** The chapel stands this tall, its spire included, and this wide about its middle; a workshop this wide about its own. */
+const [CHURCH_TOP, CHURCH_REACH, WORKSHOP_REACH, WAREHOUSE_REACH] = [4.6, 1.7, 0.9, 1.1]
+/** A roof lower than this is a workshop not built yet: no cable is strung from it. */
+const STRUNG_FROM = 0.5
+
+/**
+ * Whether a workshop's zipline would hang over open air all the way to the pile: never through the chapel, the
+ * warehouse or another workshop, as they stand now. Else the workshop sends its work by cart.
+ */
+function isClear({ site, roofs }: Setting, taskType: string): boolean {
+  const { village } = site
+  const roof = roofs.get(taskType)
+  if (!roof || roof.y < STRUNG_FROM) return false
+  const line = lineOf(roof, pileAt(village).setY(PILE_TOP))
+  const standing = [
+    ...[...roofs].filter(([other]) => other !== taskType).map(([, top]) => ({ at: top, top: top.y, reach: WORKSHOP_REACH })),
+    { at: toWorld(village.church), top: CHURCH_TOP, reach: CHURCH_REACH },
+    { at: warehouseAt(village), top: heightOf('warehouse'), reach: WAREHOUSE_REACH },
+  ]
+  const point = new THREE.Vector3()
+  // Not the very end, which comes down onto the pile before the warehouse.
+  for (let along = 0.05; along <= 0.85; along += 0.04) {
+    line.getPoint(along, point)
+    if (standing.some(({ at, top, reach }) => Math.hypot(point.x - at.x, point.z - at.z) < reach && point.y < top + 0.15)) return false
+  }
+  return true
+}
+
 /** String the cables of the workshops that send their work down a zipline: there for good, not only while a box rides. */
-export function stringCables({ world, site, roofs }: Setting) {
+export function stringCables(setting: Setting) {
+  const { world, site, roofs } = setting
   const { village } = site
   const pileTop = pileAt(village).setY(PILE_TOP)
   for (const [taskType, department] of village.departments) {
     const isOnCanal = village.canals.some((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     const roof = roofs.get(taskType)
-    if (!isOnCanal && roof && wayOf(village, taskType) === 'zipline') stringCable(world, roof, pileTop)
+    if (!isOnCanal && roof && wayOf(village, taskType) === 'zipline') stringCable(world, roof, pileTop, () => isClear(setting, taskType))
   }
 }
 
@@ -241,7 +270,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
       return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
     }
     const way = wayOf(village, taskType!)
-    if (way === 'zipline') return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
+    if (way === 'zipline' && isClear(setting, taskType!)) return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
     carry(setting, department, door, tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.

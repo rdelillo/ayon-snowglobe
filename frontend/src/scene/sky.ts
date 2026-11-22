@@ -10,7 +10,14 @@ import type { World } from './world'
  * Snow swirls slowly inside the glass, as in a globe that was shaken a while ago: this many flakes while it snows, and
  * not one at any other time; falling this fast, turning about the middle this fast, come or gone in this many seconds.
  */
-const [FLAKES, SNOW_SPEED, SWIRL, SNOW_FADE_S] = [2600, 1.1, 0.035, 2]
+const [FLAKES, SNOW_SPEED, SWIRL] = [2600, 1.1, 0.035]
+/** The snow comes in over this long, and is gone this fast when it is stopped: by the clock, not by the pictures drawn. */
+const [SNOW_IN_S, SNOW_OUT_S] = [2, 0.6]
+/**
+ * Arriving, the globe is shaken: all the flakes swirl. Once the camera has landed they settle, over this long, to this
+ * share of them: enough to snow, not a blizzard over the village.
+ */
+const [SETTLE_S, SETTLED] = [5, 0.4]
 /** What falls stays this far inside the glass. */
 const INSIDE = 0.95
 
@@ -113,6 +120,9 @@ export function addSky(world: World, dome: Dome) {
   let [isRainy, askedAt] = [false, -Infinity]
   /** How much of the snow is in the air: none without the snow, all of it a moment after it is asked for. */
   let flurry = 0
+  /** The share of the flakes in the air: all of them while arriving, fewer once settled. */
+  let density = 1
+  let last = performance.now()
 
   world.onFrame((running, delta) => {
     // Kept still, the weather hangs in the air as it was: nothing falls, drifts or sways.
@@ -126,10 +136,15 @@ export function addSky(world: World, dome: Dome) {
     rain.visible = world.wetness > 0
     if (rain.visible) fall(rain, DROPS, seconds, RAIN_SPEED, 0)
     // Without the snow there is not a flake in the air: the last ones fade as it stops, with the rain if any is left.
-    flurry = THREE.MathUtils.clamp(flurry + (world.isSnowing ? delta : -delta) / SNOW_FADE_S, 0, 1)
+    // By the clock: a slow screen does not keep the snow in the air longer.
+    const now = performance.now()
+    const elapsed = Math.min(1, (now - last) / 1000)
+    last = now
+    flurry = THREE.MathUtils.clamp(flurry + (world.isSnowing ? elapsed / SNOW_IN_S : -elapsed / SNOW_OUT_S), 0, 1)
+    density = world.isArriving ? 1 : Math.max(SETTLED, density - (elapsed * (1 - SETTLED)) / SETTLE_S)
     snow.visible = flurry > 0
     flakeMaterial.opacity = flurry * (1 - world.wetness) * (1 - 0.4 * world.darkness)
-    if (snow.visible) fall(snow, FLAKES, seconds, SNOW_SPEED, SWIRL)
+    if (snow.visible) fall(snow, Math.round(FLAKES * density), seconds, SNOW_SPEED, SWIRL)
     sway.uTime.value = seconds
     sway.uWind.value = wind
     // The windows are lit a little at any hour, in the dark of the room, and fully as night falls.
