@@ -54,6 +54,8 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['building_bridge_A', 'stonebridge', 2.0, 1.0],
   ['footbridge', 'footbridge', 0.9, 0.35],
   ['building_windmill_yellow', 'windmill', 1.4, 2.0],
+  // The render farm: a quarry in the mountain. The village draws it larger still, so that its rock runs into the slopes.
+  ['quarry', 'quarry', 2.6, 2.3],
   // What lies about the yards, drawn there 1.4 times as large, and the squares.
   ['steam_cart', 'cart', 0.32, 0.26],
   ['pump', 'pump', 0.2, 0.24],
@@ -88,10 +90,10 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
 ]
 
 /** The pieces whose warm, bright windows light up at night. */
-const LIT = /^(building_|chapel|warehouse)/
+const LIT = /^(building_|chapel|warehouse|quarry)/
 /** What a piece is, for its colours: a building, a tree, or a prop. */
 type Kind = 'building' | 'tree' | 'prop'
-const BUILT = /^(building_|chapel|warehouse|cinema|footbridge)/
+const BUILT = /^(building_|chapel|warehouse|cinema|footbridge|quarry)/
 const TREES = new Set(['oldfir', 'firtrio'])
 
 /** How lit the windows are: 0 by day, 1 at night. The sky sets it. */
@@ -147,6 +149,9 @@ function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean
   return material
 }
 
+/** What the quarry's colours are multiplied by: less blue, a little more red. */
+const WARM_STONE = new THREE.Color(1.18, 0.98, 0.7)
+
 /** The windmill comes in two meshes, its tower and its sails: the sails turn about their hub, under the name the pack gave its fan. */
 const FAN = 'building_windmill_top_fan_yellow'
 
@@ -181,6 +186,8 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
     material.color.multiplyScalar(1.45)
     Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: material.map, emissiveIntensity: 0.42 })
   }
+  // The quarry's rock is painted a cold blue-grey: warmed to the stone of the village.
+  if (name === 'quarry') material.color.multiply(WARM_STONE)
   const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name))
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))
   if (parts.length === 1) return Object.assign(parts[0], { name })

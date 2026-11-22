@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { distance, downriver, hexOf, keyOf, layoutVillage, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
+import { distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
@@ -44,7 +44,7 @@ export interface Site {
   /** The middle of the village; how much of the map can be seen at most: the clear ground, and a little of the mist around it. */
   centre: THREE.Vector3
   width: number
-  /** Where the work is done, seen from close: the workshops around the church, without the mill and its fields. */
+  /** Where the work is done, seen from close: the workshops around the church, without the quarry and its fields. */
   stage: { centre: THREE.Vector3; width: number }
   canoe: THREE.Object3D
   /** Each department's workshop, to grow with what it makes. */
@@ -166,17 +166,29 @@ export function buildSite(world: World, project: Project): Site {
       // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.
       const pad = world.add(landingPad())
       pad.position.copy(toWorld(village.pad.spot))
-      // Its windsock turns a little and fills with the wind, as the mill's fan does.
+      // Its windsock turns a little and fills with the wind, as the workshops' sails do.
       const sock = pad.getObjectByName('sock')!
       world.onFrame((seconds) => {
         const wind = windAt(seconds)
         sock.rotation.set(0, 0.4 * Math.sin(seconds * 0.3), -0.9 + 0.8 * wind)
       })
-      const mill = world.add(copyOf('building_windmill_yellow'))
-      mill.position.copy(toWorld(village.mill.spot))
-      const fan = mill.getObjectByName('building_windmill_top_fan_yellow')!
-      // The mill turns with the wind, in gusts.
-      world.onFrame((seconds, delta) => (fan.rotation.z += delta * (0.3 + windAt(seconds))))
+      // The render farm is a quarry in the mountain: its back to the highest ground about it, into which its rock runs,
+      // its yard open to the road that comes to it.
+      const [farm, road] = [toWorld(village.mill.spot), toWorld(village.mill.gate)]
+      const facing = road.clone().sub(farm).normalize()
+      for (const beside of neighbours(village.mill.spot).map((hex) => toWorld(hex))) facing.addScaledVector(beside.clone().sub(farm).setY(0), -beside.y)
+      facing.setY(0).normalize()
+      const quarry = world.add(new THREE.Group().add(copyOf('quarry'), windingWheel()))
+      quarry.position.copy(farm).addScaledVector(facing, -QUARRY_BACK)
+      quarry.rotation.y = Math.atan2(facing.x, facing.z)
+      quarry.scale.setScalar(QUARRY_SCALE)
+      // Its wheel winds the cage up, rests, and lets it down again: slowly, as clockwork.
+      const wheel = quarry.getObjectByName('wheel')!
+      let wound = 0
+      world.onFrame((_seconds, delta) => {
+        if (!isStill()) wound += delta * WINDING
+        wheel.rotation.z = Math.cos(wound) * WHEEL_TURNS
+      })
 
       // The open-air review, facing the church; the campfire and the canoe: asleep until the village comes to life.
       const review = toWorld(village.tent)
@@ -230,6 +242,30 @@ export function buildSite(world: World, project: Project): Site {
     })
   })
   return site
+}
+
+/**
+ * The quarry is drawn this much larger than its piece, and stands this far back from the middle of its hexagon: its
+ * yard opens on the road, the back of its rock is buried in the slopes that rise about it, and its peak stands over them.
+ */
+const QUARRY_SCALE = 1.35
+const QUARRY_BACK = 0.65
+/** How fast the winding wheel swings from one end of its run to the other, and how far it turns each way. */
+const [WINDING, WHEEL_TURNS] = [0.25, 4]
+/** Where the wheel turns on the quarry's headframe, and how wide it is. */
+const [WHEEL_AT, WHEEL_RADIUS] = [new THREE.Vector3(0.03, 1.9, 0.05), 0.24]
+const [WHEEL_BRASS, WHEEL_TIMBER] = [0xc9a45c, 0x4a3524].map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true }))
+const WHEEL_RIM = new THREE.TorusGeometry(WHEEL_RADIUS, 0.022, 6, 24)
+const WHEEL_HUB = new THREE.CylinderGeometry(0.05, 0.05, 0.07, 8).rotateX(Math.PI / 2)
+const WHEEL_SPOKE = new THREE.BoxGeometry(0.03, 2 * WHEEL_RADIUS, 0.025)
+
+/** The winding wheel of the quarry: a brass rim and hub, three dark timber spokes right across. It turns about z, under the name `wheel`. */
+function windingWheel(): THREE.Group {
+  const spokes = [0, 1, 2].map((nth) => new THREE.Mesh(WHEEL_SPOKE, WHEEL_TIMBER).rotateZ((nth * Math.PI) / 3))
+  const wheel = new THREE.Group().add(new THREE.Mesh(WHEEL_RIM, WHEEL_BRASS), new THREE.Mesh(WHEEL_HUB, WHEEL_BRASS), ...spokes)
+  for (const part of wheel.children) part.castShadow = true
+  wheel.position.copy(WHEEL_AT)
+  return Object.assign(wheel, { name: 'wheel' })
 }
 
 // The landing pad's shapes and colours, made once.

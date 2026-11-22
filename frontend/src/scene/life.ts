@@ -181,7 +181,7 @@ export function bustle(world: World, roof: THREE.Vector3) {
  * A new version reaches the pile of the day, as a box wrapped in the colour of its department.
  * First, a sack of each department whose work it was made from rolls in from the warehouse: the production line.
  * Then the workshop throws sparks, and the box floats down its canal, rolls along the street, or slides down a zipline.
- * An ingest comes down under a parachute; a render from the farm leaves the mill, in gold.
+ * An ingest comes down under a parachute; a render from the farm leaves the quarry, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
 export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void) {

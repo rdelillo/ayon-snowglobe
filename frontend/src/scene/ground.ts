@@ -32,6 +32,9 @@ export const sway = { uTime: { value: 0 }, uWind: { value: 0 } }
 
 /** What lightens the pack's dark earth into the packed earth of a plaza. */
 const PACKED_EARTH = new THREE.Color(1.4, 1.5, 1.45)
+/** What turns it into the pale stone floor of the quarry, and what lies on that floor. */
+const QUARRY_FLOOR = new THREE.Color(1.5, 1.75, 1.9)
+const QUARRIED = ['resource_stone', 'rock_single_B', 'rock_single_D']
 
 
 /** Where the middle of the plaza is, on the ground: its stones are laid in rings about it. Set with the village. */
@@ -228,12 +231,11 @@ export function layLand(world: World, land: Land, within: number, places: Place[
       // Beaten earth all over the plaza: a hub of roads would draw a star.
       // The plaza is packed earth, lighter than the pack's: of a kind with the roads.
       if (kind === 'plaza') plaza.add('building_dirt', at, 0, 1, PACKED_EARTH)
+      // The fields at the end of the road are the floor of the quarry: bare stone where the mountain was cut away,
+      // and on each a block or a pile of cut stone, waiting for the cart.
       if (kind === 'field') {
-        things.add('building_grain', at)
-        // A fence on every side that is not another field: the pack's fence stands on the west side, and is turned to the others.
-        DIRECTIONS.forEach((step, direction) => {
-          if (land.tiles.get(keyOf({ q: hex.q + step.q, r: hex.r + step.r })) !== 'field') things.add('fence_wood_straight', at, direction - 3)
-        })
+        plaza.add('building_dirt', at, 0, 1, QUARRY_FLOOR)
+        things.add(QUARRIED[Math.floor(noise(hex, 71) * QUARRIED.length)], at.clone().add(new THREE.Vector3(noise(hex, 72) - 0.5, 0, noise(hex, 73) - 0.5)), Math.floor(noise(hex, 74) * 6), 1.3)
       }
       // Nothing grows on ground kept bare, as the rock of the cascade.
       if (kind !== 'grass' || bare.has(key)) continue

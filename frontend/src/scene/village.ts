@@ -107,6 +107,8 @@ const SIGNS_EVERY_MS = 250
 
 /** The church stands this tall, its star included: a click on its spire is on it. */
 const CHURCH_HEIGHT = 4.2
+/** How tall the quarry of the farm stands, its winding wheel included. */
+const QUARRY_HEIGHT = 3
 
 /** The colours a layer of the map lights the ground in: the activity from quiet to busy, what was sent back, what is in review. */
 const HEAT_COLORS = [0x5fb84a, 0xe8c23a, 0xf0802a]
@@ -702,7 +704,7 @@ export class VillageLife {
     }, undefined, undefined, () => ({ height: 2.6 }))
     offer(place.pad.spot, 'Landing pad', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Landing pad · ${this.counted(count)} ingested`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ height: 2.6 }))
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ height: QUARRY_HEIGHT }))
     offer(place.dock.spot, 'Canoe', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Canoe · ${count}${this.isCut ? '+' : ''} delivered`)
     this.projection = new Projection(world, place.tent, place.church)
     this.undo.push(
