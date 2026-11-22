@@ -3,7 +3,7 @@ import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorl
 import type { Project } from '../ayon/api'
 import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
-import { cascadeOf, scatterDetails, sightsOf } from './details'
+import { cascadeOf, dryUp, scatterDetails, sightsOf } from './details'
 import { LANTERN_HEIGHT } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
@@ -179,15 +179,18 @@ export function buildSite(world: World, project: Project): Site {
   // The village lies in a valley: beyond its last street the forest rises in steps, the further the higher.
   // Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the fields,
   // the mill, the pad, the dock) stays at the height of the village, and runs through the slopes in gorges.
-  const drops = new Map<string, number>()
   const { church, reach } = layout.village
-  for (const [key, kind] of layout.tiles) {
-    const beyond = distance(hexOf(key), church) - reach
-    // Towards the glass the slopes come down again, step by step: the ground meets the base level, all round.
-    const toGlass = Math.floor((radius - HEX_REACH - outOf(dome, toWorld(hexOf(key)))) / 2)
-    if (beyond > 0 && toGlass > 0 && kind === 'grass') drops.set(key, Math.min(RISES, beyond, toGlass) * RISE)
+  const raise = () => {
+    const drops = new Map<string, number>()
+    for (const [key, kind] of layout.tiles) {
+      const beyond = distance(hexOf(key), church) - reach
+      // Towards the glass the slopes come down again, step by step: the ground meets the base level, all round.
+      const toGlass = Math.floor((radius - HEX_REACH - outOf(dome, toWorld(hexOf(key)))) / 2)
+      if (beyond > 0 && toGlass > 0 && kind === 'grass') drops.set(key, Math.min(RISES, beyond, toGlass) * RISE)
+    }
+    setLifts(drops)
   }
-  setLifts(drops)
+  raise()
   // The plaza's stones are laid in rings about the chapel.
   plazaMiddle.value.set(toWorld(church).x, toWorld(church).z)
 
@@ -197,6 +200,11 @@ export function buildSite(world: World, project: Project): Site {
   world.keep(() => {
     // The cascade falls well inside the glass, facing the first view.
     const cascade = cascadeOf(layout, (hex) => isUnder(hex, AROUND), arrivalSide(layout.village), stage)
+    // The river springs from it: above it, the valley is dry and rises as the rest of the forest.
+    if (cascade) {
+      dryUp(layout, cascade)
+      raise()
+    }
     layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade?.clear.map(keyOf)))
     scatterDetails(world, layout, isUnder, cascade)
     const stars: THREE.Object3D[] = []
@@ -244,7 +252,7 @@ export function buildSite(world: World, project: Project): Site {
         // the way. Two sections at least, as any fence.
         const fence = (hexes: Hex[], shapes: Shape[]) => {
           const inside = new Set(hexes.map(keyOf))
-          const sections = hexes.flatMap((hex) => {
+          const sections = hexes.flatMap((hex): [THREE.Vector3, number][] => {
             const middle = toWorld(hex)
             const feet = shapes.flatMap(({ name, at, turn, size }) => wallsOf(name).map((point) => point.multiplyScalar(size).applyAxisAngle(UP, turn).add(at).sub(middle).setY(0)))
             return DIRECTIONS.flatMap((_, direction) => {
@@ -252,15 +260,13 @@ export function buildSite(world: World, project: Project): Site {
               const isByTheDoor = keyOf(hex) === keyOf(spot) && front >= 0 && !FENCED.includes((direction - front + 6) % 6)
               const isOpen = isByTheDoor || inside.has(next) || !FENCED_FROM.includes(layout.tiles.get(next) ?? 'grass')
               if (isOpen || isInTheWay(feet, direction)) return []
-              const section = copyOf(FENCES[quarterOf(taskType)])
-              section.position.copy(middle).addScaledVector(sideOf(direction), FENCE_OUT)
-              section.rotation.y = direction * SIXTH
-              return [section]
+              return [[middle.clone().addScaledVector(sideOf(direction), FENCE_OUT), direction]]
             })
           })
-          const round = new THREE.Group()
-          if (sections.length >= FENCE_LEAST) round.add(...sections)
-          return round
+          // All its sections are drawn together, as those of the lots are.
+          const round = new Crowd(true)
+          if (sections.length >= FENCE_LEAST) for (const [at, direction] of sections) round.add(FENCES[quarterOf(taskType)], at, direction)
+          return round.build()
         }
         workshops.set(taskType, { resize: (size) => buildings.resize(copy, size), own, clear, fence, edge: edge.getHex(), building, at: at.clone().add(nudge), annexes, spot, turn, height: heightOf(building), color, ground, yard })
         // One thing of its trade, by its door, to one side: never in front of it. The yard is otherwise left clear.
