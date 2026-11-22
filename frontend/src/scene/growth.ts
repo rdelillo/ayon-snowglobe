@@ -200,6 +200,7 @@ export class Growth {
         workshop.yard.forEach((_, lot) => workshop.clear(lot, lot < lots))
         if (shown.parcel) {
           this.world.remove(shown.parcel)
+          shown.parcel.traverse((part) => void ((part as THREE.InstancedMesh).isInstancedMesh && (part as THREE.InstancedMesh).dispose()))
           ;(shown.parcel.userData.edge as THREE.Mesh).geometry.dispose()
         }
         shown.parcel = lots ? this.lay(workshop, lots, isFirst ? lots : shown.lots) : undefined

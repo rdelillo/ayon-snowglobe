@@ -192,7 +192,8 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   const pileTop = () => pileAt(village).setY(PILE_TOP)
   // The box answers the pointer all the way, whatever carries it: a click follows it and opens its version.
   let untrack = () => {}
-  const tracked = (load: THREE.Object3D) => ((untrack = world.track(load, { name, onOpen })), load)
+  // One that leaves a workshop says which: the director's camera goes to those first, and to each workshop in turn.
+  const tracked = (load: THREE.Object3D, from?: string) => ((untrack = world.track(load, { name, onOpen, from })), load)
   const bounce = () => {
     untrack()
     onArrival()
@@ -222,12 +223,12 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     const canal = village.canals.find((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     if (canal) {
       const at = canal.findIndex((hex) => keyOf(hex) === keyOf(department.gate))
-      const load = tracked(box(wrappingOf(taskType)))
+      const load = tracked(box(wrappingOf(taskType)), taskType!)
       return floatDown(world, canal, at, load, inHaste, () => carry(setting, placeOf(canal[0]), door, load, inHaste, bounce))
     }
     const way = WAYS[[...village.departments.keys()].indexOf(taskType!) % WAYS.length]
-    if (way === 'zipline') return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType))), inHaste, bounce)
-    carry(setting, department, door, tracked(box(wrappingOf(taskType))), inHaste, bounce)
+    if (way === 'zipline') return zipline(world, roof, pileTop(), tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
+    carry(setting, department, door, tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.
   for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())

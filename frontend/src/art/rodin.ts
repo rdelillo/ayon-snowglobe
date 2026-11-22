@@ -8,7 +8,8 @@ import { register, snowCapped } from './kit'
  * The pieces made with Hyper3D Rodin for the village: warm timber steampunk workshops, the buildings of the plaza,
  * props and trees. Each file holds one textured mesh, centred on its middle, facing south (+z); it is drawn here
  * at the size the village wants, standing on the ground, under the name the rest of the code knows it by.
- * The files are light: about 3 000 triangles a building and pictures of 512 pixels.
+ * The files are light: about 3 000 triangles a building and pictures of 512 pixels, made lighter still by
+ * tools/slim_rodin.py, to run on every new file. Only the files drawn are kept in the folder: all of it is shipped.
  */
 const files = import.meta.glob('./rodin/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 

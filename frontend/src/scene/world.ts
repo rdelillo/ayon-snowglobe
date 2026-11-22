@@ -28,6 +28,8 @@ const TURN_SPEED = 0.25
  * Two cuts are at least this far apart, so that the eye is never thrown from one thing to the next.
  */
 const [CINEMA_TURN_SPEED, CINEMA_CLOSE, CINEMA_HOME_MS, CINEMA_CUT_MS] = [0.6, 0.38, 2500, 6000]
+/** Before a cut the director waits this long for all that sets off together, and chooses among it; it may think again for this long after a cut. */
+const [CINEMA_CHOICE_MS, CINEMA_SECOND_THOUGHT_MS] = [900, 3500]
 /**
  * The director's camera glides: it closes this fast on what it follows, in shares of the gap left a second, where a
  * player's own follow holds on tight; it comes closer at its own pace, and takes this long to go back home.
@@ -181,6 +183,8 @@ const FOLLOW_PX = 28
 export interface Traveller {
   name: string
   onOpen?: () => void
+  /** The workshop it left, if it is a box on its way from one to the pile. */
+  from?: string
 }
 /**
  * A link of the chain: a gilded thread over the roofs, fine at both ends and this thick in the middle, with glints of
@@ -673,13 +677,43 @@ export class World {
   /** Say that `thing` travels, named `name`, until it is told to stop: it can then be pointed at and followed. */
   track(thing: THREE.Object3D, traveller: Traveller): () => void {
     this.travelling.set(thing, traveller)
-    // The director goes to what sets off, unless the eye is already on something, or only just left it.
-    const now = performance.now()
-    if (this.isCinematic && !this.isArriving && !this.followed && !this.journey && now - this.cutAt > CINEMA_CUT_MS) {
-      this.cutAt = now
-      this.follow(thing)
+    // The director goes to what sets off, unless the eye is already on something, or only just left it. It takes a
+    // moment to choose: in a replay several things set off together. And it leaves a drone, a parachute or a cart of
+    // the plaza it has only just cut to for a box that then leaves a workshop: its camera has hardly moved yet.
+    if (this.isCinematic && !this.isArriving && !this.isChoosing) {
+      this.isChoosing = true
+      window.setTimeout(() => {
+        this.isChoosing = false
+        const [now, thing] = [performance.now(), this.choice()]
+        const from = thing && this.travelling.get(thing)!.from
+        const isFree = !this.followed && !this.journey && now - this.cutAt > CINEMA_CUT_MS
+        const isLeaving = !!this.followed && !this.travelling.get(this.followed)?.from && !!from && now - this.cutAt < CINEMA_SECOND_THOUGHT_MS
+        if (!thing || !this.isCinematic || this.isArriving || !(isFree || isLeaving)) return
+        if (isFree) this.cutAt = now
+        if (from) this.shown.set(from, ++this.cuts)
+        this.follow(thing)
+      }, CINEMA_CHOICE_MS)
     }
     return () => this.travelling.delete(thing)
+  }
+  /** Whether the director is choosing what to cut to; how many cuts it made to workshops, and which cut last showed each. */
+  private isChoosing = false
+  private cuts = 0
+  private readonly shown = new Map<string, number>()
+
+  /**
+   * What the director cuts to, of all that travels: a box that left a workshop rather than a drone, a parachute or a
+   * cart of the plaza; of those, one from the workshop shown longest ago, never shown first; then the last to set off,
+   * the nearest to its door.
+   */
+  private choice(): THREE.Object3D | undefined {
+    let [best, shownBest]: [THREE.Object3D | undefined, number] = [undefined, Infinity]
+    for (const [thing, { from }] of this.travelling) {
+      if (!thing.parent) continue
+      const shown = from ? (this.shown.get(from) ?? 0) : Number.MAX_VALUE
+      if (shown <= shownBest) [best, shownBest] = [thing, shown]
+    }
+    return best
   }
 
   /** The camera follows `thing` until it arrives, gently, keeping the distance and side it looks from. */
