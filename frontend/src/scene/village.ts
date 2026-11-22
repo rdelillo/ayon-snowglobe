@@ -31,7 +31,7 @@ import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
 import { REVIEW_SCALE, type Site } from './site'
 import { outOf } from './globe'
-import type { Target, World } from './world'
+import type { Shape, Target, World } from './world'
 import { GOLD, STAGE } from '../art/figures'
 import { isTyping } from '../hud/keys'
 
@@ -110,6 +110,8 @@ const SIGNS_EVERY_MS = 250
 
 /** The church stands this tall, its star included: a click on its spire is on it. */
 const CHURCH_HEIGHT = 4.5
+/** The chapel stands for the studio itself: its ledger is the summary of the project. */
+const STUDIO = 'Studio'
 /** How tall the quarry of the farm stands, its winding wheel included. */
 const QUARRY_HEIGHT = 3
 
@@ -495,7 +497,7 @@ export class VillageLife {
             { label: 'Retakes', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
             { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
           ]
-      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? (title === 'Church' ? this.summaryOf(listed) : this.overviewOf(title, listed, isWorkshop)) : undefined)
+      fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? (title === STUDIO ? this.summaryOf(listed) : this.overviewOf(title, listed, isWorkshop)) : undefined)
     }
   }
 
@@ -524,7 +526,7 @@ export class VillageLife {
         { value: String(this.signs.size), label: 'workshops' },
         { value: String(atWork), label: 'at work now' },
       ],
-      lines: [`AYON ${version}${this.instance ? ` · up ${up}` : ''} · Village ${this.session.addonVersion}`],
+      lines: [`AYON ${version}${this.instance ? ` · up ${up}` : ''} · Snow Globe ${this.session.addonVersion}`],
       isAtLeast: this.isCut,
     }
   }
@@ -666,21 +668,26 @@ export class VillageLife {
    * Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it,
    * the church by default. The ledger of a place opens on its overview.
    */
-  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church), isPlace = false, isWorkshop = false) {
+  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church), isPlace = false, isWorkshop = false, gilded: Shape[] = []) {
     const { session, village } = this
     this.ledger = { title, holds, isPlace, isWorkshop }
     openLedger({
       picture: this.world.portrait(at),
       pageOf: (publish) => versionPage(village.project, publish.id),
       comment: (publish, text) => postComment(session, village.project, publish.id, text),
-      onClose: () => (this.ledger = undefined),
+      onClose: () => {
+        this.ledger = undefined
+        this.world.outline([])
+      },
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
       thumbnailOf: (publish) => this.thumbnailOf(publish),
       detailsOf: (publish) => fetchVersionDetails(session, village.project, publish.id),
       statusColorOf: (status) => this.project.statusColors.get(status),
       // A version pointed at in the list lights up its workshop's buildings.
-      onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
+      onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : gilded),
     })
+    // What was clicked stays gilded while its ledger is open.
+    this.world.outline(gilded)
     this.updateHud()
   }
 
@@ -705,10 +712,14 @@ export class VillageLife {
         if (!isThere()) return undefined
         const count = today().publishes.filter(holds).length
         // Every place opens, also with nothing of the span: its card still says what it is, what it made to date, who is there.
-        return { hint: say(count), at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), isPlace, isWorkshop), onPick()), ...more() }
+        // Clicked, what it is stays gilded while its ledger is open.
+        const shown = more()
+        return { hint: say(count), at: toWorld(hex), onClick: () => (this.openLedger(name, holds, toWorld(hex), isPlace, isWorkshop, shown.shapes), onPick()), ...shown }
       })
     }
-    offer(place.church, 'Church', () => true, () => `Church · ${this.project.name}`, undefined, undefined, () => ({ height: CHURCH_HEIGHT }))
+    // The chapel in the middle of the plaza is the studio's own: it says the project's name, and opens on its summary.
+    const { chapel, quarry } = this.setting.site
+    offer(place.church, STUDIO, () => true, () => `${this.project.name} · studio`, undefined, undefined, () => ({ shapes: [chapel], height: CHURCH_HEIGHT }))
     // The warehouse, with its pile in front: it opens on the list of the day's versions, those still waiting included.
     // Pointed at, it is gilded as a workshop is, the whole of it: it says it can be opened.
     const [store, middle] = [toWorld(place.warehouse), toWorld(place.church)]
@@ -722,7 +733,7 @@ export class VillageLife {
     }, undefined, undefined, () => ({ height: 2.6 }))
     offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)} ingested`)
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ height: QUARRY_HEIGHT }))
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)} rendered`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
     // The deliveries: the canoe at its mooring and the boathouse on the bank, one place.
     const { boathouse } = this.setting.site
     for (const hex of [place.dock.spot, place.boathouse]) {
@@ -769,7 +780,7 @@ export class VillageLife {
       // Its sign answers a click as its buildings do: its ledger, and the eye a little closer.
       const sign = this.signs.get(taskType)!
       this.world.clickable(sign, () => {
-        this.openLedger(taskType, holds, this.growth.middleOf(taskType), true, true)
+        this.openLedger(taskType, holds, this.growth.middleOf(taskType), true, true, this.growth.shapesOf(taskType))
         closer()
       })
       // Pointed at, or come to by the keyboard, it lights up its buildings, as they do themselves.
@@ -893,11 +904,21 @@ export class VillageLife {
     this.undo.push(() => this.growth.undo())
     // The ziplines' cables are strung for good, from each roof as it grows.
     stringCables(this.setting)
+    // Between two boxes the director's camera visits a workshop: those at work in the span first, built ones only.
+    this.world.sights = () => {
+      const made = new Map<string, number>()
+      for (const { taskType } of this.inView.publishes) if (taskType) made.set(taskType, (made.get(taskType) ?? 0) + 1)
+      return [...this.roofs]
+        .filter(([, roof]) => roof.y > 0.5)
+        .sort(([one], [other]) => (made.get(other) ?? 0) - (made.get(one) ?? 0))
+        .map(([taskType, roof]) => ({ name: taskType, at: this.growth.middleOf(taskType).setY(roof.y / 2) }))
+    }
+    this.undo.push(() => (this.world.sights = () => []))
     // The secrets: fireworks for who types the code, and now and then a fox in the streets.
     this.undo.push(
       watchSecret(() => {
         fireworks(world, toWorld(place.church))
-        announce('You found a secret: fireworks over the church!')
+        announce('You found a secret: fireworks over the studio!')
       }),
       letFoxesRoam(world, this.setting.site.land, place),
     )

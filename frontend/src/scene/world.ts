@@ -14,7 +14,9 @@ const JOURNEY_MS = 1800
  * Arriving, the camera first rests outside the globe, seen whole from this low an angle, for this share of the time;
  * then it comes down through the glass into the village, turning this much of a round as it comes.
  */
-const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [6000, 1.12, 0.15]
+const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [5000, 1.12, 0.15]
+/** The arrival hands the camera back as soon as it has as good as landed: its last steps are too slow to be seen. */
+const LANDED = 0.97
 export const ARRIVAL_TURN = 0.45
 /** A view asked to hold something more keeps it this far inside the picture, of its half; it grows this much wider at most, in this many steps, and never moves: its middle stays in the middle. */
 const HOLDING = { within: 0.94, wider: 1.15, steps: 15 }
@@ -627,7 +629,7 @@ export class World {
       const [turn, tilt] = [heading + ARRIVAL_TURN * (1 - eased), THREE.MathUtils.lerp(ARRIVAL_TILT, TILT, eased)]
       this.bearing.set(Math.sin(turn) * Math.sin(tilt), Math.cos(tilt), Math.cos(turn) * Math.sin(tilt))
       this.lookAt(whole.clone().lerp(centre, eased), high * (low / high) ** eased)
-      if (progress >= 1) land()
+      if (eased >= LANDED || progress >= 1) land()
     })
     this.journey = land
     for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, land, true)
@@ -709,7 +711,8 @@ export class World {
         this.isChoosing = false
         const [now, thing] = [performance.now(), this.choice()]
         const from = thing && this.travelling.get(thing)!.from
-        const isFree = !this.followed && !this.journey && now - this.cutAt > CINEMA_CUT_MS
+        // A visit to a workshop is seen to its end: the box is taken up after it.
+        const isFree = !this.followed && !this.journey && now - this.cutAt > CINEMA_CUT_MS && now > this.visitingUntil
         const isLeaving = !!this.followed && !this.travelling.get(this.followed)?.from && !!from && now - this.cutAt < CINEMA_SECOND_THOUGHT_MS
         if (!thing || !this.isCinematic || this.isArriving || !(isFree || isLeaving)) return
         if (isFree) this.cutAt = now
@@ -743,6 +746,8 @@ export class World {
   sights: () => { name: string; at: THREE.Vector3 }[] = () => []
   private visits = 0
   private readonly visited = new Map<string, number>()
+  /** Until when the director stays on the workshop it visits. */
+  private visitingUntil = 0
 
   /** The director visits the workshop it visited longest ago, from close, then goes home; with none, it goes home. */
   private visit() {
@@ -752,8 +757,18 @@ export class World {
     if (!sight) return home()
     const visit = ++this.visits
     this.visited.set(sight.name, visit)
+    this.visitingUntil = performance.now() + CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS
     this.travelTo(sight.at, this.homeWidth * CINEMA_CLOSE, this.room, false, CINEMA_HOME_JOURNEY_MS)
-    window.setTimeout(() => this.isCinematic && visit === this.visits && !this.followed && !this.journey && home(), CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS)
+    // Then a box, if one is on its way, so that boxes and workshops come in turn; else home.
+    window.setTimeout(() => {
+      if (!this.isCinematic || visit !== this.visits || this.followed || this.journey) return
+      const next = this.choice()
+      if (!next) return home()
+      this.cutAt = performance.now()
+      const from = this.travelling.get(next)?.from
+      if (from) this.shown.set(from, ++this.cuts)
+      this.follow(next)
+    }, CINEMA_HOME_JOURNEY_MS + CINEMA_VISIT_MS)
   }
 
   /** The camera follows `thing` until it arrives, gently, keeping the distance and side it looks from. */

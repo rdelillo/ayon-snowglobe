@@ -156,6 +156,9 @@ export interface Site {
   canoe: THREE.Object3D
   /** The boathouse of the deliveries, as it stands on its bank. */
   boathouse: Shape
+  /** The chapel and the quarry as they stand: gilded when pointed at, as a workshop is. */
+  chapel: Shape
+  quarry: Shape
   /** Each department's workshop, to grow with what it makes. */
   workshops: Map<string, Workshop>
   /** The glass over it all, and the ground under the glass. */
@@ -167,6 +170,7 @@ export function buildSite(world: World, project: Project): Site {
   // The project's name makes its village its own, and the same every time.
   const layout = layoutVillage(project.departments.map((department) => department.taskType), seedOf(project.name))
   let site!: Site
+  let [quarryAt, quarryTurn] = [new THREE.Vector3(), 0]
   // The glass stands round all that is built or tilled, and a ring of forest: its middle is theirs, not the church's,
   // so that the quarry at the end of its road does not call for twice the forest on the other side. Only the hexagons
   // that lie wholly under it are laid: nothing of the map is outside the globe.
@@ -402,6 +406,7 @@ export function buildSite(world: World, project: Project): Site {
       quarry.position.copy(farm).addScaledVector(facing, -QUARRY_BACK)
       quarry.rotation.y = Math.atan2(facing.x, facing.z)
       quarry.scale.setScalar(QUARRY_SCALE)
+      ;[quarryAt, quarryTurn] = [quarry.position.clone(), quarry.rotation.y]
       // Its wheel winds the cage up, rests, and lets it down again: slowly, as clockwork.
       const wheel = quarry.getObjectByName('wheel')!
       let wound = 0
@@ -454,7 +459,7 @@ export function buildSite(world: World, project: Project): Site {
       buildings.add(boathouse.name, boathouse.at, boathouse.turn / SIXTH)
       lamps.push(boathouse.at.clone().addScaledVector(toWater, 0.55).setY(bank.y + 0.3))
 
-      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse }
+      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(village.church), turn: churchTurn(village), size: CHURCH_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE } }
     }
     world.add(buildings.build())
     world.add(flags(colours))
