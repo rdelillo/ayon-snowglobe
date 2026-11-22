@@ -132,11 +132,13 @@ Upload `package/village-<version>.zip` in AYON (Settings > Bundles > Install add
 Nothing to install on the server: run the globe from this checkout, against any AYON server.
 
 ```
-python viewer.py --server https://ayon.example.com --project <project>
+python viewer.py
 ```
 
-AYON's own login page opens in the browser, SSO included, as for the AYON launcher (AYON 1.3.2 and up); once you are
-logged in, AYON hands the session back to the viewer, which keeps it in memory only. For a screen left on its own,
+The page asks for the server's address, then opens AYON's own login page, SSO included, as for the AYON launcher
+(AYON 1.3.2 and up); once you are logged in, AYON hands the session back to the viewer, which keeps it in memory only,
+and the page offers the projects you can see. The last server and project are remembered in
+`~/.snow-globe-viewer.json`, never the session; `--server` and `--project` skip the questions. For a screen left on its own,
 give a service user's key that can only read the project instead: `--api-key`, or the `AYON_API_KEY` environment
 variable.
 
