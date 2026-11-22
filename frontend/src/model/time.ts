@@ -121,6 +121,16 @@ const DAWN = [5, 7]
 const DUSK = [18, 21]
 
 /** How dark it is at a given hour of the day: 0 in daylight, 1 at night, in between at dawn and dusk. */
+/** The light asked for: that of the hour, as it goes, or always day, or always night. */
+export type LightMode = 'live' | 'day' | 'night'
+let lightMode: LightMode = 'live'
+export const setLightMode = (mode: LightMode) => void (lightMode = mode)
+
+/** How dark the village is at an hour, in the light asked for: the hour's own, or the day's, or the night's. */
+export function lightAt(hour: number): number {
+  return lightMode === 'day' ? 0 : lightMode === 'night' ? 1 : darkness(hour)
+}
+
 export function darkness(hour: number): number {
   if (hour < DAWN[0] || hour >= DUSK[1]) return 1
   if (hour < DAWN[1]) return (DAWN[1] - hour) / (DAWN[1] - DAWN[0])

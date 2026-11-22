@@ -2,8 +2,8 @@ import { loadKit, setSnow } from './art/kit'
 import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
 import { waitForSession } from './ayon/session'
-import { offerCinema, offerSnow } from './hud/hud'
-import { darkness, hourOf } from './model/time'
+import { offerCinema, offerLight, offerSnow } from './hud/hud'
+import { hourOf, lightAt, setLightMode } from './model/time'
 import type { Span } from './model/span'
 import { arrivalSide, buildSite } from './scene/site'
 import { VillageLife } from './scene/village'
@@ -24,9 +24,13 @@ function reloadTomorrow() {
 /** The light follows the real time of day, except while the village replays its day. */
 function followDaylight(world: World) {
   const update = () => {
-    if (!world.isLightHeld) world.darkness = darkness(hourOf(Date.now()))
+    if (!world.isLightHeld) world.darkness = lightAt(hourOf(Date.now()))
   }
-  update()
+  // Live, day or night, as the player picked: told at once, and at each pick.
+  offerLight((mode) => {
+    setLightMode(mode)
+    update()
+  })
   setInterval(update, 60_000)
 }
 

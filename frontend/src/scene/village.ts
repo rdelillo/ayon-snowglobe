@@ -14,7 +14,7 @@ import { distance, downriver, keyOf, neighbours } from '../model/layout'
 import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
-import { courseOf, darkness, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
+import { courseOf, hourAt, lightAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
 import { inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { carryIn, showArrival, showFate, stringCables, type Setting } from './life'
@@ -1192,7 +1192,7 @@ export class VillageLife {
       return this.showSigns()
     }
     this.upTo = minuteEndOf(clock)
-    this.world.darkness = darkness(hourOf(clock))
+    this.world.darkness = lightAt(hourOf(clock))
     this.showClock()
     // Once per minute of the clock: the moments it has just passed.
     if (this.upTo === this.timelapse.told) return
@@ -1225,7 +1225,7 @@ export class VillageLife {
     offerTimeline()
     this.upTo = Infinity
     this.world.isLightHeld = false
-    this.world.darkness = darkness(hourOf(Date.now()))
+    this.world.darkness = lightAt(hourOf(Date.now()))
   }
 
   /**

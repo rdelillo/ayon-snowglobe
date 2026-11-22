@@ -10,12 +10,15 @@ import { isModified, isTyping } from './keys'
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
 // AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · C cinematic · Esc close`
+const ABOUT = `Village addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · L light · C cinematic · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
   news: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   layers: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+  live: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  day: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  night: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   cinema: '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 11 6-3.5v9L15 13"/>',
 }
 /** A round tool showing a picture. */
@@ -53,9 +56,12 @@ layers.onclick = () => {
 const legend = Object.assign(document.createElement('div'), { id: 'legend', hidden: true })
 document.body.append(legend)
 // The cinematic mode, for a screen on a wall: the camera turns on its own and goes to what happens.
+// The light: the hour's own as it goes, or always day, or always night. One button, pressed in turn.
+const light = iconButton('live')
+light.hidden = true
 const cinema = iconButton('cinema')
 cinema.hidden = true
-tools.append(layerMenu, layers, news, snow, cinema)
+tools.append(layerMenu, layers, news, snow, light, cinema)
 // What opens at the top of the screen (the ledger) comes under the tools.
 new ResizeObserver(() => document.documentElement.style.setProperty('--under-tools', `${tools.offsetTop + tools.offsetHeight + 8}px`)).observe(tools)
 
@@ -135,7 +141,7 @@ addEventListener('keydown', (event) => {
   if (isTyping(event) || isModified(event) || event.repeat) return
   const key = event.key.toLowerCase()
   if (key === 'i') return toggleActivity()
-  const tool = { n: news, s: snow, c: cinema }[key]
+  const tool = { n: news, s: snow, l: light, c: cinema }[key]
   if (tool && !tool.hidden) tool.click()
 })
 
@@ -167,6 +173,34 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
     choose(!isSnowy)
     store(SNOW_KEY, String(isSnowy))
   }
+}
+
+const LIGHT_KEY = 'village-light'
+const LIGHTS = [
+  { mode: 'live', title: 'Light: live, as the hour goes (L)' },
+  { mode: 'day', title: 'Light: always day (L)' },
+  { mode: 'night', title: 'Light: always night (L)' },
+] as const
+
+/** Offer the light: live until another is picked, and remembered by this browser. `onChoice` is told it now and at each press. */
+export function offerLight(onChoice: (mode: (typeof LIGHTS)[number]['mode']) => void) {
+  let nth = Math.max(0, LIGHTS.findIndex(({ mode }) => mode === stored(LIGHT_KEY)))
+  const show = () => {
+    const { mode, title } = LIGHTS[nth]
+    light.innerHTML = iconButton(mode).innerHTML
+    light.title = title
+    light.setAttribute('aria-label', title)
+    // Pressed in while the light is held to day or night.
+    light.setAttribute('aria-pressed', String(mode !== 'live'))
+    onChoice(mode)
+  }
+  light.hidden = false
+  light.onclick = () => {
+    nth = (nth + 1) % LIGHTS.length
+    store(LIGHT_KEY, LIGHTS[nth].mode)
+    show()
+  }
+  show()
 }
 
 const CINEMA_KEY = 'village-cinema'
