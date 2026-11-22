@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
+import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, scatterDetails } from './details'
 import { CANOE, PAD_TOP } from '../art/figures'
 import { WATER_LEVEL } from './harbour'
 import { digCanals } from './canals'
-import { LANDS, quarterOf } from '../model/quarters'
+import { LANDS, quarterOf, type Quarter } from '../model/quarters'
 import { flame, flags } from './trimmings'
 import { addGarlands, addLamps, addSky, windAt } from './sky'
 import { addGlobe, domeOver, outOf, type Dome } from './globe'
@@ -26,6 +26,7 @@ const [GLOBE_ROOM, GLOBE_HEART] = [2.6, 0.35]
 /** A hexagon reaches this far from its middle, to its corners. */
 const HEX_REACH = 2 / Math.sqrt(3)
 const CANOE_SCALE = 2
+const UP = new THREE.Vector3(0, 1, 0)
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
 export const REVIEW_SCALE = 1.9
 /** The chapel is drawn this much larger than its piece, perched on its rock, and wears this star on its spire. */
@@ -36,6 +37,28 @@ const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.14), new THREE.M
 const [RISE, RISES] = [0.45, 5]
 /** The edge of a lot wears its department's colour, softened this much towards pale stone: told apart, never garish. */
 const [LOT_STONE, LOT_SOFTENED] = [new THREE.Color(0xd8c8a8), 0.4]
+
+/** What edges the lots of each land: iron railings for the shots, dry stone for the assets, white pickets for the rest. */
+const FENCES: Record<Quarter, string> = { shots: 'fence_railing', assets: 'fence_wall', others: 'fence_picket' }
+/** A lot is fenced on the three sides at its back, counted in sides from its door; its front is open to the street. */
+const FENCED = [2, 3, 4]
+/**
+ * A fence stands this far from the middle of its lot, just outside its coloured edge, and keeps this clear of the
+ * building and of the things of the yard: of what they have lower than this, a roof may hang over it.
+ */
+const [FENCE_OUT, FENCE_CLEAR, FENCE_HIGH] = [0.97, 0.12, 0.3]
+/** The things of a yard are drawn this much larger than their pieces. */
+const YARD_SIZE = 1.4
+
+/** The points of a model that are no higher than a fence: what a fence must keep clear of. */
+function wallsOf(name: string): THREE.Vector3[] {
+  const points: THREE.Vector3[] = []
+  copyOf(name).traverse((part) => {
+    const at = (part as THREE.Mesh).geometry?.getAttribute('position')
+    for (let nth = 0; at && nth < at.count; nth++) if (at.getY(nth) < FENCE_HIGH) points.push(new THREE.Vector3(at.getX(nth), 0, at.getZ(nth)))
+  })
+  return points
+}
 
 /** The trees on a lot a workshop has not spread onto yet: which, where on the lot, and how large. */
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
@@ -111,6 +134,8 @@ export function buildSite(world: World, project: Project): Site {
       const { village } = layout
       const { departments } = project
       const workshops = new Map<string, Workshop>()
+      // Which workshop stands on which hexagon, by its rank.
+      const lots = new Map(departments.map(({ taskType }, nth) => [keyOf(village.departments.get(taskType)!.spot), nth]))
       departments.forEach(({ taskType, color }, nth) => {
         const { spot, gate } = village.departments.get(taskType)!
         const [at, door] = [toWorld(spot), toWorld(gate)]
@@ -133,13 +158,28 @@ export function buildSite(world: World, project: Project): Site {
         // Its yard: a thing of the trade on each side of the building, never in front of the door.
         const [ahead, across] = [door.clone().sub(at).normalize(), new THREE.Vector3(at.z - door.z, 0, door.x - at.x).normalize()]
         const corners = [across.clone().multiplyScalar(0.86), across.clone().multiplyScalar(-0.86)]
+        // Where the foot of the building and the things of the yard are, from the middle of the lot: a fence keeps clear of them.
+        const walls = wallsOf(building).map((point) => point.applyAxisAngle(UP, turn).add(nudge))
         corners.forEach((corner, index) => {
           const thing = props[(nth * 3 + index * 2) % props.length]
-          things.push([buildings.add(thing, at.clone().add(corner).addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7, 1.4), 1.4])
+          const [from, turned] = [corner.clone().addScaledVector(ahead, 0.25 - index * 0.2), nth + index * 1.7]
+          things.push([buildings.add(thing, at.clone().add(from), turned, YARD_SIZE), YARD_SIZE])
+          walls.push(...wallsOf(thing).map((point) => point.multiplyScalar(YARD_SIZE).applyAxisAngle(UP, turned * SIXTH).add(from)))
         })
         // Its lot is edged in its colour, on the ground of its land.
         things.push([buildings.add('lot', at, 0, 1, new THREE.Color(color).lerp(LOT_STONE, LOT_SOFTENED)), 1])
         buildings.add('paving', at, 0, 1, new THREE.Color(ground))
+        // Its fence, of its land's kind, at its back: not towards its own lots, not twice between two neighbours, and
+        // not where the building or a thing of the yard reaches the edge of the lot. It goes with the lot's own edge.
+        const front = DIRECTIONS.findIndex((_, direction) => keyOf(step(spot, direction)) === keyOf(gate))
+        for (const side of front < 0 ? [] : FENCED) {
+          const direction = (front + side) % 6
+          const beside = keyOf(step(spot, direction))
+          const out = new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH))
+          const isOpen = yard.some((lot) => keyOf(lot) === beside) || (lots.get(beside) ?? nth) < nth
+          const isFilled = walls.some((point) => point.dot(out) > FENCE_OUT - FENCE_CLEAR)
+          if (!isOpen && !isFilled) things.push([buildings.add(FENCES[quarterOf(taskType)], at.clone().addScaledVector(out, FENCE_OUT), direction), 1])
+        }
         lamps.push(toWorld(spot, 0.6))
         // A workshop with sails of its own: they are set on it, and the wind turns them.
         if (hasModel(`${building}_fan`)) {
@@ -173,6 +213,12 @@ export function buildSite(world: World, project: Project): Site {
         const at = toWorld(square)
         buildings.add(nth % 2 ? 'firtrio' : 'oldfir', at.clone().add(new THREE.Vector3(0.3, 0, -0.25)), nth, 1.2)
         buildings.add(nth % 2 ? 'barrel' : 'cat_on_barrels', at.clone().add(new THREE.Vector3(-0.35, 0, 0.3)), nth * 2, nth % 2 ? 1.2 : 1.5)
+        // A low hedge closes it on the sides no street leaves by, but towards a workshop, which has its own fence.
+        DIRECTIONS.forEach((_, direction) => {
+          const beside = keyOf(step(square, direction))
+          if (['road', 'plaza', 'bridge'].includes(layout.tiles.get(beside) ?? 'grass') || lots.has(beside)) return
+          buildings.add('fence_hedge', at.clone().add(new THREE.Vector3(Math.cos(direction * SIXTH), 0, -Math.sin(direction * SIXTH)).multiplyScalar(FENCE_OUT)), direction)
+        })
         lamps.push(toWorld(square, 0.6))
       })
       // The landing pad, out of the village: a round of stone with a ring painted on it, seen from the sky.

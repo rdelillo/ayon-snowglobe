@@ -10,6 +10,9 @@ import { register, snowCapped } from './kit'
  */
 const files = import.meta.glob('./rodin/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 
+/** A section of fence is this long, a little short of a side of a hexagon, and at most this thick. */
+const [FENCE_LONG, FENCE_THICK] = [1.1, 0.11]
+
 /** Under which name each file is drawn, how wide its largest side on the ground, and at most how tall. */
 const PIECES: [name: string, file: string, width: number, height: number][] = [
   // The workshops of each land, of its roof colour as the code names them.
@@ -84,6 +87,11 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   ['postbox', 'postbox', 0.13, 0.38],
   ['pumpkins', 'pumpkins', 0.3, 0.22],
   ['cargo', 'cargo', 0.28, 0.32],
+  // What edges the lots: one straight section each, a side of a hexagon long, low and thin.
+  ['fence_picket', 'fence_picket', FENCE_LONG, 0.24],
+  ['fence_hedge', 'hedge_low', FENCE_LONG, 0.2],
+  ['fence_wall', 'wall_stone_low', FENCE_LONG, 0.2],
+  ['fence_railing', 'railing_iron', FENCE_LONG, 0.26],
 ]
 
 /** The pieces whose warm, bright windows light up at night. */
@@ -164,12 +172,16 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const wide = Math.min(across, height / size.y)
   const tall = wide
   // A bridge lies along z, as the pack's, the stone one with its arch down in the river bed; others stand on the ground.
+  // A fence lies along z too. It is as long and as high as asked, whatever the proportions of its file, and stays thin.
   const isBridge = name === 'building_bridge_A' || name === 'footbridge'
-  const lying = isBridge && size.x > size.z ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
+  const isFence = name.startsWith('fence_')
+  const thin = Math.min(across, FENCE_THICK / Math.min(size.x, size.z))
+  const scale = !isFence ? new THREE.Vector3(wide, tall, wide) : size.x > size.z ? new THREE.Vector3(across, height / size.y, thin) : new THREE.Vector3(thin, height / size.y, across)
+  const lying = (isBridge || isFence) && size.x > size.z ? new THREE.Matrix4().makeRotationY(Math.PI / 2) : new THREE.Matrix4()
   const sunk = name === 'building_bridge_A' ? -0.75 : 0
   const middle = box.getCenter(new THREE.Vector3())
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
-  const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(wide, tall, wide)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
+  const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
   const material = meshes[0].material as THREE.MeshStandardMaterial
   // Rodin's materials are two-sided; the village's are not, and the backs of walls are never seen.
   material.side = THREE.FrontSide
