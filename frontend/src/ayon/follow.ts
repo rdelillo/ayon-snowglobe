@@ -33,13 +33,28 @@ export interface Change {
   publish: Publish
 }
 
+/** The page the village is shown in: whether it is out of sight, and when it comes back in sight. */
+export interface Page {
+  isHidden: () => boolean
+  /** Call `listener` each time the page comes in or goes out of sight, until the returned function is called. */
+  onSight: (listener: () => void) => () => void
+}
+const THE_PAGE: Page = {
+  isHidden: () => typeof document !== 'undefined' && document.hidden,
+  onSight: (listener) => {
+    if (typeof document === 'undefined') return () => {}
+    document.addEventListener('visibilitychange', listener)
+    return () => document.removeEventListener('visibilitychange', listener)
+  },
+}
+
 /**
  * Keep a village up to date: load its publishes, then follow live events.
  * `onChange` receives the changes one answer from AYON at a time:
  * the whole day first, even when it is empty, then each live batch. `onTrouble` is told each time AYON fails to answer,
  * before it is asked again. Returns a function that stops.
  */
-export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}): () => void {
+export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}, page: Page = THE_PAGE): () => void {
   /** Versions to ask AYON about, with what just happened to each. */
   const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
@@ -114,16 +129,28 @@ export function followVillage(session: Session, village: Village, onChange: (cha
   }
 
   // From viewer.py, no live events: the server is asked every so often, lightly for what is new, now and then for all.
+  // Not for a page nobody sees: a remote server is left alone by it, and asked once for all when it is looked at again.
   if (session.remote) {
     const newest = () => Math.max(village.since, ...village.publishes.map((publish) => publish.publishedAt)) - POLL_OVERLAP_MS
-    const light = setInterval(() => enqueue(async () => record(await fetchPublishesSince(session, village.project, newest()))), POLL_NEW_MS)
-    const whole = setInterval(catchUp, POLL_ALL_MS)
+    let isBehind = false
+    const unlessHidden = (ask: () => void) => () => {
+      if (page.isHidden()) isBehind = true
+      else ask()
+    }
+    const light = setInterval(unlessHidden(() => enqueue(async () => record(await fetchPublishesSince(session, village.project, newest())))), POLL_NEW_MS)
+    const whole = setInterval(unlessHidden(catchUp), POLL_ALL_MS)
+    const stopWatching = page.onSight(() => {
+      if (page.isHidden() || !isBehind) return
+      isBehind = false
+      catchUp()
+    })
     catchUp()
     return () => {
       stopped = true
       clearTimeout(retry)
       clearInterval(light)
       clearInterval(whole)
+      stopWatching()
     }
   }
 

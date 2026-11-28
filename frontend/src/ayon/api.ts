@@ -407,20 +407,57 @@ function ayonLogo(): Promise<HTMLImageElement | null> {
   })
 }
 
+/** A picture of the studio found missing is not asked for again for this long: a studio seldom gets a logo. */
+const MISSING_FOR_MS = 24 * 3600_000
+
+/**
+ * Whether a picture of the studio is worth asking the server for: yes if its settings name one, no if they say there
+ * is none. Settings that were not told (`undefined`: only administrators read them) leave it to be tried, unless it
+ * was found missing lately, at `missedAt`.
+ */
+export function isWorthAsking(told: string | null | undefined, missedAt: number | undefined, now: number): boolean {
+  if (told !== undefined) return !!told
+  return missedAt === undefined || !(now - missedAt < MISSING_FOR_MS)
+}
+
+/** A picture of the studio as the server's customization keeps it, by its name there, or none: asked only if worth it, and a miss is remembered by the browser. */
+async function studioPicture(name: string, told: string | null | undefined): Promise<ImageBitmap | null> {
+  const key = `village-no-${name}`
+  const kept = (() => {
+    try {
+      return Number(localStorage.getItem(key)) || undefined
+    } catch {
+      return undefined
+    }
+  })()
+  if (!isWorthAsking(told, kept, Date.now())) return null
+  const picture = await served(`/api/config/files/${name}`)
+  try {
+    if (picture) localStorage.removeItem(key)
+    else localStorage.setItem(key, String(Date.now()))
+  } catch {
+    // A browser that keeps nothing asks again at the next visit.
+  }
+  return picture
+}
+
 /**
  * The studio's name, logo and login picture, AYON's logo, and where the applications' icons are: all from the AYON
  * server itself, nothing from elsewhere. Whatever is missing, or refused (a remote viewer, a user who is no
- * administrator), is simply not there.
+ * administrator), is simply not there. The studio's pictures are asked for only if the server's settings name them:
+ * a server without them is asked nothing, and answers no error.
  */
 export async function fetchBranding(session: Session): Promise<Branding> {
   type Addons = { addons: { name: string; productionVersion?: string | null; versions: Record<string, unknown> }[] }
-  const [logo, backdrop, ayon, config, addons] = await Promise.all([
-    served('/api/config/files/studio_logo'),
-    served('/api/config/files/login_background'),
-    ayonLogo(),
-    request<{ studio_name?: string }>(session, '/api/config').catch(() => undefined),
-    request<Addons>(session, '/api/addons').catch(() => undefined),
-  ])
+  type Config = { studio_name?: string; customization?: { studio_logo?: string | null; login_background?: string | null } }
+  const pictures = request<Config>(session, '/api/config')
+    .catch(() => undefined)
+    .then(async (config) => {
+      const told = (name: 'studio_logo' | 'login_background') => (config ? (config.customization?.[name] ?? null) : undefined)
+      const [logo, backdrop] = await Promise.all([studioPicture('studio_logo', told('studio_logo')), studioPicture('login_background', told('login_background'))])
+      return { config, logo, backdrop }
+    })
+  const [{ config, logo, backdrop }, ayon, addons] = await Promise.all([pictures, ayonLogo(), request<Addons>(session, '/api/addons').catch(() => undefined)])
   const applications = addons?.addons.find(({ name }) => name === 'applications')
   const version = applications && (applications.productionVersion || Object.keys(applications.versions).at(-1))
   return {
