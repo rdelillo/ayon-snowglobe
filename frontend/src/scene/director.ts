@@ -50,6 +50,8 @@ interface Shot {
   caption?: { title: string; line?: string; apps?: App[]; picture?: () => Promise<ImageBitmap | null> }
   /** Whether the shot has nothing more to show: what it followed has arrived. */
   isDone?: () => boolean
+  /** A delivery's cart: its canoe is the next shot. */
+  isDelivery?: boolean
 }
 
 /** Left alone this long, mouse and keys untouched, the village plays as a screen saver. */
@@ -60,6 +62,13 @@ const DIP_DOWN_MS = 320
 const SETTLED_S = 3
 /** A box is followed this long at most; once it has arrived, the shot stays on it this long. */
 const [BOX_MOST_S, BOX_AFTER_S] = [8, 1.5]
+/**
+ * A delivery is one story told whole: its cart is followed from the warehouse to the mooring however long it takes, up
+ * to this; the shot then waits there, at most this long, for the canoe to be loaded, and the canoe is followed out.
+ */
+const [DELIVERY_MOST_S, LOADING_MOST_S] = [30, 8]
+/** Where a delivery's cart sets off from, as its traveller says. */
+const DELIVERY_FROM = 'Warehouse'
 /** The shots between two boxes come in this order; a workshop between each two of the others. */
 const ROUND: Shot['kind'][] = ['whole', 'workshop', 'screen', 'lane', 'workshop', 'river', 'workshop', 'plaza', 'screen', 'workshop', 'chapel', 'workshop']
 /** The camera's tilt from the vertical: as the player sees the map, from rather low, from the height of the passers-by. */
@@ -150,6 +159,11 @@ export class Director {
    * on its way when its shot ends is awaited on the plaza, where it is going; then the round goes on.
    */
   private next(): Shot {
+    // A delivery's cart has reached the mooring: its canoe comes next, before anything else.
+    if (this.shot?.isDelivery) {
+      const canoe = this.boxShot(AFLOAT.from)
+      if (canoe) return canoe
+    }
     if (this.shot?.kind === 'box' && !this.shot.isDone?.()) {
       this.awaiting = this.shotOf('plaza')
       if (this.awaiting) return this.awaiting
@@ -297,11 +311,13 @@ export class Director {
    * Of what travels, a box that left a workshop, of the workshop shown longest ago; followed from close, its picture
    * on the card, for a few seconds at most, and a moment after it arrived.
    */
-  private boxShot(): Shot | undefined {
+  private boxShot(only?: string): Shot | undefined {
     let [best, shown]: [[THREE.Object3D, Traveller] | undefined, number] = [undefined, Infinity]
     for (const [thing, traveller] of this.world.travellers) {
-      if (!thing.parent || traveller.from === undefined) continue
-      const was = this.shownFrom.get(traveller.from) ?? 0
+      if (!thing.parent || traveller.from === undefined || (only !== undefined && traveller.from !== only)) continue
+      // A delivery goes before any other box: it is the end of the story.
+      const isStory = traveller.from === DELIVERY_FROM || traveller.from === AFLOAT.from
+      const was = isStory ? -1 : (this.shownFrom.get(traveller.from) ?? 0)
       if (was <= shown) [best, shown] = [[thing, traveller], was]
     }
     if (!best) return undefined
@@ -312,9 +328,12 @@ export class Director {
     thing.getWorldPosition(target).setY(0)
     let arrivedFor = 0
     const isAfloat = traveller.from === AFLOAT.from
+    const isDelivery = traveller.from === DELIVERY_FROM
+    const isCanoeOut = () => [...this.world.travellers.values()].some((each) => each.from === AFLOAT.from)
     return {
       kind: 'box',
-      seconds: BOX_MOST_S,
+      seconds: isDelivery || isAfloat ? DELIVERY_MOST_S : BOX_MOST_S,
+      isDelivery,
       // The camera glides after it along the ground, a little behind: a drone or a zipline's box is in its picture too.
       at: (t, delta) => {
         if (thing.parent && this.world.travellers.has(thing)) {
@@ -324,7 +343,7 @@ export class Director {
         // A delivery on the river is seen from higher: its banks and their firs would hide the canoe.
         return { target, heading: heading + lerp(0, 0.2, t), tilt: isAfloat ? AFLOAT.tilt : 0.95, distance: isAfloat ? AFLOAT.distance : Math.max(0.3, (seen.y * 4.4) / this.world.home.distance) }
       },
-      isDone: () => arrivedFor > BOX_AFTER_S,
+      isDone: () => (isDelivery ? arrivedFor > BOX_AFTER_S && (isCanoeOut() || arrivedFor > LOADING_MOST_S) : arrivedFor > BOX_AFTER_S),
       caption: { title: traveller.name, line: traveller.about, picture: traveller.picture },
     }
   }
