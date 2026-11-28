@@ -50,8 +50,8 @@ interface Shot {
   caption?: { title: string; line?: string; apps?: App[]; picture?: () => Promise<ImageBitmap | null> }
   /** Whether the shot has nothing more to show: what it followed has arrived. */
   isDone?: () => boolean
-  /** A delivery's cart: its canoe is the next shot. */
-  isDelivery?: boolean
+  /** The shot of a delivery's canoe on the river: no other canoe cuts in on it. */
+  isAfloat?: boolean
 }
 
 /** Left alone this long, mouse and keys untouched, the village plays as a screen saver. */
@@ -66,7 +66,7 @@ const [BOX_MOST_S, BOX_AFTER_S] = [8, 1.5]
  * A delivery is one story told whole: its cart is followed from the warehouse to the mooring however long it takes, up
  * to this; the shot then waits there, at most this long, for the canoe to be loaded, and the canoe is followed out.
  */
-const [DELIVERY_MOST_S, LOADING_MOST_S] = [30, 8]
+const [DELIVERY_MOST_S, LOADING_MOST_S] = [60, 8]
 /** Where a delivery's cart sets off from, as its traveller says. */
 const DELIVERY_FROM = 'Warehouse'
 /** The shots between two boxes come in this order; a workshop between each two of the others. */
@@ -88,6 +88,8 @@ export class Director {
   private shot?: Shot
   private since = 0
   private turn = 0
+  /** The kinds of the last two shots, the latest first. */
+  private recent: (Shot['kind'] | undefined)[] = []
   private readonly visited = new Map<string, number>()
   private visits = 0
   private readonly shownFrom = new Map<string, number>()
@@ -117,7 +119,12 @@ export class Director {
     window.addEventListener('keydown', (event) => this.isAlone && event.isTrusted && this.set(false))
     let stirredAt = performance.now()
     for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
-    world.onSetOff = (_thing, traveller) => this.isOn && this.shot?.kind !== 'box' && traveller.from !== undefined && this.cutToBoxSoon()
+    // A delivery's canoe is the end of a story: it cuts in on a box too, and on the plaza where another is awaited.
+    world.onSetOff = (_thing, traveller) => {
+      if (!this.isOn || traveller.from === undefined) return
+      if (traveller.from === AFLOAT.from) this.cutToBoxSoon(AFLOAT.from)
+      else if (this.shot?.kind !== 'box') this.cutToBoxSoon()
+    }
     world.keep(() =>
       world.onFrame((_seconds, delta) => {
         const isReading = !!document.querySelector('#ledger:not([hidden])')
@@ -165,8 +172,8 @@ export class Director {
    * on its way when its shot ends is awaited on the plaza, where it is going; then the round goes on.
    */
   private next(): Shot {
-    // A delivery's cart has reached the mooring: its canoe comes next, before anything else.
-    if (this.shot?.isDelivery) {
+    // A delivery's cart has reached the mooring, or its canoe left while something else was shown: the canoe comes next, before anything else.
+    if (!this.shot?.isAfloat) {
       const canoe = this.boxShot(AFLOAT.from)
       if (canoe) return canoe
     }
@@ -180,18 +187,26 @@ export class Director {
     }
     for (let tries = 0; tries < ROUND.length; tries++) {
       const kind = ROUND[this.turn++ % ROUND.length]
+      // Not the place just shown, as the plaza where a box was awaited: the round moves on to its next.
+      if (kind !== 'workshop' && this.recent.includes(kind)) continue
       const shot = this.shotOf(kind)
       if (shot) return shot
     }
     return this.whole()
   }
 
-  /** A box sets off: the shot under way gives way to it once it has been seen a little. */
-  private cutToBoxSoon() {
+  /** A box sets off, or the canoe of the deliveries (`only`): the shot under way gives way to it once it has been seen a little. */
+  private cutToBoxSoon(only?: string) {
+    const cuts = this.cuts
     const waiting = Math.max(0, SETTLED_S - this.since)
     window.setTimeout(() => {
-      if (!this.isOn || this.shot?.kind === 'box' || this.shot === this.awaiting || this.isDipping) return
-      const box = this.boxShot()
+      if (!this.isOn || this.shot?.isAfloat) return
+      // In the dark of a cut: a box is left to the round, which comes to it by itself; the canoe is asked for again, it will not wait.
+      if (this.isDipping) return void (only !== undefined && window.setTimeout(() => this.cutToBoxSoon(only), DIP_DOWN_MS + 100))
+      // The film ended and started again meanwhile, or the director cut to something else.
+      if (this.cuts !== cuts) return
+      if (only === undefined && (this.shot?.kind === 'box' || this.shot === this.awaiting)) return
+      const box = this.boxShot(only)
       if (box) this.cut(box)
     }, waiting * 1000)
   }
@@ -202,6 +217,7 @@ export class Director {
     const start = () => {
       this.shot = shot
       this.since = 0
+      this.recent = [shot.kind, this.recent[0]]
       // The first picture of the shot is posed before the screen shows it.
       const pose = shot.at(isStill() ? 0.5 : 0, 0)
       this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * this.world.home.distance, true, shot.kind !== 'whole')
@@ -344,7 +360,7 @@ export class Director {
     return {
       kind: 'box',
       seconds: isDelivery || isAfloat ? DELIVERY_MOST_S : BOX_MOST_S,
-      isDelivery,
+      isAfloat,
       // The camera glides after it along the ground, a little behind: a drone or a zipline's box is in its picture too.
       at: (t, delta) => {
         if (thing.parent && this.world.travellers.has(thing)) {
