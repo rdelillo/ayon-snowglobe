@@ -905,11 +905,11 @@ body:has(#ledger:not([hidden])) #legend {
   }
 }
 
-/* The village is the player's: how to move it, said once at the foot of the screen as it opens, over the bar of time. */
+/* The village is the player's: how to move it, said once at the head of the screen as it opens, under the tools. */
 #welcome {
   position: absolute;
   left: 50%;
-  bottom: 62px;
+  top: var(--under-tools, 54px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -924,7 +924,7 @@ body:has(#ledger:not([hidden])) #legend {
   box-shadow: var(--shadow);
   pointer-events: none;
   opacity: 0;
-  transform: translate(-50%, 8px);
+  transform: translate(-50%, -8px);
   transition:
     opacity 0.8s ease,
     transform 0.8s ease;

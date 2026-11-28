@@ -216,7 +216,7 @@ export function offerLight(onChoice: (mode: LightMode) => void) {
 }
 
 /**
- * Say, as the village opens, that it is the player's: how to move, at the foot of the screen, for a few seconds or
+ * Say, as the village opens, that it is the player's: how to move, at the head of the screen, for a few seconds or
  * until the first press or turn of the wheel. Nothing to click.
  */
 export function showWelcome() {

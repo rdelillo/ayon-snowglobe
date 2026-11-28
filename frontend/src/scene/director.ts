@@ -260,10 +260,12 @@ export class Director {
       case 'plaza': {
         const plaza = script.plaza?.()
         if (!plaza) return undefined
+        const aside = (script.chapel ? Math.atan2(script.chapel.at.x - plaza.at.x, script.chapel.at.z - plaza.at.z) : heading) + 1.15
         return {
           kind,
           seconds: 6,
-          at: (t) => ({ target: plaza.at, heading: heading + lerp(0, 0.35, t), tilt: LOW, distance: lerp(0.32, 0.27, ease(t)) }),
+          // From its side and from above the roofs: the Studio stands before its doors, and would hide the pile.
+          at: (t) => ({ target: plaza.at, heading: aside + lerp(0, 0.3, t), tilt: HIGH + 0.08, distance: lerp(0.32, 0.27, ease(t)) }),
           caption: { title: plaza.name, line: plaza.caption },
         }
       }

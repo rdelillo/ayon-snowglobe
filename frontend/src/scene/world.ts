@@ -464,7 +464,7 @@ export class World {
       meter.hidden = !meter.hidden
       meter.textContent = '… fps'
     })
-    const loop = (time: number) => {
+    renderer.setAnimationLoop((time) => {
       counted++
       if (time - countedSince >= 1000) {
         if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${renderer.getPixelRatio()}×`
@@ -501,9 +501,7 @@ export class World {
       this.draw(this.isCut)
       this.isCut = false
       this.placeLabels()
-    }
-    renderer.setAnimationLoop(loop)
-    ;(window as any).__w = { world: this, loop } // DEBUG-TEMP
+    })
   }
 
   // ------------------------------------------------------- what is shown
