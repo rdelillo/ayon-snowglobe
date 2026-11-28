@@ -92,6 +92,8 @@ export class Director {
   private visits = 0
   private readonly shownFrom = new Map<string, number>()
   private isDipping = false
+  /** How many cuts were started, or called off by ending the mode: a cut still in the dark knows whether it is still wanted. */
+  private cuts = 0
   private readonly dip = document.createElement('div')
   private readonly cartel = document.createElement('figure')
   private isAlone = false
@@ -106,11 +108,13 @@ export class Director {
     // A hand on the map, or a journey of the player's, takes the camera back.
     // Before the map itself hears of it: the same press already drags, the same turn of the wheel already zooms.
     for (const doing of ['pointerdown', 'wheel'] as const) {
-      for (const surface of world.surfaces) surface.addEventListener(doing, (event) => event.isTrusted && this.set(false), true)
+      for (const surface of world.surfaces) surface.addEventListener(doing, (event) => event.isTrusted && this.set(false, doing === 'pointerdown'), true)
     }
     world.onTakeBack = () => this.set(false)
     // Come on by itself, it ends as soon as the mouse moves again over the map.
     for (const surface of world.surfaces) surface.addEventListener('pointermove', () => this.isAlone && this.set(false))
+    // Or as soon as a key is pressed. After the tools have heard the key: C has then already ended it, and does not start it again.
+    window.addEventListener('keydown', (event) => this.isAlone && event.isTrusted && this.set(false))
     let stirredAt = performance.now()
     for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(doing, () => (stirredAt = performance.now()))
     world.onSetOff = (_thing, traveller) => this.isOn && this.shot?.kind !== 'box' && traveller.from !== undefined && this.cutToBoxSoon()
@@ -126,8 +130,8 @@ export class Director {
     )
   }
 
-  /** Start or end the cinematic mode. Ended, the camera is the player's where it is, at once. */
-  set(isOn: boolean) {
+  /** Start or end the cinematic mode. Ended, the camera is the player's where it is, at once; `byPress` when a press on the map ended it. */
+  set(isOn: boolean, byPress = false) {
     this.isAlone = false
     if (isOn === this.isOn) return
     this.isOn = isOn
@@ -138,7 +142,8 @@ export class Director {
     this.showCaption(undefined)
     this.dip.classList.remove('down')
     this.isDipping = false
-    this.world.handBack()
+    this.cuts++
+    this.world.handBack(byPress)
   }
 
   /** One picture of the shot under way; at its end, the next. */
@@ -151,7 +156,8 @@ export class Director {
     const pose = shot.at(t, delta)
     const { distance } = this.world.home
     this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * distance, false, shot.kind !== 'whole')
-    if (this.since >= shot.seconds || shot.isDone?.()) this.cut(this.next())
+    // Not while a cut is under way: what comes next is asked for once, or the round would skip ahead at each picture of the dip.
+    if (!this.isDipping && (this.since >= shot.seconds || shot.isDone?.())) this.cut(this.next())
   }
 
   /**
@@ -208,9 +214,11 @@ export class Director {
     this.isDipping = true
     this.dip.classList.add('down')
     this.showCaption(undefined)
+    const cut = ++this.cuts
     window.setTimeout(() => {
+      // The mode ended meanwhile, and perhaps started again: that film has its own first shot.
+      if (cut !== this.cuts) return
       this.isDipping = false
-      if (!this.isOn) return
       start()
       this.dip.classList.remove('down')
     }, DIP_DOWN_MS)
@@ -267,8 +275,8 @@ export class Director {
         return {
           kind,
           seconds: 8,
-          // A crane: high over the water, coming down as it goes along it.
-          at: (t) => ({ target: curve.getPointAt(lerp(0.1, 0.9, t)), heading: across, tilt: lerp(HIGH, LOW, ease(t)), distance: lerp(0.4, 0.28, ease(t)) }),
+          // A crane: high over the water, coming down as it goes along it, not so low that the firs of the bank hide it.
+          at: (t) => ({ target: curve.getPointAt(lerp(0.1, 0.9, t)), heading: across, tilt: lerp(HIGH, 0.88, ease(t)), distance: lerp(0.4, 0.28, ease(t)) }),
         }
       }
       case 'plaza': {
@@ -286,12 +294,14 @@ export class Director {
       case 'chapel': {
         const chapel = script.chapel
         if (!chapel) return undefined
-        const front = Math.atan2(home.x - chapel.at.x, home.z - chapel.at.z) || heading
-        // From low, looking up a little at it, going round it slowly.
+        // From its side, a quarter round from the warehouse: from the plaza's side the warehouse's roof stands in the way.
+        const plaza = script.plaza?.().at
+        const front = plaza ? Math.atan2(plaza.x - chapel.at.x, plaza.z - chapel.at.z) + Math.PI / 2 : heading
+        // From rather low, going round it slowly.
         return {
           kind,
           seconds: 6,
-          at: (t) => ({ target: chapel.at, heading: front + lerp(-0.25, 0.25, t), tilt: LOWEST, distance: lerp(0.3, 0.26, t) }),
+          at: (t) => ({ target: chapel.at, heading: front + lerp(-0.25, 0.25, t), tilt: LOW, distance: lerp(0.3, 0.26, t) }),
           caption: { title: chapel.name, line: chapel.caption },
         }
       }
@@ -326,7 +336,8 @@ export class Director {
     const heading = this.world.looking.heading
     const [target, seen] = [new THREE.Vector3(), new THREE.Vector3()]
     thing.getWorldPosition(target).setY(0)
-    let arrivedFor = 0
+    // How high it flies, a drone or a zipline's box: the camera steps back for it to stay in the picture.
+    let [arrivedFor, height] = [0, 0]
     const isAfloat = traveller.from === AFLOAT.from
     const isDelivery = traveller.from === DELIVERY_FROM
     const isCanoeOut = () => [...this.world.travellers.values()].some((each) => each.from === AFLOAT.from)
@@ -338,10 +349,11 @@ export class Director {
       at: (t, delta) => {
         if (thing.parent && this.world.travellers.has(thing)) {
           thing.getWorldPosition(seen)
+          height = seen.y
           target.lerp(seen.setY(0), 1 - Math.exp(-2.5 * delta))
         } else arrivedFor += delta
         // A delivery on the river is seen from higher: its banks and their firs would hide the canoe.
-        return { target, heading: heading + lerp(0, 0.2, t), tilt: isAfloat ? AFLOAT.tilt : 0.95, distance: isAfloat ? AFLOAT.distance : Math.max(0.3, (seen.y * 4.4) / this.world.home.distance) }
+        return { target, heading: heading + lerp(0, 0.2, t), tilt: isAfloat ? AFLOAT.tilt : 0.95, distance: isAfloat ? AFLOAT.distance : Math.max(0.3, (height * 4.4) / this.world.home.distance) }
       },
       isDone: () => (isDelivery ? arrivedFor > BOX_AFTER_S && (isCanoeOut() || arrivedFor > LOADING_MOST_S) : arrivedFor > BOX_AFTER_S),
       caption: { title: traveller.name, line: traveller.about, picture: traveller.picture },
