@@ -673,12 +673,30 @@ export class World {
     this.view.group.traverse((object) => {
       if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose()
     })
-    this.scene.remove(this.view.group)
+    const left = this.view.group
+    this.scene.remove(left)
     for (const timer of this.view.timers) clearTimeout(timer)
     this.travelling.clear()
     this.followed = undefined
     this.view = { group: new THREE.Group(), frames: new Set(), timers: new Set() }
     this.scene.add(this.view.group)
+    // The shapes and the pictures that only this view drew leave the graphics card with it: a cable, a plaque, the
+    // print on a box. What the village that stays also draws is left alone; a shape of ours drawn by this view alone
+    // and wanted again by the next is simply sent again.
+    const [shapes, pictures] = [new Set<THREE.BufferGeometry>(), new Set<THREE.Texture>()]
+    const drawnBy = (object: THREE.Object3D, note: (thing: THREE.BufferGeometry | THREE.Texture) => void) => {
+      const { geometry, material } = object as Partial<THREE.Mesh>
+      if (geometry) note(geometry)
+      for (const each of material ? (Array.isArray(material) ? material : [material]) : []) {
+        for (const key of ['map', 'emissiveMap', 'alphaMap', 'normalMap'] as const) {
+          const picture = (each as THREE.MeshStandardMaterial)[key]
+          if (picture) note(picture)
+        }
+      }
+    }
+    left.traverse((object) => drawnBy(object, (thing) => ((thing as THREE.Texture).isTexture ? pictures.add(thing as THREE.Texture) : shapes.add(thing as THREE.BufferGeometry))))
+    this.scene.traverse((object) => drawnBy(object, (thing) => (pictures.delete(thing as THREE.Texture), shapes.delete(thing as THREE.BufferGeometry))))
+    for (const thing of [...shapes, ...pictures]) thing.dispose()
     for (const tag of this.tags) if (!tag.isKept) tag.element.remove()
     // A journey cut short by leaving must not leave the camera locked; the arrival goes on, it is not the view's.
     this.controls.enabled = !this.isArriving

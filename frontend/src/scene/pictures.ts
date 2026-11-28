@@ -50,13 +50,31 @@ const [CARD_WIDE, CARD_OVER] = [0.44, 0.46]
  */
 export function cardOf(image: Picture): THREE.Sprite {
   // One print a picture, however many boxes carry it: a shot's picture stands for all its versions.
-  if (!cards.has(image)) cards.set(image, new THREE.SpriteMaterial({ map: printOf(image), toneMapped: false }))
-  const card = new THREE.Sprite(cards.get(image)!)
+  let print = cards.get(image)
+  // The latest prints are kept, the latest used last; the oldest leaves the graphics card. Should a box still carry
+  // it, it is simply sent there again.
+  cards.delete(image)
+  if (!print) print = new THREE.SpriteMaterial({ map: printOf(image), toneMapped: false })
+  cards.set(image, print)
+  for (const [old, { map }] of cards) {
+    if (cards.size <= CARDS_KEPT) break
+    cards.delete(old)
+    map?.dispose()
+  }
+  const card = new THREE.Sprite(print)
   card.scale.set(CARD_WIDE, (CARD_WIDE * HIGH) / WIDE, 1)
   card.position.y = CARD_OVER
   return card
 }
-const cards = new WeakMap<Picture, THREE.SpriteMaterial>()
+/** The prints kept, by their picture, the latest used last: this many at most, a busy day's boxes at one moment and more. */
+const cards = new Map<Picture, THREE.SpriteMaterial>()
+const CARDS_KEPT = 48
+
+/** Let every print go, and the room each holds on the graphics card: the village is left for another stretch of time. */
+export function forgetCards() {
+  for (const { map } of cards.values()) map?.dispose()
+  cards.clear()
+}
 
 /** An easel's picture is this wide; it stands this high, leaning back this much. */
 const [FRAME_WIDE, FRAME_AT, FRAME_LEAN] = [0.62, 0.42, 0.16]
