@@ -32,6 +32,8 @@ export interface Publish {
   /** Whether AYON keeps a picture of its own for it, and whether anything was put up for review with it; unknown where AYON does not say. */
   hasThumbnail?: boolean
   hasReviewables?: boolean
+  /** Whether its folder, a shot or an asset, has a picture; unknown where AYON does not say. */
+  hasFolderPicture?: boolean
   /** The other task types whose work was loaded to make this version, as AYON's links tell. */
   inputs: string[]
 }

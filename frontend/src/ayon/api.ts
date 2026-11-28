@@ -281,7 +281,7 @@ interface VersionNode {
   /** The review sessions, still open, that the version is part of. */
   reviewSessions: { id: string }[]
   task: { taskType: string } | null
-  product: { name: string; folder: { id: string; path: string } }
+  product: { name: string; folder: { id: string; path: string; thumbnailId?: string | null } }
   /** Whether it has a picture of its own, and reviewables: only where the server can tell (see `PICTURES_TOLD`). */
   thumbnailId?: string | null
   hasReviewables?: boolean
@@ -307,7 +307,7 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
             id name version author status createdAt attrib ${pictures}
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
-            product { name folder { id path } }
+            product { name folder { id path ${pictures && 'thumbnailId'} } }
           } }
         }
       }
@@ -337,6 +337,7 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
     inReview: node.reviewSessions.length > 0,
     hasThumbnail: node.thumbnailId === undefined ? undefined : !!node.thumbnailId,
     hasReviewables: node.hasReviewables,
+    hasFolderPicture: node.product.folder.thumbnailId === undefined ? undefined : !!node.product.folder.thumbnailId,
     inputs: inputs.get(node.id) ?? [],
   }))
 }

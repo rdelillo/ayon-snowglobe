@@ -685,12 +685,12 @@ export class VillageLife {
    * its thumbnail, else its reviewable's, else its shot's; none if AYON has none of them. An ask that fails is forgotten: the next one asks again.
    */
   private thumbnailOf(publish: Publish): Promise<ImageBitmap | null> {
-    const { id, folderId } = publish
+    const { id } = publish
     // The ask itself is kept: whoever asks second waits for the same answer, the ledger or the screen.
     let ask = this.thumbnailAsks.get(id)
     if (!ask) {
       // Without a picture of its own, the picture of its folder, asked once for all its versions.
-      const ofFolder = () => this.folderPictureOf(folderId)
+      const ofFolder = () => this.folderPictureOf(publish)
       ask = fetchThumbnail(this.session, this.village.project, publish)
         .then((image) => image ?? ofFolder())
         .then((image) => {
@@ -719,7 +719,9 @@ export class VillageLife {
   }
 
   /** The picture of a folder, a shot's or an asset's, asked once for all its versions: what a replay's many boxes carry. */
-  private folderPictureOf(folderId: string): Promise<ImageBitmap | null> {
+  private folderPictureOf({ folderId, hasFolderPicture }: Publish): Promise<ImageBitmap | null> {
+    // A folder AYON says has no picture is not asked for one.
+    if (hasFolderPicture === false) return Promise.resolve(null)
     if (!this.folderPictures.has(folderId)) {
       this.folderPictures.set(
         folderId,
@@ -737,7 +739,7 @@ export class VillageLife {
 
   /** The picture a box carries, or an easel shows: the version's own while the day goes; in a replay, with its many boxes, its folder's. */
   private pictureOf(publish: Publish): Promise<ImageBitmap | null> {
-    return this.timelapse || this.history ? this.folderPictureOf(publish.folderId) : this.thumbnailOf(publish)
+    return this.timelapse || this.history ? this.folderPictureOf(publish) : this.thumbnailOf(publish)
   }
 
   /** The applications of a workshop, as its sign and the director's card show them: a name, and its icon if AYON serves one. */
