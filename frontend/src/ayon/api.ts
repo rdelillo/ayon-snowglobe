@@ -372,3 +372,62 @@ async function fetchInputs(session: Session, project: string, versions: VersionN
   }
   return new Map([...inputs].map(([versionId, taskTypes]) => [versionId, [...taskTypes]]))
 }
+
+/** What AYON's server has of the studio, and of itself, to show in the village: any of it may be missing. */
+export interface Branding {
+  /** The studio's name, as set in the server's settings: only told to those who may read them. */
+  studio?: string
+  /** The studio's logo and the picture of the login page, as set in the server's customization. */
+  logo: ImageBitmap | null
+  backdrop: ImageBitmap | null
+  /** AYON's own logo, as the server serves it to its own pages. */
+  ayon: HTMLImageElement | null
+  /** Where the icon of an application is served, by the applications addon: none without that addon. */
+  iconOf: (host: string) => string | undefined
+}
+
+/** An image the server serves to anyone, or none: never an error. */
+async function served(path: string): Promise<ImageBitmap | null> {
+  try {
+    const response = await fetch(path)
+    if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) return null
+    return await createImageBitmap(await response.blob())
+  } catch {
+    return null
+  }
+}
+
+/** AYON's logo is a drawing: loaded as the page would, and only if the server has it. */
+function ayonLogo(): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(image.naturalWidth ? image : null)
+    image.onerror = () => resolve(null)
+    image.src = '/AYON.svg'
+  })
+}
+
+/**
+ * The studio's name, logo and login picture, AYON's logo, and where the applications' icons are: all from the AYON
+ * server itself, nothing from elsewhere. Whatever is missing, or refused (a remote viewer, a user who is no
+ * administrator), is simply not there.
+ */
+export async function fetchBranding(session: Session): Promise<Branding> {
+  type Addons = { addons: { name: string; productionVersion?: string | null; versions: Record<string, unknown> }[] }
+  const [logo, backdrop, ayon, config, addons] = await Promise.all([
+    served('/api/config/files/studio_logo'),
+    served('/api/config/files/login_background'),
+    ayonLogo(),
+    request<{ studio_name?: string }>(session, '/api/config').catch(() => undefined),
+    request<Addons>(session, '/api/addons').catch(() => undefined),
+  ])
+  const applications = addons?.addons.find(({ name }) => name === 'applications')
+  const version = applications && (applications.productionVersion || Object.keys(applications.versions).at(-1))
+  return {
+    studio: config?.studio_name || undefined,
+    logo,
+    backdrop,
+    ayon,
+    iconOf: (host) => (version && /^[a-z0-9_]+$/.test(host) ? `/addons/applications/${version}/public/icons/${host}.png` : undefined),
+  }
+}

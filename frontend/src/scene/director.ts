@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { appMark, type App } from '../hud/sign'
 import { nextSight } from '../model/view'
 import { isStill } from './stillness'
 import type { Traveller, World } from './world'
@@ -15,6 +16,10 @@ export interface Sight {
   name: string
   at: THREE.Vector3
   caption?: string
+  /** The applications at work there: their marks on the card. */
+  apps?: App[]
+  /** The side it faces, as a heading: the camera stands before it. */
+  facing?: number
 }
 
 /** What the director can show of the village: told by the village, asked again at each shot. */
@@ -23,6 +28,8 @@ export interface Script {
   workshops: () => Sight[]
   chapel?: Sight
   plaza?: () => Sight
+  /** The review's screen, while it shows the picture of a version: none otherwise. */
+  screen?: () => Sight | undefined
   /** The river, from upstream to downstream, along the village. */
   river: THREE.Vector3[]
 }
@@ -36,11 +43,11 @@ interface Pose {
 }
 
 interface Shot {
-  kind: 'whole' | 'workshop' | 'lane' | 'river' | 'plaza' | 'chapel' | 'box'
+  kind: 'whole' | 'workshop' | 'lane' | 'river' | 'plaza' | 'chapel' | 'screen' | 'box'
   seconds: number
   /** The pose at `t`, from 0 to 1 of the shot, `delta` seconds after the last. */
   at: (t: number, delta: number) => Pose
-  caption?: { title: string; line?: string; picture?: () => Promise<ImageBitmap | null> }
+  caption?: { title: string; line?: string; apps?: App[]; picture?: () => Promise<ImageBitmap | null> }
   /** Whether the shot has nothing more to show: what it followed has arrived. */
   isDone?: () => boolean
 }
@@ -52,11 +59,14 @@ const DIP_DOWN_MS = 320
 /** What sets off may interrupt a shot this long after it started, not before: the eye has time to settle. */
 const SETTLED_S = 3
 /** A box is followed this long at most; once it has arrived, the shot stays on it this long. */
-const [BOX_MOST_S, BOX_AFTER_S] = [6, 1.2]
+const [BOX_MOST_S, BOX_AFTER_S] = [8, 1.5]
 /** The shots between two boxes come in this order; a workshop between each two of the others. */
-const ROUND: Shot['kind'][] = ['whole', 'workshop', 'lane', 'workshop', 'river', 'workshop', 'plaza', 'workshop', 'chapel', 'workshop']
+const ROUND: Shot['kind'][] = ['whole', 'workshop', 'screen', 'lane', 'workshop', 'river', 'workshop', 'plaza', 'screen', 'workshop', 'chapel', 'workshop']
 /** The camera's tilt from the vertical: as the player sees the map, from rather low, from the height of the passers-by. */
 const [HIGH, LOW, LOWEST] = [0.72, 1.0, 1.12]
+
+/** A delivery under way on the river, as the harbour names it, is shown from this tilt and distance. */
+const AFLOAT = { from: 'Deliveries', tilt: 0.6, distance: 0.26 }
 
 const ease = (t: number) => t * t * (3 - 2 * t)
 const lerp = THREE.MathUtils.lerp
@@ -131,7 +141,7 @@ export class Director {
     const t = isStill() ? 0.5 : Math.min(1, this.since / shot.seconds)
     const pose = shot.at(t, delta)
     const { distance } = this.world.home
-    this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * distance)
+    this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * distance, false, shot.kind !== 'whole')
     if (this.since >= shot.seconds || shot.isDone?.()) this.cut(this.next())
   }
 
@@ -174,7 +184,7 @@ export class Director {
       this.since = 0
       // The first picture of the shot is posed before the screen shows it.
       const pose = shot.at(isStill() ? 0.5 : 0, 0)
-      this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * this.world.home.distance)
+      this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * this.world.home.distance, true, shot.kind !== 'whole')
       this.showCaption(shot.caption)
     }
     if (isFirst) {
@@ -210,7 +220,19 @@ export class Director {
           kind,
           seconds: 7,
           at: (t) => ({ target: sight.at, heading: front + lerp(-0.3, 0.3, ease(t)), tilt: lerp(0.95, LOW, t), distance: lerp(0.42, 0.3, ease(t)) }),
-          caption: { title: sight.name, line: sight.caption },
+          caption: { title: sight.name, line: sight.caption, apps: sight.apps },
+        }
+      }
+      case 'screen': {
+        const screen = script.screen?.()
+        if (!screen) return undefined
+        // From before it, low, as one of the audience: the picture of the version fills the shot, the camera barely moving in.
+        const front = screen.facing ?? heading
+        return {
+          kind,
+          seconds: 7,
+          at: (t) => ({ target: screen.at, heading: front + lerp(-0.12, 0.08, ease(t)), tilt: LOWEST, distance: lerp(0.21, 0.17, ease(t)) }),
+          caption: { title: screen.name, line: screen.caption },
         }
       }
       case 'lane': {
@@ -287,6 +309,7 @@ export class Director {
     const [target, seen] = [new THREE.Vector3(), new THREE.Vector3()]
     thing.getWorldPosition(target).setY(0)
     let arrivedFor = 0
+    const isAfloat = traveller.from === AFLOAT.from
     return {
       kind: 'box',
       seconds: BOX_MOST_S,
@@ -296,7 +319,8 @@ export class Director {
           thing.getWorldPosition(seen)
           target.lerp(seen.setY(0), 1 - Math.exp(-2.5 * delta))
         } else arrivedFor += delta
-        return { target, heading: heading + lerp(0, 0.2, t), tilt: 0.95, distance: Math.max(0.3, (seen.y * 4.4) / this.world.home.distance) }
+        // A delivery on the river is seen from higher: its banks and their firs would hide the canoe.
+        return { target, heading: heading + lerp(0, 0.2, t), tilt: isAfloat ? AFLOAT.tilt : 0.95, distance: isAfloat ? AFLOAT.distance : Math.max(0.3, (seen.y * 4.4) / this.world.home.distance) }
       },
       isDone: () => arrivedFor > BOX_AFTER_S,
       caption: { title: traveller.name, line: traveller.about, picture: traveller.picture },
@@ -313,6 +337,11 @@ export class Director {
     const [title, line] = [document.createElement('strong'), document.createElement('span')]
     title.textContent = caption.title
     line.textContent = caption.line ?? ''
+    if (caption.apps?.length) {
+      const marks = Object.assign(document.createElement('span'), { className: 'apps' })
+      marks.append(...caption.apps.map(appMark))
+      title.append(marks)
+    }
     const words = document.createElement('figcaption')
     words.append(title, ...(caption.line ? [line] : []))
     card.replaceChildren(words)

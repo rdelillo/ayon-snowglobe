@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
-import { fetchChain, fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchVersionDetails, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
+import { fetchBranding, type Branding, fetchChain, fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchVersionDetails, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
 import { followVillage, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
@@ -22,6 +22,8 @@ import { carryIn, showArrival, showFate, stringCables, type Setting } from './li
 import { ANNEXES, Growth } from './growth'
 import { heatFor } from '../model/growth'
 import { Projection } from './screen'
+import { Easels, plaqueOf } from './pictures'
+import { hostName, hostsByTask } from '../model/hosts'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
@@ -137,6 +139,18 @@ const [OPEN_RETRY_MS, MOST_OPEN_RETRY_MS] = [3000, 30_000]
 
 /** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
 let isHintTold = false
+/** An easel stands this far out of its workshop's door, and this far to one side of the way. */
+const [EASEL_OUT, EASEL_ASIDE] = [0.82, 0.5]
+/** The studio's plaque stands this far before the middle of the Studio, and this far to one side of its porch. */
+const [PLAQUE_OUT, PLAQUE_ASIDE] = [1.12, 1.02]
+/** A sign shows this many applications at most. */
+const MOST_APPS = 2
+/** The middle of the review's screen is this high over the plaza. */
+const SCREEN_HEIGHT = 1.7
+/** What AYON's server has of the studio, asked once a page. */
+let branding: Promise<Branding> | undefined
+const brandingOf = (session: Session) => (branding ??= fetchBranding(session))
+
 /** The example boxes are shown once a page: a few, this far apart. */
 let areExamplesShown = false
 const [EXAMPLES, EXAMPLE_EVERY_MS, EXAMPLES_AFTER_MS] = [3, 1800, 200]
@@ -194,6 +208,10 @@ export class VillageLife {
   private readonly folderPictures = new Map<string, Promise<ImageBitmap | null>>()
   /** The thumbnails asked for, each asked once: answered by the image, or none. */
   private readonly thumbnailAsks = new Map<string, Promise<ImageBitmap | null>>()
+  /** The latest picture of each workshop, framed on an easel by its door. */
+  private easels!: Easels
+  /** What AYON's server has of the studio and of the applications: their icons, the studio's logo. */
+  private branding?: Branding
   /** Whether AYON told only the latest part of the span, as it tells at most so many at once: then every count is at least so many. */
   private isCut = false
   /** Whether AYON has told the day: until then, nothing is counted. */
@@ -650,6 +668,7 @@ export class VillageLife {
     return [
       ...(artists.length ? [`Here now: ${artists.slice(0, MOST_NAMED).join(', ')}${artists.length > MOST_NAMED ? ` and ${artists.length - MOST_NAMED} more` : ''}`] : []),
       ...(byApp.size ? [`Working: ${[...byApp].map(([app, count]) => `${count} in ${app}`).join(', ')}`] : []),
+      ...(this.hosts.get(taskType)?.length ? [`Made in ${this.hosts.get(taskType)!.map(hostName).join(', ')}`] : []),
     ]
   }
 
@@ -669,10 +688,7 @@ export class VillageLife {
     let ask = this.thumbnailAsks.get(id)
     if (!ask) {
       // Without a picture of its own, the picture of its folder, asked once for all its versions.
-      const ofFolder = () => {
-        if (!this.folderPictures.has(folderId)) this.folderPictures.set(folderId, fetchFolderThumbnail(this.session, this.village.project, folderId).catch(() => null))
-        return this.folderPictures.get(folderId)!
-      }
+      const ofFolder = () => this.folderPictureOf(folderId)
       ask = fetchThumbnail(this.session, this.village.project, id)
         .then((image) => image ?? ofFolder())
         .then((image) => {
@@ -693,6 +709,34 @@ export class VillageLife {
     }
     return ask
   }
+
+  /** The picture of a folder, a shot's or an asset's, asked once for all its versions: what a replay's many boxes carry. */
+  private folderPictureOf(folderId: string): Promise<ImageBitmap | null> {
+    if (!this.folderPictures.has(folderId)) {
+      this.folderPictures.set(
+        folderId,
+        fetchFolderThumbnail(this.session, this.village.project, folderId).then(
+          (image) => {
+            if (image) this.undo.push(() => image.close())
+            return image
+          },
+          () => null,
+        ),
+      )
+    }
+    return this.folderPictures.get(folderId)!
+  }
+
+  /** The picture a box carries, or an easel shows: the version's own while the day goes; in a replay, with its many boxes, its folder's. */
+  private pictureOf(publish: Publish): Promise<ImageBitmap | null> {
+    return this.timelapse || this.history ? this.folderPictureOf(publish.folderId) : this.thumbnailOf(publish)
+  }
+
+  /** The applications of a workshop, as its sign and the director's card show them: a name, and its icon if AYON serves one. */
+  private appsOf(taskType: string): { name: string; host: string; icon?: string }[] {
+    return (this.hosts.get(taskType) ?? []).slice(0, MOST_APPS).map((host) => ({ name: hostName(host), host, icon: this.branding?.iconOf(host) }))
+  }
+  private hosts = new Map<string, string[]>()
 
   /** The version the review's screen shows: the one the reviewers last acted on, else the latest in review. */
   private onTheScreen(): Publish | undefined {
@@ -799,7 +843,25 @@ export class VillageLife {
       offer(hex, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [boathouse], height: hex === place.boathouse ? heightOf(boathouse.name) : undefined }))
     }
     this.projection = new Projection(world, place)
+    this.easels = new Easels(world)
+    for (const [taskType, { spot, gate }] of place.departments) {
+      // By the door, a little to one side of the way out, turned to the street.
+      const [door, street] = [toWorld(spot), toWorld(gate)]
+      const out = street.clone().sub(door).normalize()
+      const at = door.clone().addScaledVector(out, EASEL_OUT).addScaledVector(new THREE.Vector3(-out.z, 0, out.x), EASEL_ASIDE)
+      this.easels.stand(taskType, at, at.clone().add(out))
+    }
+    // The studio's plaque stands before the Studio's porch, a little to one side, once AYON has told what it has.
+    void brandingOf(this.session).then((branding) => {
+      if (this.hasLeft) return
+      this.branding = branding
+      const { at, turn } = this.setting.site.chapel
+      const [front, aside] = [new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn)), new THREE.Vector3(Math.cos(turn), 0, -Math.sin(turn))]
+      plaqueOf(world, this.project.name, branding, at.clone().addScaledVector(front, PLAQUE_OUT).addScaledVector(aside, PLAQUE_ASIDE), turn)
+      this.showSigns()
+    })
     this.undo.push(
+      () => this.easels.dispose(),
       () => this.projection.dispose(),
       () => this.thumbnails.forEach((image) => image?.close()),
     )
@@ -932,7 +994,7 @@ export class VillageLife {
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex)) && outOf(this.setting.site.dome, toWorld(hex)) < this.setting.site.dome.ground - CANOE_SHORT).map((hex) => toWorld(hex, WATER_LEVEL)))
     // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
-    this.undo.push(() => this.harbour.moor(), () => this.releaseLight(), () => (this.history = undefined))
+    this.undo.push(() => this.harbour.leaveOff(), () => this.releaseLight(), () => (this.history = undefined))
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world, this.roofs.size)
     this.windows = new Windows(world)
@@ -979,11 +1041,17 @@ export class VillageLife {
         return [...this.roofs]
           .filter(([, roof]) => roof.y > 0.5)
           .sort(([one], [other]) => (made.get(other) ?? 0) - (made.get(one) ?? 0))
-          .map(([taskType, roof]) => ({ name: taskType, at: this.growth.middleOf(taskType).setY(roof.y / 2), caption: made.has(taskType) ? versions(made.get(taskType)!) : undefined }))
+          .map(([taskType, roof]) => ({ name: taskType, at: this.growth.middleOf(taskType).setY(roof.y / 2), caption: made.has(taskType) ? versions(made.get(taskType)!) : undefined, apps: this.appsOf(taskType) }))
       },
       chapel: { name: this.village.project, at: site.chapel.at.clone().setY(0.6), caption: `${this.roofs.size} workshops` },
       plaza: () => ({ name: 'Warehouse', at: warehouseAt(site.village).setY(0.3), caption: versions(this.inView.publishes.length) }),
       river: downriver(site.land, site.village.dock.spot, 7).map((hex) => toWorld(hex, WATER_LEVEL)),
+      // The review's screen, when a version is on it: the picture is the shot.
+      screen: () => {
+        const publish = this.history ? undefined : this.onTheScreen()
+        if (!publish || !this.thumbnails.get(publish.id)) return undefined
+        return { name: publish.name, at: site.review.at.clone().setY(SCREEN_HEIGHT), caption: `In review · ${[publish.folderPath, publish.taskType].filter(Boolean).join(' · ')}`, facing: site.review.turn }
+      },
     }
     this.undo.push(() => (this.world.script = { workshops: () => [], river: [] }))
     // The secrets: fireworks for who types the code, and now and then a fox in the streets.
@@ -1089,6 +1157,7 @@ export class VillageLife {
       if (isOver && !this.history) this.showScreen(inReview, isLive)
       else if (this.history) this.projection.show(undefined)
     }
+    this.hosts = hostsByTask(this.workfiles)
     // The sessions are of now: none is shown while the clock of a replay runs.
     const sessions = this.timelapse ? new Map<string, Sitting[]>() : openSessions(this.workfilesInView, Date.now())
     // The more a workshop ever made, the larger it is drawn, on more lots: the whole project's versions, by the hour replayed.
@@ -1123,7 +1192,13 @@ export class VillageLife {
       // Someone at work there now: its door glows warm, as a lit window.
       const { spot, gate } = this.setting.site.village.departments.get(taskType)!
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !this.history && !!sessions.get(taskType)?.length)
-      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut })
+      writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut, apps: this.appsOf(taskType) })
+      // On its easel, the picture of the latest version it made: asked for once a version.
+      const latest = ofIt.at(-1)
+      if (latest && !this.history && !this.easels.shows(taskType, latest.id)) {
+        this.easels.show(taskType, latest.id, null)
+        void this.pictureOf(latest).then((image) => !this.hasLeft && this.easels.shows(taskType, latest.id) && this.easels.show(taskType, latest.id, image))
+      }
       // While the history plays, the signs, which say today, give way to it.
       sign.hidden = !!this.history
     }
@@ -1221,7 +1296,7 @@ export class VillageLife {
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
-      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish) })
+      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish), picture: () => this.thumbnailOf(publish) })
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
       // A status the project gives no colour raises none.
       const color = this.project.statusColors.get(publish.status)
@@ -1555,7 +1630,7 @@ export class VillageLife {
     if (!isSeen) return arrive(false)
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {
-      const about = { about: [publish.folderPath, publish.taskType].filter(Boolean).join(' · '), picture: () => this.thumbnailOf(publish) }
+      const about = { about: [publish.folderPath, publish.taskType].filter(Boolean).join(' · '), picture: () => this.thumbnailOf(publish), card: () => this.pictureOf(publish) }
       showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed, true), this.showing(publish), about)
     } catch (error) {
       console.error(error)

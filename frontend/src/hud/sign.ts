@@ -1,3 +1,5 @@
+import { monogram } from '../model/hosts'
+
 /** What the sign over a workshop says: little, the rest is told when the workshop is pointed at. */
 interface Standing {
   name: string
@@ -13,6 +15,24 @@ interface Standing {
   sentBack: number
   /** Whether AYON told only part of the span: the count is then at least so many. */
   isCut: boolean
+  /** The applications it works in, the most used first: each a name, and its icon if AYON serves one. */
+  apps?: App[]
+}
+
+/** An application as a sign shows it: its icon as AYON serves it, else two letters in brass. */
+export interface App {
+  name: string
+  host: string
+  icon?: string
+}
+
+/** The mark of an application: its icon, small; two letters if AYON has none, or if it does not come. */
+export function appMark({ name, host, icon }: App): HTMLElement {
+  const letters = () => Object.assign(document.createElement('em'), { className: 'app', textContent: monogram(host), title: name })
+  if (!icon) return letters()
+  const image = Object.assign(document.createElement('img'), { className: 'app', src: icon, alt: name, title: name, draggable: false })
+  image.onerror = () => image.replaceWith(letters())
+  return image
 }
 
 /** A count of versions, as AYON calls them: '1 version', '12 versions'. */
@@ -43,9 +63,9 @@ export function writePlate(sign: HTMLElement, text: string, count: number) {
 }
 
 /** Write the sign of a workshop: a dot of its colour and its name; a light by it while someone works there; a bubble for what was sent back. */
-export function writeSign(sign: HTMLElement, { name, color, made, value, isBusy, sentBack, isCut }: Standing) {
+export function writeSign(sign: HTMLElement, { name, color, made, value, isBusy, sentBack, isCut, apps = [] }: Standing) {
   // Written again only when what it says changes: it is laid out again each time.
-  const key = [name, color, made, value, isBusy, sentBack, isCut].join('|')
+  const key = [name, color, made, value, isBusy, sentBack, isCut, ...apps.map(({ host, icon }) => `${host}${icon ?? ''}`)].join('|')
   if (sign.dataset.key === key) return
   sign.dataset.key = key
   const dot = document.createElement('i')
@@ -58,6 +78,13 @@ export function writeSign(sign: HTMLElement, { name, color, made, value, isBusy,
   count.textContent = ` · ${value}${isCut ? '+' : ''}`
   sign.append(count)
   sign.dataset.value = String(value)
+  // The applications it works in, after its name.
+  if (apps.length) {
+    const marks = document.createElement('span')
+    marks.className = 'apps'
+    marks.append(...apps.map(appMark))
+    sign.append(marks)
+  }
   if (sentBack) {
     const bubble = document.createElement('b')
     bubble.className = 'bubble'

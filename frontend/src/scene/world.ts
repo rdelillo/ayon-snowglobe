@@ -82,7 +82,13 @@ const ROOM = 0x120d0a
  * The village is lit as a model in a photographer's studio. A warm lamp behind it, low and a little to one side of
  * wherever the camera stands, picks out the edges of the roofs and the trees: this far behind, aside and up.
  */
-const [RIM_LIGHT, RIM_FROM] = [new THREE.Color(0xffc890), new THREE.Vector3(8, 5, -14)]
+const [RIM_LIGHT, RIM_FROM, RIM_STRENGTH] = [new THREE.Color(0xffc890), new THREE.Vector3(8, 5, -14), 0.7]
+/**
+ * The director's lamp: warm, a soft cone this wide, this strong by day and by night; it comes up over this many
+ * seconds and closes this share of the way to what it follows a second. Under it the sun and the sky step down by
+ * this share, and the lamp behind comes up by this one.
+ */
+const SPOT = { light: 0xffd2a0, cone: 0.3, byDay: 1.5, byNight: 2.6, fades: 1.2, follows: 3, dims: 0.22, rims: 0.6 }
 /**
  * The key light is a large soft one, the sun or the moon of the hour shown (see model/light.ts): its shadows have soft
  * edges, this many points of the shadow's own picture wide.
@@ -370,7 +376,14 @@ export class World {
   private readonly controls: MapControls
   private readonly sky = new THREE.HemisphereLight()
   private readonly sun = new THREE.DirectionalLight()
-  private readonly rim = new THREE.DirectionalLight(RIM_LIGHT, 0.7)
+  private readonly rim = new THREE.DirectionalLight(RIM_LIGHT, RIM_STRENGTH)
+  /** The director's own lamp, on what a shot is about: it follows the action, and comes up and goes down softly. */
+  private readonly spot = new THREE.SpotLight(SPOT.light, 0, 0, SPOT.cone, 1, 0)
+  /** Whether the shot under way is lit by it, and how far it is up, from 0 to 1. */
+  private isStaged = false
+  private staged = 0
+  /** Whether the next picture is the first of another shot: lens and lamp are there at once, behind the dip to black. */
+  private isCut = false
   private readonly labels = document.createElement('div')
 
   /** Whether what is being added stays for good. */
@@ -403,7 +416,7 @@ export class World {
     this.sun.shadow.mapSize.set(SHADOW_POINTS, SHADOW_POINTS)
     this.sun.shadow.bias = -0.0005
     this.sun.shadow.normalBias = 0.03
-    scene.add(this.sky, this.sun, this.sun.target, this.rim, this.kept.group, this.view.group)
+    scene.add(this.sky, this.sun, this.sun.target, this.rim, this.spot, this.spot.target, this.kept.group, this.view.group)
 
     this.controls = new MapControls(camera, renderer.domElement)
     this.controls.enableDamping = true
@@ -479,12 +492,14 @@ export class World {
       const hourBefore = this.hourShown
       if (this.hourAsked !== undefined) this.hourShown = isStill() ? this.hourAsked : hourTowards(this.hourShown, this.hourAsked, delta)
       this.isLightMoving = hourBefore !== this.hourShown
+      this.stage(delta)
       this.light()
       const hasMoved = this.isLightMoving || !lastSeenFrom.equals(camera.position) || !lastLookedAt.equals(this.controls.target)
       renderer.shadowMap.needsUpdate = hasMoved || ++shadowFrame % SHADOW_EVERY === 0
       lastSeenFrom.copy(camera.position)
       lastLookedAt.copy(this.controls.target)
-      this.draw()
+      this.draw(this.isCut)
+      this.isCut = false
       this.placeLabels()
     }
     renderer.setAnimationLoop(loop)
@@ -831,7 +846,9 @@ export class World {
   }
 
   /** The director poses the camera: looking at `target` from `heading`, `tilt` from the vertical, `distance` away. */
-  pose(target: THREE.Vector3, heading: number, tilt: number, distance: number) {
+  pose(target: THREE.Vector3, heading: number, tilt: number, distance: number, isCut = false, isLit = true) {
+    this.isCut ||= isCut
+    this.isStaged = isLit
     if (!this.isDirected) {
       this.endJourney()
       this.followed = undefined
@@ -847,6 +864,7 @@ export class World {
   handBack() {
     if (!this.isDirected) return
     this.isDirected = false
+    this.isStaged = false
     this.bearing.copy(this.camera.position).sub(this.controls.target).normalize()
     this.frame(this.controls.target.clone(), this.widthSeen(), this.room, true)
     this.controls.enabled = !this.isArriving
@@ -960,6 +978,28 @@ export class World {
   private lightMode: LightMode = 'live'
   private clock?: number
 
+  /**
+   * The director's lighting: while a shot is about one thing, a warm lamp stands over the camera's shoulder and shines
+   * on it, and the light all round steps down a little, so that the eye goes where the film looks. The lamp glides
+   * after what the shot follows; between two shots it moves in the dark.
+   */
+  private stage(delta: number) {
+    const { spot, controls, camera } = this
+    const share = this.isCut ? 1 : 1 - Math.exp(-SPOT.follows * delta)
+    this.staged = this.isCut ? Number(this.isStaged) : THREE.MathUtils.clamp(this.staged + (this.isStaged ? delta : -delta) / SPOT.fades, 0, 1)
+    spot.visible = this.staged > 0
+    if (!spot.visible) return
+    const back = camera.position.clone().sub(controls.target)
+    const far = back.length()
+    const aside = new THREE.Vector3(back.z, 0, -back.x).normalize()
+    // Over the left shoulder, high: the key light of a portrait.
+    const from = controls.target.clone().addScaledVector(back.normalize(), far * 0.35).addScaledVector(aside, -far * 0.4).setY(controls.target.y + far * 0.55)
+    spot.position.lerp(from, share)
+    spot.target.position.lerp(controls.target, share)
+    const eased = this.staged * this.staged * (3 - 2 * this.staged)
+    spot.intensity = eased * THREE.MathUtils.lerp(SPOT.byDay, SPOT.byNight, this.darkness)
+  }
+
   /** The sun follows the camera, so that shadows stay sharp where the player looks; the night dims it. The lamp behind stays behind. */
   private light() {
     const { sun, sky, rim, controls } = this
@@ -985,7 +1025,11 @@ export class World {
     sun.intensity = mood.strength * THREE.MathUtils.lerp(1, 0.6, this.wetness)
     sun.color.setRGB(...mood.key, THREE.SRGBColorSpace)
     NIGHT.value = darkness
-    sky.intensity = mood.airStrength
+    // Under the director's lamp the fill steps down and the lamp behind comes up: key, fill and rim.
+    const eased = this.staged * this.staged * (3 - 2 * this.staged)
+    sun.intensity *= 1 - SPOT.dims * eased
+    sky.intensity = mood.airStrength * (1 - SPOT.dims * eased)
+    rim.intensity = RIM_STRENGTH * (1 + SPOT.rims * eased)
     sky.color.setRGB(...mood.air, THREE.SRGBColorSpace)
     sky.groundColor.setRGB(...mood.earth, THREE.SRGBColorSpace)
     // Snow throws back a lot of light: the picture is taken a little darker.

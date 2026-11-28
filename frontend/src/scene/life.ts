@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GOLD, PAD_TOP, box } from '../art/figures'
 import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, route, type Hex, type Place } from '../model/layout'
+import { cardOf } from './pictures'
 import type { Arrival, Fate } from '../model/rules'
 import type { Publish } from '../model/village'
 import type { Harbour } from './harbour'
@@ -203,7 +204,6 @@ function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
       onArrival?.()
       return
     }
-    try { line.getPointAt(done / length, new THREE.Vector3()) } catch { (window as any).__err = { length, done, speed, delta, seconds, pace, points: (line as any).points, n: (line as any).points?.length }; console.error('rollAlong', (window as any).__err) } // DEBUG-TEMP
     line.getPointAt(done / length, object.position)
     object.scale.setScalar(Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP)))
     line.getTangentAt(done / length, heading)
@@ -259,7 +259,7 @@ export function bustle(world: World, roof: THREE.Vector3) {
  * An ingest comes down under a parachute; a render from the farm leaves the quarry, in gold.
  * `inHaste`, as when the day is replayed, there are no sacks and no sparks.
  */
-export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void, more: Pick<Traveller, 'about' | 'picture'> = {}) {
+export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void, { card, ...more }: Pick<Traveller, 'about' | 'picture'> & { card?: () => Promise<ImageBitmap | null> } = {}) {
   const { world, site, wrappingOf, roofs } = setting
   const { village } = site
   // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
@@ -268,7 +268,12 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
   // The box answers the pointer all the way, whatever carries it: a click follows it and opens its version.
   let untrack = () => {}
   // One that leaves a workshop says which: the director's camera goes to those first, and to each workshop in turn.
-  const tracked = (load: THREE.Object3D, from?: string) => ((untrack = world.track(load, { name, onOpen, from, ...more })), load)
+  const tracked = (load: THREE.Object3D, from?: string) => {
+    untrack = world.track(load, { name, onOpen, from, ...more })
+    // The picture of the version stands over its box, once AYON has given it.
+    void card?.().then((image) => image && load.add(cardOf(image)), () => {})
+    return load
+  }
   const bounce = () => {
     untrack()
     onArrival()
@@ -369,7 +374,9 @@ export function showFate(setting: Setting, fate: Fate, taskType: string | null, 
   const department = village.departments.get(taskType ?? '')
   if (fate === 'delivered') {
     // The box leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
-    carry(setting, warehouse, placeOf(village.dock.gate), box(setting.wrappingOf(taskType)), false, () => harbour.sail(setting.wrappingOf(taskType)), traveller)
+    const load = box(setting.wrappingOf(taskType))
+    void traveller?.picture?.().then((image) => image && load.add(cardOf(image)), () => {})
+    carry(setting, warehouse, placeOf(village.dock.gate), load, false, () => harbour.sail(setting.wrappingOf(taskType), '+1', traveller), traveller && { ...traveller, from: 'Warehouse', about: 'Out for delivery' })
   } else if (fate === 'sentBack' && department) {
     carry(setting, warehouse, department, box(SENT_BACK_RED), false, undefined, traveller)
   }
