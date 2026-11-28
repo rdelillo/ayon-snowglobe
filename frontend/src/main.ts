@@ -7,7 +7,7 @@ import { hourOf } from './model/time'
 import type { Span } from './model/span'
 import { arrivalSide, buildSite } from './scene/site'
 import { VillageLife } from './scene/village'
-import { World } from './scene/world'
+import { canDraw, World } from './scene/world'
 import { Director } from './scene/director'
 import { greySmoke } from './scene/trimmings'
 
@@ -53,8 +53,13 @@ function takeKeys() {
   }
 }
 
+/** Said in place of the village where the browser cannot draw it. */
+const NO_DRAWING = 'The snow globe cannot be drawn here: this browser has no WebGL 2, or its graphics acceleration is turned off. Try another browser, or turn hardware acceleration on in its settings.'
+
 /** The tab of a project shows its village. */
 async function start() {
+  // Said at once, before anything is fetched.
+  if (!canDraw()) throw new Error(NO_DRAWING)
   const session = await waitForSession()
   // The pack first, then our own pieces, some of which take the place of the pack's.
   // The globe is drawn as they come: the pack is a fifth of the way, our pieces the rest.
@@ -70,7 +75,14 @@ async function start() {
   ])
   drawn(1)
   loading.classList.add('drawn')
-  const world = new World(document.getElementById('game')!)
+  const world = (() => {
+    try {
+      return new World(document.getElementById('game')!)
+    } catch {
+      // The browser has WebGL 2 and still gives nothing to draw on, as when it has lost its graphics too often.
+      throw new Error(NO_DRAWING)
+    }
+  })()
   const site = buildSite(world, project)
   // The player looks about under the glass, no further.
   world.ground = { centre: site.dome.centre, reach: site.dome.ground }
@@ -112,7 +124,7 @@ async function start() {
 start().catch((error: Error) => {
   // Refused, from viewer.py: the key it was given is the likely cause.
   const hint = isViewer && /40[13]/.test(error.message) ? ' (check the API key given to viewer.py)' : ''
-  document.querySelector('#loading span')!.textContent = `The village could not load: ${error.message}${hint}`
+  document.querySelector('#loading span')!.textContent = error.message === NO_DRAWING ? NO_DRAWING : `The village could not load: ${error.message}${hint}`
   // Nothing is loading any more: the wheel stops.
   document.getElementById('loading')!.classList.add('failed')
 })

@@ -74,13 +74,13 @@ const FOLLOW_HOLD = 7.5
 /**
  * How finely the village is drawn follows the machine (see model/quality.ts). A step is taken at once while the camera
  * is the player's, each being small; under the director it waits for the next cut, this long at most. To try the
- * village as another machine would draw it: `?quality=low` (or medium, high, plain) in the address of the page or of
+ * village as another machine would draw it: `?quality=low` (or medium, high, plain, none) in the address of the page or of
  * AYON's around it, or the same word kept by the browser under this name; the step then stays.
  */
 const STEP_WAITS_MS = 10_000
 const QUALITY_KEPT_AS = 'village-quality'
-/** What was asked for by hand, if anything. */
-function qualityAsked() {
+/** What was asked for by hand, if anything: every word given, the address first. */
+function qualityWords(): (string | null)[] {
   const asks: (string | null)[] = [new URLSearchParams(location.search).get('quality')]
   try {
     if (window.top && window.top !== window) asks.push(new URLSearchParams(window.top.location.search).get('quality'))
@@ -92,7 +92,22 @@ function qualityAsked() {
   } catch {
     // A browser that keeps nothing.
   }
-  return askedQuality(...asks)
+  return asks
+}
+
+/**
+ * Whether this browser can draw the village at all: it needs WebGL 2, which a few do not have, or have turned off.
+ * `?quality=none` shows what is then said.
+ */
+export function canDraw(): boolean {
+  if (qualityWords().find((word) => word)?.trim().toLowerCase() === 'none') return false
+  try {
+    const drawing = document.createElement('canvas').getContext('webgl2')
+    drawing?.getExtension('WEBGL_lose_context')?.loseContext()
+    return !!drawing
+  } catch {
+    return false
+  }
 }
 /** The dark of the room the globe stands in, where its walls are not drawn. */
 const ROOM = 0x120d0a
@@ -431,7 +446,7 @@ export class World {
 
   constructor(parent: HTMLElement) {
     const { scene, camera } = this
-    const asked = qualityAsked()
+    const asked = askedQuality(...qualityWords())
     let renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
     // The lens keeps its film in fine numbers: a machine that cannot draw on such a film draws straight to the screen.
     const isPlain = asked?.isPlain || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
