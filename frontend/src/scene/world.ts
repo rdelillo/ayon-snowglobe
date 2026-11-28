@@ -64,8 +64,10 @@ export const ARRIVAL_TURN = 0.45
 const HOLDING = { within: 0.94, wider: 1.15, steps: 15 }
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
-/** How much of what is left of a move of the hand the camera makes at each picture: the rest is a settle of a tenth of a second or so. */
-const DAMPING = 0.28
+/** How much of what is left of a move of the hand the camera makes at each picture: the rest is a short, soft settle, a third of a second or so, without a drift. */
+const DAMPING = 0.14
+/** The hand moves the camera calmly: how fast a drag turns it, a drag moves it and the wheel zooms, of the controls' own pace. */
+const HAND = { rotateSpeed: 0.6, panSpeed: 0.8, zoomSpeed: 0.7 }
 /** A thing the player follows is held tight: the view closes this share of the gap a second. */
 const FOLLOW_HOLD = 7.5
 /**
@@ -422,6 +424,7 @@ export class World {
     this.controls.enableDamping = true
     // It stops where the hand stops, after a short soft settle: no long drift.
     this.controls.dampingFactor = DAMPING
+    Object.assign(this.controls, HAND)
     // The wheel, or two fingers, zoom towards what is under them: no need to drag it to the middle first.
     this.controls.zoomToCursor = true
     // Never as low as 70 degrees from the vertical: from there a zoom to the pointer would turn the view instead.
