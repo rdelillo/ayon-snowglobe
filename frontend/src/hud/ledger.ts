@@ -93,7 +93,7 @@ function showPicture(image: CanvasImageSource & { width: number; height: number 
   const [cutWidth, cutHeight] = [Math.min(width, height * PICTURE_SHAPE), Math.min(width, height * PICTURE_SHAPE) / PICTURE_SHAPE]
   picture.getContext('2d')!.drawImage(image, (width - cutWidth) / 2, (height - cutHeight) / 2, cutWidth, cutHeight, 0, 0, picture.width, picture.height)
 }
-close.textContent = '×'
+close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
 close.title = 'Close (Esc)'
 close.setAttribute('aria-label', close.title)
 const help = document.createElement('p')

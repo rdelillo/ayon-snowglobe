@@ -203,6 +203,7 @@ function rollAlong(world: World, object: THREE.Object3D, line: THREE.Curve<THREE
       onArrival?.()
       return
     }
+    try { line.getPointAt(done / length, new THREE.Vector3()) } catch { (window as any).__err = { length, done, speed, delta, seconds, pace, points: (line as any).points, n: (line as any).points?.length }; console.error('rollAlong', (window as any).__err) } // DEBUG-TEMP
     line.getPointAt(done / length, object.position)
     object.scale.setScalar(Math.max(0.05, Math.min(1, done / DOORSTEP, (length - done) / DOORSTEP)))
     line.getTangentAt(done / length, heading)

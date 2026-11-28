@@ -49,7 +49,7 @@ export function glow(color: string, [middle, third] = [0.9, 0.6]): THREE.Texture
 // a small pool of candlelight with a soft heart, faint enough to leave what it lights its own colours.
 const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('255, 196, 128', [0.7, 0.22]), size: 7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })
 /** How bright a lamp glows in the middle of the night. */
-const LAMP_GLOW = 0.42
+const LAMP_GLOW = 0.55
 /** Rain: this many drops, falling this fast, straight down from the glass. */
 const [DROPS, RAIN_SPEED] = [1400, 14]
 /** By day the windows are lit this much: a village under glass, in a dark room, always has someone at home. */

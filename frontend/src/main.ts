@@ -2,8 +2,8 @@ import { loadKit, setSnow } from './art/kit'
 import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
 import { isViewer, waitForSession } from './ayon/session'
-import { offerCinema, offerLight, offerSnow } from './hud/hud'
-import { hourOf, lightAt, setLightMode } from './model/time'
+import { offerCinema, offerLight, offerSnow, showWelcome } from './hud/hud'
+import { hourOf } from './model/time'
 import type { Span } from './model/span'
 import { arrivalSide, buildSite } from './scene/site'
 import { VillageLife } from './scene/village'
@@ -25,14 +25,32 @@ function reloadTomorrow() {
 /** The light follows the real time of day, except while the village replays its day. */
 function followDaylight(world: World) {
   const update = () => {
-    if (!world.isLightHeld) world.darkness = lightAt(hourOf(Date.now()))
+    if (!world.isLightHeld) world.setHour(hourOf(Date.now()))
   }
   // Live, day or night, as the player picked: told at once, and at each pick.
   offerLight((mode) => {
-    setLightMode(mode)
+    world.setLightMode(mode)
     update()
   })
   setInterval(update, 60_000)
+}
+
+/**
+ * The keys are the village's while the pointer is over it, without a click first: in AYON the page is a frame inside
+ * another, which otherwise keeps the keyboard (and L opens AYON's own panel of links). Not from under someone writing
+ * in AYON's page, nor when the browser itself is not in front.
+ */
+function takeKeys() {
+  if (document.hasFocus()) return
+  try {
+    const outside = window.top && window.top !== window ? window.top.document : undefined
+    if (!outside?.hasFocus()) return
+    const busy: Element | null = outside.activeElement
+    if (busy instanceof Element && ((busy as HTMLElement).isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(busy.tagName))) return
+    window.focus()
+  } catch {
+    // Another site's page around this one: its keyboard is its own.
+  }
 }
 
 /** The tab of a project shows its village. */
@@ -77,6 +95,12 @@ async function start() {
   // The village opens on its snow globe, seen whole from outside; then the camera comes down through the glass into the
   // village, on the side the warehouse's doors open to, the chapel's, so that the warehouse is seen from the front.
   world.lookFrom(arrivalSide(site.village))
+  // As the camera lands the village is the player's, without a click: said once, and the keys are the village's too.
+  world.onHandOver = () => {
+    showWelcome()
+    takeKeys()
+  }
+  document.addEventListener('pointerenter', takeKeys, true)
   // It steps back a little, so that it holds more of the cascade across the river: the village stays in the middle.
   site.stage = world.holding(site.stage, site.sights)
   world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)

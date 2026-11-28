@@ -288,6 +288,42 @@
   box-shadow: 0 0 6px #fff;
 }
 
+/*
+ * The light, beside the clock: a sun or a moon, what is seen now. A small orange dot on it while it follows the hour,
+ * as on all that is live; in brass while it is held to day or night.
+ */
+#timeline .sky {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+}
+
+#timeline .sky svg {
+  width: 15px;
+  height: 15px;
+}
+
+#timeline .sky.live::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--alive);
+  box-shadow: 0 0 0 1.5px #1c1612;
+}
+
+#timeline .sky[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--picked);
+}
+
 /* Play, in gold: the one thing to press to see the time go by. */
 #timeline .play {
   flex: none;
@@ -839,6 +875,62 @@ body:has(#ledger:not([hidden])) #legend {
   #timeline .rail {
     display: none;
   }
+}
+
+/* The village is the player's: how to move it, said once at the foot of the screen as it opens, over the bar of time. */
+#welcome {
+  position: absolute;
+  left: 50%;
+  bottom: 62px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 0.8s ease,
+    transform 0.8s ease;
+}
+
+#welcome.shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#welcome b {
+  margin-right: -6px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+#welcome i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+@media (max-width: 420px) {
+  #welcome {
+    font-size: 11px;
+    gap: 7px;
+    padding: 7px 12px;
+  }
+}
+
+/* The map can be taken in hand. */
+#game canvas {
+  cursor: grab;
 }
 
 /* The cinematic mode: the screen is the film's. The tools and the news step aside; a press on the map brings them back. */

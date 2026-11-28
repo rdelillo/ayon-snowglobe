@@ -3,6 +3,7 @@ import { isModified, isTyping } from '../hud/keys'
 import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
+import { hourTowards, lightHour, moodAt, DAY_HOUR, type LightMode } from '../model/light'
 import { reachAt, shadowReach } from '../model/view'
 import { isStill } from './stillness'
 import { GILDED, Lens } from './lens'
@@ -46,15 +47,25 @@ function letterbox(): () => void {
   }
 }
 
-/** The arrival hands the camera back as soon as it has as good as landed: its last steps are too slow to be seen. */
-const LANDED = 0.97
-/** The arrival cannot be skipped before this long: a stray event as the page appears would cut it short. */
-const SKIPPABLE_AFTER_MS = 1500
+/**
+ * The arrival needs no click. From the moment the bands open the camera is the player's at the first press or turn of
+ * the wheel, where it is, without a jump, the same press already dragging; left alone, it glides on to the view first
+ * framed and is theirs there. Before that, a press, a key or the wheel hurries the descent, this many times faster,
+ * rather than cutting it; and not in the very first moments, when the page may pass on a stray one.
+ */
+const [SKIPPABLE_AFTER_MS, HURRIED] = [1500, 7]
+/**
+ * Left alone this long, the mouse still and nothing pointed at, the camera slips into a slow turn about what it looks
+ * at, as a model on a turntable: up to speed over this long, a round in this many seconds. Any move of the hand stops it.
+ */
+const [TURNTABLE_AFTER_MS, TURNTABLE_IN_S, TURNTABLE_ROUND_S] = [2000, 3, 240]
 export const ARRIVAL_TURN = 0.45
 /** A view asked to hold something more keeps it this far inside the picture, of its half; it grows this much wider at most, in this many steps, and never moves: its middle stays in the middle. */
 const HOLDING = { within: 0.94, wider: 1.15, steps: 15 }
 /** A view this narrow, or narrower, frames as if it were this wide for its height. */
 const UPRIGHT = 0.75
+/** How much of what is left of a move of the hand the camera makes at each picture: the rest is a settle of a tenth of a second or so. */
+const DAMPING = 0.28
 /** A thing the player follows is held tight: the view closes this share of the gap a second. */
 const FOLLOW_HOLD = 7.5
 /**
@@ -72,24 +83,17 @@ const ROOM = 0x120d0a
  * wherever the camera stands, picks out the edges of the roofs and the trees: this far behind, aside and up.
  */
 const [RIM_LIGHT, RIM_FROM] = [new THREE.Color(0xffc890), new THREE.Vector3(8, 5, -14)]
-/** The key light is a large soft one, a warm white by day: its shadows have soft edges, this many points of the shadow's own picture wide. */
-const [SUNLIGHT, MOONLIGHT] = [new THREE.Color(0xffecd2), new THREE.Color(0xc2cdee)]
-const SHADOW_EDGE = 2.5
 /**
- * What the sky lends to the shadows, and the ground to what faces down: by day, and by night,
- * when the land dims and greys so that the warm light of the lamps carries the picture.
+ * The key light is a large soft one, the sun or the moon of the hour shown (see model/light.ts): its shadows have soft
+ * edges, this many points of the shadow's own picture wide.
  */
-const [DAY_AIR, NIGHT_AIR] = [new THREE.Color(0xc6d3ea), new THREE.Color(0x8c96b6)]
-const [DAY_EARTH, NIGHT_EARTH] = [new THREE.Color(0xcdb692), new THREE.Color(0x39353d)]
-/** The sun stands to the west: seen from the south, as at first, shadows fall across the picture, to the east. */
-const SUNWARDS = new THREE.Vector3(-0.75, 0.85, 0.05)
+const SHADOW_EDGE = 2.5
 /**
  * The picture of the shadows is this many points wide. So that their edges do not shimmer while the camera moves, the
  * stretch of map it covers grows by steps, this many to a doubling, and moves by whole points, across and up as the sun sees it.
  */
 const [SHADOW_POINTS, SHADOW_STEPS] = [2048, 4]
-const SUN_ACROSS = new THREE.Vector3(0, 1, 0).cross(SUNWARDS).normalize()
-const SUN_UP = SUNWARDS.clone().cross(SUN_ACROSS).normalize()
+const [SUNWARDS, SUN_ACROSS, SUN_UP, UPWARDS] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]
 /** A name that cannot stand over what it names is tried this far under where it would stand, in pixels. */
 const UNDER_PX = 46
 /** What a label names: places give way to one another, a reward passes over them. */
@@ -319,8 +323,13 @@ type Pick = (point: THREE.Vector3) => Target | undefined
  */
 export class World {
   readonly camera = new THREE.PerspectiveCamera(28, 1, 1, 4000)
-  /** 0 by day, 1 in the middle of the night. */
+  /** 0 by day, 1 in the middle of the night: that of the hour whose light is shown. */
   darkness = 0
+  /** The hour whose light is asked for, and the one shown, on its way to it: a day turned to night passes through its sunset. */
+  private hourAsked?: number
+  private hourShown = DAY_HOUR
+  /** Whether the light changed at the last picture: the shadows are then drawn again. */
+  private isLightMoving = false
   /** Whether snow is falling. */
   isSnowing = false
   /** How wet the weather is, from 0 to 1: the sun is veiled as much. It comes and goes over a few seconds. */
@@ -335,6 +344,13 @@ export class World {
   isLightHeld = false
   /** Whether the camera is the director's, posed by it at each picture: the player's controls wait. */
   isDirected = false
+  /** Told when the camera becomes the player's on arriving: at once if nothing moves. */
+  onHandOver = () => {}
+  /** Whether something is pointed at: its hint shows. */
+  private isPointing = false
+  /** When the player last moved the mouse, pressed, turned the wheel or hit a key; and how far the turntable is up to speed, from 0 to 1. */
+  private stirredAt = performance.now()
+  private turning = 0
   /** Told when the player moves the camera themselves while it is the director's: a journey, a follow. */
   onTakeBack = () => {}
   /** What the director can show of the village: set by the village. */
@@ -391,6 +407,8 @@ export class World {
 
     this.controls = new MapControls(camera, renderer.domElement)
     this.controls.enableDamping = true
+    // It stops where the hand stops, after a short soft settle: no long drift.
+    this.controls.dampingFactor = DAMPING
     // The wheel, or two fingers, zoom towards what is under them: no need to drag it to the middle first.
     this.controls.zoomToCursor = true
     // Never as low as 70 degrees from the vertical: from there a zoom to the pointer would turn the view instead.
@@ -410,6 +428,7 @@ export class World {
     resize()
     new ResizeObserver(resize).observe(parent)
     this.listenToClicks()
+    for (const doing of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(doing, () => (this.stirredAt = performance.now()), true)
     // A name over the map must not stop the wheel from zooming.
     this.labels.addEventListener('wheel', (event) => renderer.domElement.dispatchEvent(new WheelEvent('wheel', event)))
 
@@ -432,7 +451,7 @@ export class World {
       meter.hidden = !meter.hidden
       meter.textContent = '… fps'
     })
-    renderer.setAnimationLoop((time) => {
+    const loop = (time: number) => {
       counted++
       if (time - countedSince >= 1000) {
         if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${renderer.getPixelRatio()}×`
@@ -453,17 +472,23 @@ export class World {
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
       for (const onFrame of [...this.kept.frames, ...this.view.frames]) onFrame(seconds, delta)
+      this.turn(delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
       if (this.controls.enabled) this.controls.update(delta)
       this.stayOverGround()
+      const hourBefore = this.hourShown
+      if (this.hourAsked !== undefined) this.hourShown = isStill() ? this.hourAsked : hourTowards(this.hourShown, this.hourAsked, delta)
+      this.isLightMoving = hourBefore !== this.hourShown
       this.light()
-      const hasMoved = !lastSeenFrom.equals(camera.position) || !lastLookedAt.equals(this.controls.target)
+      const hasMoved = this.isLightMoving || !lastSeenFrom.equals(camera.position) || !lastLookedAt.equals(this.controls.target)
       renderer.shadowMap.needsUpdate = hasMoved || ++shadowFrame % SHADOW_EVERY === 0
       lastSeenFrom.copy(camera.position)
       lastLookedAt.copy(this.controls.target)
       this.draw()
       this.placeLabels()
-    })
+    }
+    renderer.setAnimationLoop(loop)
+    ;(window as any).__w = { world: this, loop } // DEBUG-TEMP
   }
 
   // ------------------------------------------------------- what is shown
@@ -615,12 +640,12 @@ export class World {
 
   /**
    * Arrive in the village: from as far as the view goes, looking at `whole` from low and a little to one side, the
-   * camera comes down and round to `centre` with `width` in view, as a game opens on its map. A press, a key or the
-   * wheel lands at once; someone who asked their system for less motion lands there straight away.
+   * camera comes down and round to `centre` with `width` in view, as a game opens on its map. No click is needed: see
+   * SKIPPABLE_AFTER_MS. Someone who asked their system for less motion lands there straight away.
    */
   arrive(centre: THREE.Vector3, width: number, room = width, whole = centre) {
     this.frame(centre, width, room)
-    if (isStill()) return
+    if (isStill()) return this.onHandOver()
     // In widescreen while the camera comes in; the bands open as it lands.
     const close = letterbox()
     let isOpen = false
@@ -628,6 +653,7 @@ export class World {
       if (isOpen) return
       isOpen = true
       close()
+      this.onHandOver()
     }
     const home = this.bearing.clone()
     const heading = Math.atan2(home.x, home.z)
@@ -636,22 +662,33 @@ export class World {
     this.controls.enabled = false
     this.isArriving = true
     this.arrived = 0
-    let start: number | undefined
-    const land = () => {
+    let [elapsed, isHurried] = [0, false]
+    const end = () => {
       stop()
       this.isArriving = false
+      this.arrived = 1
       for (const doing of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(doing, skip, true)
       this.journey = undefined
-      this.bearing.copy(home)
-      this.frame(centre, width, room)
       this.controls.enabled = true
       open()
     }
+    /** Landed: the view first framed, exactly. */
+    const land = () => {
+      this.bearing.copy(home)
+      this.frame(centre, width, room)
+      end()
+    }
+    /** The player takes the camera where it is: the view first framed stays the home to come back to. */
+    const take = () => {
+      this.bearing.copy(this.camera.position).sub(this.controls.target).normalize()
+      this.frame(this.controls.target.clone(), this.widthSeen(), room, true)
+      end()
+    }
     // Not the view's: another stretch of time picked while the camera comes down clears the view, not the arrival.
     const stop = () => this.kept.frames.delete(descend)
-    const descend: OnFrame = (seconds) => {
-      start ??= seconds
-      const progress = THREE.MathUtils.clamp(((seconds - start) * 1000) / ARRIVAL_MS, 0, 1)
+    const descend: OnFrame = (_seconds, delta) => {
+      const progress = Math.min(1, elapsed / ARRIVAL_MS)
+      elapsed += delta * 1000 * (isHurried ? HURRIED : 1)
       const moved = Math.max(0, (progress - ARRIVAL_REST) / (1 - ARRIVAL_REST))
       const eased = moved * moved * (3 - 2 * moved)
       this.arrived = eased
@@ -659,15 +696,34 @@ export class World {
       this.bearing.set(Math.sin(turn) * Math.sin(tilt), Math.cos(tilt), Math.cos(turn) * Math.sin(tilt))
       this.lookAt(whole.clone().lerp(centre, eased), high * (low / high) ** eased)
       if (eased >= BANDS_OPEN_AT) open()
-      if (eased >= LANDED || progress >= 1) land()
+      if (progress >= 1) land()
     }
     this.kept.frames.add(descend)
     this.journey = land
-    // Only the player's own press, key or wheel lands at once, and not in the very first moments, when the page is
-    // still being shown and may pass on a stray one.
     const arrivedAt = performance.now()
-    const skip = (event: Event) => event.isTrusted && performance.now() - arrivedAt > SKIPPABLE_AFTER_MS && land()
+    const skip = (event: Event) => {
+      if (!event.isTrusted || performance.now() - arrivedAt < SKIPPABLE_AFTER_MS) return
+      // A key is no hand on the map: it hurries the descent to its end, as anything does before the bands open.
+      if (isOpen && event.type !== 'keydown') take()
+      else isHurried = true
+    }
     for (const doing of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(doing, skip, true)
+  }
+
+  /** How wide a stretch of the map the camera sees now, across what it looks at. */
+  private widthSeen(): number {
+    return this.distance * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(this.camera.aspect, UPRIGHT)
+  }
+
+  /** The turntable: left alone, the camera turns slowly about what it looks at; any move of the hand stops it at once. */
+  private turn(delta: number) {
+    const isAlone = performance.now() - this.stirredAt > TURNTABLE_AFTER_MS
+    const isFree = this.controls.enabled && !this.isArriving && !this.isDirected && !this.journey && !this.followed && !this.isPointing
+    const isReading = !!document.querySelector('#ledger:not([hidden])')
+    this.turning = isAlone && isFree && !isReading && !isStill() ? Math.min(1, this.turning + delta / TURNTABLE_IN_S) : 0
+    this.controls.autoRotate = this.turning > 0
+    // The controls count a round a minute for a speed of 1.
+    this.controls.autoRotateSpeed = (60 / TURNTABLE_ROUND_S) * this.turning * this.turning * (3 - 2 * this.turning)
   }
 
   /** Travel from the current view to `centre` with `width` of the map in view. The player waits until arrival. */
@@ -792,8 +848,7 @@ export class World {
     if (!this.isDirected) return
     this.isDirected = false
     this.bearing.copy(this.camera.position).sub(this.controls.target).normalize()
-    const width = this.distance * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(this.camera.aspect, UPRIGHT)
-    this.frame(this.controls.target.clone(), width, this.room, true)
+    this.frame(this.controls.target.clone(), this.widthSeen(), this.room, true)
     this.controls.enabled = !this.isArriving
   }
 
@@ -886,9 +941,33 @@ export class World {
     this.lens.take(this.scene, this.camera, this.distance, this.distanceFor(this.homeWidth), isCut)
   }
 
+  /**
+   * Show the light of an hour of the day, from 0 to 24. The first hour asked for is shown at once; another is gone to
+   * over a few seconds, through the hours between.
+   */
+  setHour(hour: number) {
+    this.clock = hour
+    const asked = lightHour(this.lightMode, hour)
+    if (this.hourAsked === undefined) this.hourShown = asked
+    this.hourAsked = asked
+  }
+
+  /** Show the light of the hour as it goes, or hold it to day or to night. */
+  setLightMode(mode: LightMode) {
+    this.lightMode = mode
+    if (this.clock !== undefined) this.setHour(this.clock)
+  }
+  private lightMode: LightMode = 'live'
+  private clock?: number
+
   /** The sun follows the camera, so that shadows stay sharp where the player looks; the night dims it. The lamp behind stays behind. */
   private light() {
-    const { sun, sky, rim, controls, darkness } = this
+    const { sun, sky, rim, controls } = this
+    const mood = moodAt(this.hourShown)
+    const darkness = (this.darkness = mood.darkness)
+    SUNWARDS.set(...mood.from)
+    SUN_ACROSS.crossVectors(UPWARDS, SUNWARDS).normalize()
+    SUN_UP.crossVectors(SUNWARDS, SUN_ACROSS).normalize()
     const { x, z } = this.camera.position.clone().sub(controls.target).setY(0).normalize()
     rim.position.set(RIM_FROM.z * x + RIM_FROM.x * z, RIM_FROM.y, RIM_FROM.z * z - RIM_FROM.x * x)
     const whole = this.ground.reach * SHADOWS_PAST_GROUND
@@ -903,12 +982,12 @@ export class World {
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
     sun.shadow.camera.updateProjectionMatrix()
     // Under rain, the sun is veiled and the shadows soften.
-    sun.intensity = THREE.MathUtils.lerp(3, 0.8, darkness) * THREE.MathUtils.lerp(1, 0.6, this.wetness)
-    sun.color.lerpColors(SUNLIGHT, MOONLIGHT, darkness)
+    sun.intensity = mood.strength * THREE.MathUtils.lerp(1, 0.6, this.wetness)
+    sun.color.setRGB(...mood.key, THREE.SRGBColorSpace)
     NIGHT.value = darkness
-    sky.intensity = THREE.MathUtils.lerp(0.7, 1.1, darkness)
-    sky.color.lerpColors(DAY_AIR, NIGHT_AIR, darkness)
-    sky.groundColor.lerpColors(DAY_EARTH, NIGHT_EARTH, darkness)
+    sky.intensity = mood.airStrength
+    sky.color.setRGB(...mood.air, THREE.SRGBColorSpace)
+    sky.groundColor.setRGB(...mood.earth, THREE.SRGBColorSpace)
     // Snow throws back a lot of light: the picture is taken a little darker.
     this.renderer.toneMappingExposure = this.isSnowing ? 0.95 : 1
   }
@@ -1064,6 +1143,7 @@ export class World {
     /** Say what something is, beside the pointer, with a line of gold around it; or take both away. */
     const point = (target: Target | undefined, event: PointerEvent) => {
       hint.hidden = !target
+      this.isPointing = !!target
       // Buildings are traced in gold; a place without one has a line of gold around it on the ground.
       light(target?.shapes, target?.links)
       ring.visible = !!target?.at && !target.shapes?.length
@@ -1081,12 +1161,14 @@ export class World {
       if (event.pointerType === 'touch') return
       // While idle over something, a mouse points at it.
       const target = event.buttons === 0 ? targetAt(event) : undefined
-      canvas.style.cursor = target?.onClick ? 'pointer' : ''
+      // A hand over the map: it can be taken and moved; a finger over what answers a click.
+      canvas.style.cursor = target?.onClick ? 'pointer' : event.buttons ? 'grabbing' : 'grab'
       point(target, event)
     })
     // Leaving, or zooming, changes what is under the pointer: the hint goes until the pointer moves again.
     this.forgetPointer = () => {
       hint.hidden = true
+      this.isPointing = false
       ring.visible = false
       light()
       touched = undefined

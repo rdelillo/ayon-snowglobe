@@ -128,7 +128,7 @@ export const nightfall = { value: 0 }
  * share, its palest parts, a slate roof or a wall of plaster, by the second as well. Those palest parts are also drawn
  * deeper under the moon, by the third share: the windows and the lamps carry the picture, no roof shines in the dark.
  */
-const WINDOW_GLOW = 2.1
+const WINDOW_GLOW = 2.7
 const [FILL_DIMMED, PALE_DIMMED, PALE_DEEPENED] = [0.45, 0.4, 0.5]
 
 /**
