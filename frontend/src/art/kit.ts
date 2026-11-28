@@ -113,8 +113,12 @@ export function heightOf(name: string): number {
   return new THREE.Box3().setFromObject(models.get(name)!).max.y
 }
 
-/** The side of the square pieces of map whose models are drawn together. */
-const PIECE = 24
+/**
+ * The side of the square pieces of map whose models are drawn together, the first centred on the middle of the map. A
+ * village under its glass fits in one: each model is then drawn in a single go, where four quarters of the map, cut
+ * through the plaza, drew it four times. Only a land far wider than a globe is cut in pieces.
+ */
+const PIECE = 64
 
 /**
  * Many copies of one-piece models, drawn together: a map has thousands of hexagons and trees.
@@ -144,8 +148,8 @@ export class Crowd {
 
   /** A `tint` colours this copy alone, over the model's own colours. */
   add(name: string, position: THREE.Vector3, turn = 0, scale: number | THREE.Vector3 = 1, tint?: THREE.Color): Copy {
-    // Copies are drawn together by square piece of the map, so that the pieces out of view cost nothing.
-    const key = `${name} ${Math.floor(position.x / PIECE)} ${Math.floor(position.z / PIECE)}`
+    // Copies are drawn together by square piece of the map, so that on a wide land the pieces out of view cost nothing.
+    const key = `${name} ${Math.round(position.x / PIECE)} ${Math.round(position.z / PIECE)}`
     if (!this.places.has(key)) this.places.set(key, [])
     const places = this.places.get(key)!
     places.push({ place: placing(position, turn, scale), tint })

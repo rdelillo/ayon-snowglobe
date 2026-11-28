@@ -560,7 +560,7 @@ export class World {
         refine()
       }
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
-      const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
+      const [seconds, delta] = [time / 1000, Math.max(0, Math.min(0.25, (time - last) / 1000))]
       last = time
       // All of them as they stood before the first was called: one that ends itself, or starts another, changes nothing of this picture.
       calls.length = 0
