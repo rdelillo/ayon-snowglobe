@@ -18,6 +18,8 @@ const [SNOW_IN_S, SNOW_OUT_S] = [2, 0.6]
  * share of them: enough to snow, not a blizzard over the village.
  */
 const [SETTLE_S, SETTLED] = [4, 0.15]
+/** When a machine is drawn fewer flakes, or more again, their share changes by this much a second at most. */
+const SHARE_A_SECOND = 0.05
 /** What falls stays this far inside the glass. */
 const INSIDE = 0.95
 
@@ -122,6 +124,8 @@ export function addSky(world: World, dome: Dome) {
   let flurry = 0
   /** The share of the flakes in the air: all of them while arriving, fewer once settled. */
   let density = 1
+  /** The share of them this machine draws (see model/quality.ts): it follows what is asked slowly, a few flakes at a time, never at once. */
+  let share = world.snowShare
   let last = performance.now()
 
   world.onFrame((running, delta) => {
@@ -144,7 +148,8 @@ export function addSky(world: World, dome: Dome) {
     density = world.isArriving ? 1 : Math.max(SETTLED, density - (elapsed * (1 - SETTLED)) / SETTLE_S)
     snow.visible = flurry > 0
     flakeMaterial.opacity = flurry * (1 - world.wetness) * (1 - 0.4 * world.darkness)
-    if (snow.visible) fall(snow, Math.round(FLAKES * density), seconds, SNOW_SPEED, SWIRL)
+    share += THREE.MathUtils.clamp(world.snowShare - share, -elapsed * SHARE_A_SECOND, elapsed * SHARE_A_SECOND)
+    if (snow.visible) fall(snow, Math.round(FLAKES * density * share), seconds, SNOW_SPEED, SWIRL)
     sway.uTime.value = seconds
     sway.uWind.value = wind
     // The windows are lit a little at any hour, in the dark of the room, and fully as night falls.

@@ -4,6 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
 import { hourTowards, lightHour, moodAt, DAY_HOUR, type LightMode } from '../model/light'
+import { askedQuality, Governor, LEVELS, sharpnessFor, STARTS, tierOf, type Level } from '../model/quality'
 import { reachAt, shadowReach } from '../model/view'
 import { isStill } from './stillness'
 import { GILDED, Lens } from './lens'
@@ -71,13 +72,28 @@ const HAND = { rotateSpeed: 0.6, panSpeed: 0.8, zoomSpeed: 0.7 }
 /** A thing the player follows is held tight: the view closes this share of the gap a second. */
 const FOLLOW_HOLD = 7.5
 /**
- * A screen that draws too slowly is drawn less sharply: when the frames of the last few seconds came, half of them,
- * further apart than the first, the picture takes the next step down, down to one pixel per pixel; when they come
- * closer than the second, it takes a step back up, as far as the screen's own. A screen held to 30 frames a second is not slow.
+ * How finely the village is drawn follows the machine (see model/quality.ts). A step is taken at once while the camera
+ * is the player's, each being small; under the director it waits for the next cut, this long at most. To try the
+ * village as another machine would draw it: `?quality=low` (or medium, high, plain) in the address of the page or of
+ * AYON's around it, or the same word kept by the browser under this name; the step then stays.
  */
-const [SLOW_FRAME_MS, FAST_FRAME_MS] = [40, 18]
-const SHARPNESS_STEPS = [2, 1.5, 1.25, 1]
-const FRAMES_JUDGED = 120
+const STEP_WAITS_MS = 10_000
+const QUALITY_KEPT_AS = 'village-quality'
+/** What was asked for by hand, if anything. */
+function qualityAsked() {
+  const asks: (string | null)[] = [new URLSearchParams(location.search).get('quality')]
+  try {
+    if (window.top && window.top !== window) asks.push(new URLSearchParams(window.top.location.search).get('quality'))
+  } catch {
+    // Another site's page around this one: its address is its own.
+  }
+  try {
+    asks.push(localStorage.getItem(QUALITY_KEPT_AS))
+  } catch {
+    // A browser that keeps nothing.
+  }
+  return askedQuality(...asks)
+}
 /** The dark of the room the globe stands in, where its walls are not drawn. */
 const ROOM = 0x120d0a
 /**
@@ -97,7 +113,7 @@ const SPOT = { light: 0xffd2a0, cone: 0.3, byDay: 1.5, byNight: 2.6, fades: 1.2,
  */
 const SHADOW_EDGE = 2.5
 /**
- * The picture of the shadows is this many points wide. So that their edges do not shimmer while the camera moves, the
+ * The picture of the shadows is this many points wide at its finest: its edges keep their width on the ground when it is coarser. So that their edges do not shimmer while the camera moves, the
  * stretch of map it covers grows by steps, this many to a doubling, and moves by whole points, across and up as the sun sees it.
  */
 const [SHADOW_POINTS, SHADOW_STEPS] = [2048, 4]
@@ -318,8 +334,10 @@ function threadAlong(curve: THREE.Curve<THREE.Vector3>): THREE.BufferGeometry {
 }
 /** Where a name's point lands on the screen, worked out in this one vector for all names. */
 const PROJECTED = new THREE.Vector3()
-/** The shadows are drawn again each frame while the camera moves, else one frame in this many: little else moves. */
-const SHADOW_EVERY = 3
+/** Vectors used over and over at each picture, rather than made anew. */
+const [BACK, ASIDE, FROM] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+/** The size of a name is read again one picture in this many: reading it lays the page out. */
+const SIZED_EVERY = 12
 /** A portrait of a place is this many units of the map high, and this many pixels wide. */
 const [PORTRAIT_HEIGHT, PORTRAIT_WIDTH] = [4.5, 640]
 type Pick = (point: THREE.Vector3) => Target | undefined
@@ -372,8 +390,15 @@ export class World {
   /** What is where on the map: set by whoever is in charge of the map at the moment. */
   pick: Pick = () => undefined
   // The lens smooths the edges of the picture it takes: the screen itself need not.
-  private readonly renderer = new THREE.WebGLRenderer()
-  private readonly lens = new Lens(this.renderer)
+  private readonly renderer: THREE.WebGLRenderer
+  private readonly lens: Lens
+  /** How finely the village is drawn now, and what decides it. */
+  private level: Level
+  private readonly governor: Governor
+  /** The share of the snowflakes in the air on this machine. */
+  get snowShare(): number {
+    return this.level.snow
+  }
   private readonly scene = new THREE.Scene()
   private readonly controls: MapControls
   private readonly sky = new THREE.HemisphereLight()
@@ -393,7 +418,8 @@ export class World {
   private readonly kept = { group: new THREE.Group(), frames: new Set<OnFrame>() }
   private view = { group: new THREE.Group(), frames: new Set<OnFrame>(), timers: new Set<number>() }
   /** The names over the map. One whose place was taken stands under what it names: `isUnder`. */
-  private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean; isUnder?: boolean }[] = []
+  private tags: { element: HTMLElement; position: THREE.Vector3; kind: Kind; isKept: boolean; isUnder?: boolean; rank: number; halfWidth: number; height: number; placed?: string }[] = []
+  private labelFrame = 0
   /** The width of map the current view was framed on. */
   private framedWidth = 1
   /** The width of map the player can step back to see, and a little further. */
@@ -404,8 +430,42 @@ export class World {
   private forgetPointer = () => {}
 
   constructor(parent: HTMLElement) {
-    const { renderer, scene, camera } = this
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    const { scene, camera } = this
+    const asked = qualityAsked()
+    let renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
+    // The lens keeps its film in fine numbers: a machine that cannot draw on such a film draws straight to the screen.
+    const isPlain = asked?.isPlain || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
+    if (isPlain) {
+      renderer.dispose()
+      renderer.forceContextLoss()
+      // The screen then smooths its own edges, and keeps the mark the gilded hairline needs.
+      renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true })
+    }
+    this.renderer = renderer
+    this.lens = new Lens(renderer, isPlain)
+    const gl = renderer.getContext()
+    const named = gl.getExtension('WEBGL_debug_renderer_info')
+    const tier = asked?.tier ?? tierOf({ renderer: String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''), maxTextureSize: renderer.capabilities.maxTextureSize, cores: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory })
+    this.governor = new Governor(STARTS[tier], !!asked)
+    this.level = LEVELS[this.governor.level]
+    /** Draw as finely as the step says: sharpness, shadows, lens. The snow and the director's lamp read the step themselves. */
+    const refine = () => {
+      const level = (this.level = LEVELS[this.governor.level])
+      const ratio = sharpnessFor(level, parent.clientWidth, parent.clientHeight, devicePixelRatio)
+      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
+      this.lens.set(level)
+      const { shadow } = this.sun
+      if (shadow.mapSize.x === level.shadowPoints) return
+      shadow.mapSize.setScalar(level.shadowPoints)
+      shadow.radius = Math.max(1, (SHADOW_EDGE * level.shadowPoints) / SHADOW_POINTS)
+      // Its picture is made again at the size asked, at the next one drawn.
+      shadow.map?.dispose()
+      shadow.map = null
+      renderer.shadowMap.needsUpdate = true
+    }
+    // A machine that loses its drawing, as when its graphics driver starts again, starts the village again when it is back.
+    renderer.domElement.addEventListener('webglcontextlost', (event) => event.preventDefault())
+    renderer.domElement.addEventListener('webglcontextrestored', () => window.location.reload())
     renderer.shadowMap.enabled = true
     // The kind of shadow whose edge can be made as soft as wished.
     renderer.shadowMap.type = THREE.PCFShadowMap
@@ -414,11 +474,11 @@ export class World {
     parent.append(renderer.domElement, this.labels)
     scene.background = new THREE.Color(ROOM)
     this.sun.castShadow = true
-    this.sun.shadow.radius = SHADOW_EDGE
-    this.sun.shadow.mapSize.set(SHADOW_POINTS, SHADOW_POINTS)
+    this.sun.shadow.mapSize.setScalar(0)
     this.sun.shadow.bias = -0.0005
     this.sun.shadow.normalBias = 0.03
     scene.add(this.sky, this.sun, this.sun.target, this.rim, this.spot, this.spot.target, this.kept.group, this.view.group)
+    refine()
 
     this.controls = new MapControls(camera, renderer.domElement)
     this.controls.enableDamping = true
@@ -434,6 +494,8 @@ export class World {
       // A page out of sight has no size: nothing changes until it has one again.
       if (!(parent.clientWidth > 0 && parent.clientHeight > 0)) return
       renderer.setSize(parent.clientWidth, parent.clientHeight)
+      // A larger page may have to be drawn less sharply, a smaller one may be drawn sharper.
+      refine()
       const before = camera.aspect
       camera.aspect = parent.clientWidth / parent.clientHeight
       camera.updateProjectionMatrix()
@@ -449,13 +511,14 @@ export class World {
     this.labels.addEventListener('wheel', (event) => renderer.domElement.dispatchEvent(new WheelEvent('wheel', event)))
 
     let last = 0
-    let frames: number[] = []
-    // The shadows are drawn by hand: when the camera moves, else now and then (see SHADOW_EVERY).
+    // The shadows are drawn by hand: when what they are cast from or on moves, the sun or the stretch of ground they
+    // cover, else now and then for what moves in the village. A camera that turns about a point changes none of them.
     renderer.shadowMap.autoUpdate = false
-    const [lastSeenFrom, lastLookedAt] = [new THREE.Vector3(), new THREE.Vector3()]
-    let shadowFrame = 0
-    // A sharpness found too slow is not gone back up to: the picture would change every few seconds.
-    let sharpest = renderer.getPixelRatio()
+    const shadowsFrom = new THREE.Vector3()
+    let [shadowFrame, shadowsWide] = [0, 0]
+    /** Since when a step waits for a cut, under the director. */
+    let stepDue: number | undefined
+    const calls: OnFrame[] = []
     // F shows how fast the screen draws, as many games do: frames a second, and how sharp the picture is drawn.
     const meter = document.createElement('div')
     meter.id = 'fps'
@@ -467,27 +530,28 @@ export class World {
       meter.hidden = !meter.hidden
       meter.textContent = '… fps'
     })
-    renderer.setAnimationLoop((time) => {
+    const loop = (time: number) => {
+      // A page out of sight draws nothing: the browser asks for few pictures of it, and none is worth its cost.
+      if (document.hidden) return
       counted++
       if (time - countedSince >= 1000) {
-        if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${renderer.getPixelRatio()}×`
+        if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${+renderer.getPixelRatio().toFixed(2)}× · ${isPlain ? 'plain' : tier} ${this.governor.level}`
         ;[counted, countedSince] = [0, time]
       }
-      // Only frames of a page in view, without a pause, tell how fast the screen draws.
-      if (!document.hidden && time - last < 100) frames.push(time - last)
-      if (frames.length === FRAMES_JUDGED) {
-        const typical = frames.sort((a, b) => a - b)[FRAMES_JUDGED / 2]
-        const ratio = renderer.getPixelRatio()
-        const lower = SHARPNESS_STEPS.find((step) => step < ratio)
-        const higher = [...SHARPNESS_STEPS].reverse().find((step) => step > ratio && step <= sharpest)
-        if (typical > SLOW_FRAME_MS && lower) renderer.setPixelRatio((sharpest = lower))
-        else if (typical < FAST_FRAME_MS && higher) renderer.setPixelRatio(higher)
-        frames = []
+      // Only frames without a pause tell how fast the screen draws.
+      if (time - last < 100 && this.governor.judge(time - last, time)) stepDue = time
+      if (stepDue !== undefined && (!this.isDirected || this.isCut || time - stepDue > STEP_WAITS_MS)) {
+        stepDue = undefined
+        refine()
       }
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.min(0.25, (time - last) / 1000)]
       last = time
-      for (const onFrame of [...this.kept.frames, ...this.view.frames]) onFrame(seconds, delta)
+      // All of them as they stood before the first was called: one that ends itself, or starts another, changes nothing of this picture.
+      calls.length = 0
+      for (const onFrame of this.kept.frames) calls.push(onFrame)
+      for (const onFrame of this.view.frames) calls.push(onFrame)
+      for (let nth = 0; nth < calls.length; nth++) calls[nth](seconds, delta)
       this.turn(delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
       if (this.controls.enabled) this.controls.update(delta)
@@ -497,14 +561,16 @@ export class World {
       this.isLightMoving = hourBefore !== this.hourShown
       this.stage(delta)
       this.light()
-      const hasMoved = this.isLightMoving || !lastSeenFrom.equals(camera.position) || !lastLookedAt.equals(this.controls.target)
-      renderer.shadowMap.needsUpdate = hasMoved || ++shadowFrame % SHADOW_EVERY === 0
-      lastSeenFrom.copy(camera.position)
-      lastLookedAt.copy(this.controls.target)
+      const { sun } = this
+      const hasMoved = this.isLightMoving || !shadowsFrom.equals(sun.position) || shadowsWide !== sun.shadow.camera.right
+      renderer.shadowMap.needsUpdate ||= hasMoved || ++shadowFrame % this.level.shadowEvery === 0
+      shadowsFrom.copy(sun.position)
+      shadowsWide = sun.shadow.camera.right
       this.draw(this.isCut)
       this.isCut = false
       this.placeLabels()
-    })
+    }
+    renderer.setAnimationLoop(loop)
   }
 
   // ------------------------------------------------------- what is shown
@@ -548,7 +614,7 @@ export class World {
     element.className = `label ${kind}`
     element.textContent = text
     this.labels.append(element)
-    this.tags.push({ element, position, kind, isKept: this.isKeeping })
+    this.tags.push({ element, position, kind, isKept: this.isKeeping, rank: 0, halfWidth: -1, height: 0 })
     return element
   }
 
@@ -731,11 +797,12 @@ export class World {
     return this.distance * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(this.camera.aspect, UPRIGHT)
   }
 
+  private ledger?: HTMLElement | null
   /** The turntable: left alone, the camera turns slowly about what it looks at; any move of the hand stops it at once. */
   private turn(delta: number) {
     const isAlone = performance.now() - this.stirredAt > TURNTABLE_AFTER_MS
     const isFree = this.controls.enabled && !this.isArriving && !this.isDirected && !this.journey && !this.followed && !this.isPointing
-    const isReading = !!document.querySelector('#ledger:not([hidden])')
+    const isReading = (this.ledger ??= document.getElementById('ledger'))?.hidden === false
     this.turning = isAlone && isFree && !isReading && !isStill() ? Math.min(1, this.turning + delta / TURNTABLE_IN_S) : 0
     this.controls.autoRotate = this.turning > 0
     // The controls count a round a minute for a speed of 1.
@@ -987,14 +1054,16 @@ export class World {
   private stage(delta: number) {
     const { spot, controls, camera } = this
     const share = this.isCut ? 1 : 1 - Math.exp(-SPOT.follows * delta)
-    this.staged = this.isCut ? Number(this.isStaged) : THREE.MathUtils.clamp(this.staged + (this.isStaged ? delta : -delta) / SPOT.fades, 0, 1)
+    // A machine that draws with difficulty goes without the lamp: the light of the hour stays as it is.
+    const isLit = this.isStaged && this.level.hasLamp
+    this.staged = this.isCut ? Number(isLit) : THREE.MathUtils.clamp(this.staged + (isLit ? delta : -delta) / SPOT.fades, 0, 1)
     spot.visible = this.staged > 0
     if (!spot.visible) return
-    const back = camera.position.clone().sub(controls.target)
+    const back = BACK.copy(camera.position).sub(controls.target)
     const far = back.length()
-    const aside = new THREE.Vector3(back.z, 0, -back.x).normalize()
+    const aside = ASIDE.set(back.z, 0, -back.x).normalize()
     // Over the left shoulder, high: the key light of a portrait.
-    const from = controls.target.clone().addScaledVector(back.normalize(), far * 0.35).addScaledVector(aside, -far * 0.4).setY(controls.target.y + far * 0.55)
+    const from = FROM.copy(controls.target).addScaledVector(back.normalize(), far * 0.35).addScaledVector(aside, -far * 0.4).setY(controls.target.y + far * 0.55)
     spot.position.lerp(from, share)
     spot.target.position.lerp(controls.target, share)
     const eased = this.staged * this.staged * (3 - 2 * this.staged)
@@ -1009,19 +1078,21 @@ export class World {
     SUNWARDS.set(...mood.from)
     SUN_ACROSS.crossVectors(UPWARDS, SUNWARDS).normalize()
     SUN_UP.crossVectors(SUNWARDS, SUN_ACROSS).normalize()
-    const { x, z } = this.camera.position.clone().sub(controls.target).setY(0).normalize()
+    const { x, z } = BACK.copy(this.camera.position).sub(controls.target).setY(0).normalize()
     rim.position.set(RIM_FROM.z * x + RIM_FROM.x * z, RIM_FROM.y, RIM_FROM.z * z - RIM_FROM.x * x)
     const whole = this.ground.reach * SHADOWS_PAST_GROUND
     // Coming down into the globe and at the view first framed, the shadows cover the whole ground, the same all the
     // way: none appears as the camera lands. Only closer than that do they tighten, for sharper edges.
     const reach = this.isArriving || this.distance >= this.homeDistance * 0.95 ? whole : shadowReach(this.distance, SHADOW_STEPS, whole)
-    const point = (2 * reach) / SHADOW_POINTS
+    const point = (2 * reach) / sun.shadow.mapSize.x
     // From far enough for the whole ground to be shadowed, the shadows are those of the globe, wherever in it the camera looks.
     sun.target.position.copy(reach < whole ? controls.target : this.ground.centre)
     for (const along of [SUN_ACROSS, SUN_UP]) sun.target.position.addScaledVector(along, -(sun.target.position.dot(along) % point))
     sun.position.copy(sun.target.position).addScaledVector(SUNWARDS, reach * 2)
-    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
-    sun.shadow.camera.updateProjectionMatrix()
+    if (sun.shadow.camera.right !== reach) {
+      Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 6 })
+      sun.shadow.camera.updateProjectionMatrix()
+    }
     // Under rain, the sun is veiled and the shadows soften.
     sun.intensity = mood.strength * THREE.MathUtils.lerp(1, 0.6, this.wetness)
     sun.color.setRGB(...mood.key, THREE.SRGBColorSpace)
@@ -1231,33 +1302,59 @@ export class World {
   private placeLabels() {
     const { clientWidth, clientHeight } = this.renderer.domElement
     // A label taken off the page is forgotten.
-    this.tags = this.tags.filter((tag) => tag.element.isConnected)
+    let tags = this.tags
+    if (tags.some((tag) => !tag.element.isConnected)) tags = this.tags = tags.filter((tag) => tag.element.isConnected)
     // One name that would cover another already shown is left out: those that stand for the larger count come first.
-    const ranked = this.tags.map((tag) => ({ tag, rank: Number(tag.element.dataset.rank ?? 0) }))
-    const byRank = ranked.sort((a, b) => b.rank - a.rank)
-    const shown: { x: number; y: number; halfWidth: number; height: number }[] = []
-    // All the sizes are read first, then all the places written: the page is laid out once, not once per name.
-    const sizes = byRank.map(({ tag }) => (tag.element.hidden ? [0, 0] : [tag.element.offsetWidth / 2, tag.element.offsetHeight]))
-    byRank.forEach(({ tag, rank }, nth) => {
-      const { element, position, kind } = tag
-      if (element.hidden) return
+    const byRank = this.ranked
+    byRank.length = 0
+    for (const tag of tags) {
+      tag.rank = Number(tag.element.dataset.rank ?? 0)
+      byRank.push(tag)
+    }
+    byRank.sort((a, b) => b.rank - a.rank)
+    const shown = this.shown
+    let shownCount = 0
+    // All the sizes are read first, then all the places written: the page is laid out once, not once per name. And a
+    // name's size is read again only now and then, or when it is new: it changes with its words, seldom.
+    const isSizing = this.labelFrame++ % SIZED_EVERY === 0
+    for (const tag of byRank) {
+      if (tag.element.hidden) tag.halfWidth = -1
+      else if (isSizing || tag.halfWidth < 0) [tag.halfWidth, tag.height] = [tag.element.offsetWidth / 2, tag.element.offsetHeight]
+    }
+    for (const tag of byRank) {
+      const { element, position, kind, rank, halfWidth, height } = tag
+      if (element.hidden) continue
       const point = PROJECTED.copy(position).project(this.camera)
       const [x, y] = [((point.x + 1) / 2) * clientWidth, ((1 - point.y) / 2) * clientHeight]
-      const [halfWidth, height] = sizes[nth]
       // Beyond the far plane means behind the camera: the name would show mirrored, in the sky.
       const isBehind = point.z > 1
-      const isFree = (at: number) => !shown.some((other) => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - at) < Math.max(other.height, height))
+      const isFree = (at: number) => {
+        for (let nth = 0; nth < shownCount; nth++) {
+          const other = shown[nth]
+          if (Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - at) < Math.max(other.height, height)) return false
+        }
+        return true
+      }
       // A name whose place is taken tries under what it names, before giving way. One that stands for no count first tries
       // where it stood last, so that it does not jump about; one that counts always tries its own place first, so that
       // the larger counts get the better places whatever came before. A reward passes over the names, and hides none.
       const [over, under] = [y, y + height + UNDER_PX]
-      const place = kind === 'reward' ? over : (tag.isUnder && !rank ? [under, over] : [over, under]).find(isFree)
+      const [first, second] = tag.isUnder && !rank ? [under, over] : [over, under]
+      const place = kind === 'reward' ? over : isFree(first) ? first : isFree(second) ? second : undefined
       const isHidden = isBehind || place === undefined
-      element.style.visibility = isHidden ? 'hidden' : ''
-      if (isHidden) return
+      const visibility = isHidden ? 'hidden' : ''
+      if (element.style.visibility !== visibility) element.style.visibility = visibility
+      if (isHidden) continue
       tag.isUnder = place === under
-      if (kind !== 'reward') shown.push({ x, y: place, halfWidth, height })
-      element.style.transform = `translate(-50%, -100%) translate(${x}px, ${place}px)`
-    })
+      if (kind !== 'reward') {
+        const spot = (shown[shownCount++] ??= { x: 0, y: 0, halfWidth: 0, height: 0 })
+        ;[spot.x, spot.y, spot.halfWidth, spot.height] = [x, place, halfWidth, height]
+      }
+      // Written only when it moves, to the tenth of a pixel: a camera at rest lays nothing out.
+      const placed = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${place.toFixed(1)}px)`
+      if (tag.placed !== placed) element.style.transform = tag.placed = placed
+    }
   }
+  private readonly ranked: World['tags'] = []
+  private readonly shown: { x: number; y: number; halfWidth: number; height: number }[] = []
 }

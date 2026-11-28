@@ -37,9 +37,9 @@ const NEAR_FIRST = 12
  * distance (a star turning, a flag, smoke); beyond, it pulls focus and does not jump, going there as 1 - e^(-PULL × seconds).
  */
 const [HELD_WITHIN, PULL] = [0.04, 3]
-/** What is out of focus in front is looked for at this many points round each point of the picture. */
+/** What is out of focus in front is looked for at this many points round each point of the picture, at the most: fewer on a slow screen. */
 const SPILLS = 12
-/** The blur of a point is gathered from at most this many others around it, one for about this many pixels. */
+/** The blur of a point is gathered from at most this many others around it, fewer on a slow screen, one for about this many pixels. */
 const [TAPS, PIXELS_A_TAP] = [64, 4]
 
 /** How far before (less than 0) or behind the point looked at, along the ground, what is seen at a point of the picture lies. */
@@ -83,7 +83,7 @@ const AIMING = new THREE.ShaderMaterial({
 })
 
 const DEVELOPED = new THREE.ShaderMaterial({
-  uniforms: { ...TAKEN, picture: { value: null }, aimed: { value: null }, pixel: { value: new THREE.Vector2() }, softness: { value: 0 }, softest: { value: 0 } },
+  uniforms: { ...TAKEN, picture: { value: null }, aimed: { value: null }, pixel: { value: new THREE.Vector2() }, softness: { value: 0 }, softest: { value: 0 }, most: { value: TAPS }, spills: { value: SPILLS } },
   depthTest: false,
   depthWrite: false,
   // The dark falls off without steps.
@@ -96,7 +96,7 @@ const DEVELOPED = new THREE.ShaderMaterial({
       gl_Position = vec4(position.xy, 0.0, 1.0);
     }`,
   fragmentShader: `${OFF}
-    uniform sampler2D picture; uniform vec2 pixel; uniform float softness, softest;
+    uniform sampler2D picture; uniform vec2 pixel; uniform float softness, softest, most, spills;
     varying vec2 vUv; varying float vSharp;
     #include <common>
     #include <dithering_pars_fragment>
@@ -122,13 +122,14 @@ const DEVELOPED = new THREE.ShaderMaterial({
       float blur = own.x;
       // What stands out of focus in front of here spills over it: looked for all round, as far as a blur reaches.
       for (float nth = 0.0; nth < ${SPILLS.toFixed(1)}; nth++) {
-        float ring = softest * sqrt((nth + 0.5) / ${SPILLS.toFixed(1)});
+        if (nth >= spills) break;
+        float ring = softest * sqrt((nth + 0.5) / spills);
         vec3 there = seenAt(vUv + turned(nth) * ring * pixel);
         if (there.y < own.y && there.x > ring) blur = max(blur, there.x);
       }
       if (blur > 0.5) {
         // Points all over the disc of the blur, from its middle outwards, each turned from the last by the golden angle.
-        float taps = clamp(ceil(3.1416 * blur * blur / ${PIXELS_A_TAP.toFixed(1)}), 8.0, ${TAPS.toFixed(1)});
+        float taps = clamp(ceil(3.1416 * blur * blur / ${PIXELS_A_TAP.toFixed(1)}), 8.0, most);
         float gathered = 1.0;
         for (float tap = 0.0; tap < ${TAPS.toFixed(1)}; tap++) {
           if (tap >= taps) break;
@@ -164,7 +165,14 @@ export class Lens {
   private readonly size = new THREE.Vector2()
   private readonly looking = new THREE.Vector3()
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
+  /**
+   * `isPlain` for a machine that cannot keep such a film (no pictures of fine numbers to draw on): the scene is then
+   * drawn straight to the screen, all of it sharp and lit, rather than not at all.
+   */
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly isPlain = false,
+  ) {
     this.film.texture.colorSpace = THREE.LinearSRGBColorSpace
     // The film keeps the colours the screen would have shown: three.js maps tones (and leaves alone what asks not to
     // be) only when drawing to the screen, or to a target marked as this one is.
@@ -173,11 +181,28 @@ export class Lens {
   }
 
   /**
+   * How finely the lens works: how many times each point of the film is taken, to smooth its edges; from how many
+   * points at most a blur is gathered, and at how many what spills from in front is looked for. Fewer on a slow screen.
+   */
+  set({ smoothing, taps, spills }: { smoothing: number; taps: number; spills: number }) {
+    DEVELOPED.uniforms.most.value = Math.min(TAPS, taps)
+    DEVELOPED.uniforms.spills.value = Math.min(SPILLS, spills)
+    if (this.film.samples === smoothing) return
+    // The film is made again, of the same size, at the next picture.
+    this.film.samples = smoothing
+    this.film.dispose()
+  }
+
+  /**
    * Show `scene` on the screen, sharp at `focus` from the camera; `home` is how far the camera stands in the home view.
    * `isCut` when the picture is not the next of the same view: the lens is then in focus at once.
    */
   take(scene: THREE.Scene, camera: THREE.PerspectiveCamera, focus: number, home: number, isCut = false) {
     const { renderer, film } = this
+    if (this.isPlain) {
+      renderer.setRenderTarget(null)
+      return renderer.render(scene, camera)
+    }
     const { x: width, y: height } = renderer.getDrawingBufferSize(this.size)
     if (film.width !== width || film.height !== height) film.setSize(width, height)
     renderer.setRenderTarget(film)
