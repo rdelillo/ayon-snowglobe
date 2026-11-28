@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { LANDS, type Quarter } from '../model/quarters'
 import { PAD_TOP } from './figures'
-import { register, snowCapped } from './kit'
+import { fetchKept, forgetOldFiles, register, snowCapped } from './kit'
 
 /**
  * The pieces made with Hyper3D Rodin for the village: warm timber steampunk workshops, the buildings of the plaza,
@@ -324,15 +324,16 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   return Object.assign(tower, { name })
 }
 
-/** Fetch every piece, all at once, and draw each under its name. Call after `loadKit`. */
+/** Fetch every piece, all at once, from the browser's own copies after the first visit, and draw each under its name. Call after `loadKit`. */
 export async function loadRodin(onShare: (share: number) => void = () => {}) {
   const loader = new GLTFLoader()
   let done = 0
   await Promise.all(
     PIECES.map(async ([name, file, width, height]) => {
-      const { scene } = await loader.loadAsync(files[`./rodin/${file}.glb`])
+      const { scene } = await loader.parseAsync(await fetchKept(files[`./rodin/${file}.glb`]), '')
       register(name, standing(scene, name, width, height))
       onShare(++done / PIECES.length)
     }),
   )
+  void forgetOldFiles()
 }

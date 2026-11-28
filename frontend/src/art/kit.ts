@@ -14,22 +14,37 @@ import kitUrl from './kit.glb?url'
 const models = new Map<string, THREE.Object3D>()
 
 /**
- * Fetch every model, in one request. Call once, before anything is shown.
- * The file is kept in the browser where it allows it (HTTPS or localhost): its address changes
- * with its content, so a kept copy is always the right one and the server is not asked again.
+ * The files of the models are kept in the browser where it allows it (HTTPS or localhost): the address of each changes
+ * with its content, so a kept copy is always the right one, and the server is not asked again, not even whether its
+ * file has changed. Not while developing: there a file changes without changing its address.
  */
+let store: Promise<Cache | undefined> | undefined
+const opened = () => (store ??= 'caches' in window && import.meta.env.PROD ? caches.open('village-kit').catch(() => undefined) : Promise.resolve(undefined))
+/** The addresses of the files this version of the village draws. */
+const drawn = new Set<string>()
+
+/** A file of models, from the browser's copy if it has one, else from the server, and kept for the next visit. */
+export async function fetchKept(url: string): Promise<ArrayBuffer> {
+  drawn.add(new URL(url, window.location.href).href)
+  const kept = await opened()
+  const copy = await kept?.match(url).catch(() => undefined)
+  if (copy) return copy.arrayBuffer()
+  const answer = await fetch(url)
+  if (!answer.ok) throw new Error(`the 3D models answered ${answer.status}`)
+  // A browser short of room keeps nothing: the file is drawn all the same.
+  void kept?.put(url, answer.clone()).catch(() => {})
+  return answer.arrayBuffer()
+}
+
+/** Drop the copies of files this version no longer draws: those of earlier versions. Call once all are fetched. */
+export async function forgetOldFiles() {
+  const kept = await opened()
+  for (const old of (await kept?.keys().catch(() => undefined)) ?? []) if (!drawn.has(old.url)) void kept!.delete(old)
+}
+
+/** Fetch every model of the pack, in one request. Call once, before anything is shown. */
 export async function loadKit() {
-  // Not while developing: there the file changes without changing its address.
-  const kept = 'caches' in window && import.meta.env.PROD ? await caches.open('village-kit') : undefined
-  let answer = await kept?.match(kitUrl)
-  if (!answer) {
-    answer = await fetch(kitUrl)
-    if (!answer.ok) throw new Error(`the 3D models answered ${answer.status}`)
-    // Only the current file is kept: copies of earlier versions are dropped.
-    for (const old of (await kept?.keys()) ?? []) await kept!.delete(old)
-    await kept?.put(kitUrl, answer.clone())
-  }
-  const { scene } = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), '')
+  const { scene } = await new GLTFLoader().parseAsync(await fetchKept(kitUrl), '')
   for (const model of [...scene.children]) models.set(model.name, model)
   pack = shared().map!
   // The forests follow the real season: red and gold in autumn.
