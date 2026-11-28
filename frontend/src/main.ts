@@ -112,7 +112,8 @@ async function start() {
     showWelcome()
     takeKeys()
   }
-  document.addEventListener('pointerenter', takeKeys, true)
+  // Also as it moves over the map: the keyboard may have gone back to AYON's page while the pointer stayed here.
+  for (const doing of ['pointerenter', 'pointermove']) document.addEventListener(doing, takeKeys, true)
   // It steps back a little, so that it holds more of the cascade across the river: the village stays in the middle.
   site.stage = world.holding(site.stage, site.sights)
   world.arrive(site.stage.centre, site.stage.width, site.width, site.centre)

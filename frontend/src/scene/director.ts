@@ -155,7 +155,8 @@ export class Director {
 
   /** One picture of the shot under way; at its end, the next. */
   private play(delta: number) {
-    if (!this.shot) return this.cut(this.next(), true)
+    // The film opens as it cuts, through the dark: the camera does not leap from the player's view to the first shot.
+    if (!this.shot) return void (!this.isDipping && this.cut(this.next()))
     this.since += delta
     const shot = this.shot
     // Held still, as the system asks: each shot is a still picture, its middle.
@@ -212,7 +213,7 @@ export class Director {
   }
 
   /** Cut to `shot`: down to the dark of the room, the camera moved, and up again. */
-  private cut(shot: Shot, isFirst = false) {
+  private cut(shot: Shot) {
     if (this.isDipping) return
     const start = () => {
       this.shot = shot
@@ -222,10 +223,6 @@ export class Director {
       const pose = shot.at(isStill() ? 0.5 : 0, 0)
       this.world.pose(pose.target, pose.heading, pose.tilt, pose.distance * this.world.home.distance, true, shot.kind !== 'whole')
       this.showCaption(shot.caption)
-    }
-    if (isFirst) {
-      start()
-      return
     }
     this.isDipping = true
     this.dip.classList.add('down')

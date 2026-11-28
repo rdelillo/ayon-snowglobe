@@ -78,6 +78,8 @@ const FOLLOW_HOLD = 7.5
  * AYON's around it, or the same word kept by the browser under this name; the step then stays.
  */
 const STEP_WAITS_MS = 10_000
+/** The shadows of what moves in the village are never older than this, however few pictures the screen draws: a walker's shadow stays under it. */
+const SHADOWS_LATEST_MS = 120
 const QUALITY_KEPT_AS = 'village-quality'
 /** What was asked for by hand, if anything: every word given, the address first. */
 function qualityWords(): (string | null)[] {
@@ -530,7 +532,7 @@ export class World {
     // cover, else now and then for what moves in the village. A camera that turns about a point changes none of them.
     renderer.shadowMap.autoUpdate = false
     const shadowsFrom = new THREE.Vector3()
-    let [shadowFrame, shadowsWide] = [0, 0]
+    let [shadowFrame, shadowsWide, shadowsAt] = [0, 0, 0]
     /** Since when a step waits for a cut, under the director. */
     let stepDue: number | undefined
     const calls: OnFrame[] = []
@@ -584,7 +586,9 @@ export class World {
       this.light()
       const { sun } = this
       const hasMoved = this.isLightMoving || !shadowsFrom.equals(sun.position) || shadowsWide !== sun.shadow.camera.right
-      renderer.shadowMap.needsUpdate ||= hasMoved || ++shadowFrame % this.level.shadowEvery === 0
+      // By the pictures on a quick screen, by the clock on a slow one: the shadow of what walks never trails far behind it.
+      renderer.shadowMap.needsUpdate ||= hasMoved || ++shadowFrame >= this.level.shadowEvery || time - shadowsAt >= SHADOWS_LATEST_MS
+      if (renderer.shadowMap.needsUpdate) [shadowFrame, shadowsAt] = [0, time]
       shadowsFrom.copy(sun.position)
       shadowsWide = sun.shadow.camera.right
       this.draw(this.isCut)
