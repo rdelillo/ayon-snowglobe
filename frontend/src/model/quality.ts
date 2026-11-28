@@ -91,7 +91,13 @@ export function sharpnessFor(level: Level, width: number, height: number, screen
  * held to 30 pictures a second is not slow.
  */
 export const [SLOW_FRAME_MS, FAST_FRAME_MS] = [36, 20]
-const FRAMES_JUDGED = 120
+/**
+ * A picture this long after the last is no slow picture but a pause: a tab that was hidden, a page the browser holds
+ * back to a picture or two a second. Shorter, it is a machine that draws slowly, down to four pictures a second.
+ */
+export const PAUSE_MS = 250
+/** The pictures judged together: this many, or those of this long if they come slowly, but never fewer than the last number. */
+const [FRAMES_JUDGED, JUDGED_MS, FEWEST_JUDGED] = [120, 4000, 12]
 const [RETRY_MS, MOST_RETRY_MS] = [30_000, 16 * 60_000]
 
 /** Follows how fast the screen draws, and says on which step the village is drawn. */
@@ -99,6 +105,8 @@ export class Governor {
   /** The step drawn now. */
   level: number
   private frames: number[] = []
+  /** How long the pictures counted took together. */
+  private judged = 0
   /** How many times each step was found too slow, and when it was last left. */
   private readonly failed = new Map<number, { times: number; at: number }>()
 
@@ -110,13 +118,14 @@ export class Governor {
     this.level = best
   }
 
-  /** Told how long each picture took after the last, in milliseconds, at the moment `now`: whether the step changed. */
+  /** Told how long each picture took after the last, in milliseconds, at the moment `now`: whether the step changed. A pause is not counted. */
   judge(frameMs: number, now: number): boolean {
-    if (this.isHeld) return false
+    if (this.isHeld || frameMs >= PAUSE_MS) return false
     this.frames.push(frameMs)
-    if (this.frames.length < FRAMES_JUDGED) return false
-    const typical = this.frames.sort((a, b) => a - b)[FRAMES_JUDGED / 2]
-    this.frames = []
+    this.judged += frameMs
+    if (this.frames.length < FRAMES_JUDGED && (this.judged < JUDGED_MS || this.frames.length < FEWEST_JUDGED)) return false
+    const typical = this.frames.sort((a, b) => a - b)[this.frames.length >> 1]
+    this.forget()
     if (typical > SLOW_FRAME_MS && this.level < LEVELS.length - 1) {
       this.failed.set(this.level, { times: (this.failed.get(this.level)?.times ?? 0) + 1, at: now })
       this.level++
@@ -129,5 +138,11 @@ export class Governor {
       return true
     }
     return false
+  }
+
+  /** Forget the pictures counted so far: they were drawn on another step. */
+  forget() {
+    this.frames = []
+    this.judged = 0
   }
 }

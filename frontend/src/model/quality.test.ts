@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedQuality, Governor, LEVELS, sharpnessFor, STARTS, tierOf } from './quality'
+import { askedQuality, Governor, LEVELS, PAUSE_MS, sharpnessFor, STARTS, tierOf } from './quality'
 
 describe('tierOf', () => {
   it('takes a graphics card for a strong machine', () => {
@@ -107,11 +107,42 @@ describe('Governor', () => {
 
   it('takes a step down after a few seconds of slow pictures, one at a time, down to the last', () => {
     const governor = new Governor(0)
-    expect(feed(governor, 50, 0, 119)).toBe(false)
+    // Four seconds of them: 80 pictures at 20 a second.
+    expect(feed(governor, 50, 0, 79)).toBe(false)
     expect(feed(governor, 50, 0, 1)).toBe(true)
     expect(governor.level).toBe(1)
     feed(governor, 50, 0, 120 * 10)
     expect(governor.level).toBe(LEVELS.length - 1)
+  })
+
+  it('judges quick pictures by the 120, two seconds of them', () => {
+    const governor = new Governor(0)
+    feed(governor, 50, 0, 80)
+    expect(feed(governor, 10, 60_000, 119)).toBe(false)
+    expect(feed(governor, 10, 60_000, 1)).toBe(true)
+  })
+
+  it('steps down a machine that draws a few pictures a second, as soon as the others', () => {
+    const governor = new Governor(0)
+    // 150 ms a picture: four seconds are 27 of them.
+    expect(feed(governor, 150, 0, 26)).toBe(false)
+    expect(feed(governor, 150, 0, 1)).toBe(true)
+    expect(governor.level).toBe(1)
+  })
+
+  it('takes a page held back by the browser, or back from a hidden tab, for a pause: no step', () => {
+    const governor = new Governor(0)
+    expect(feed(governor, PAUSE_MS, 0, 600)).toBe(false)
+    expect(feed(governor, 1000, 0, 600)).toBe(false)
+    expect(governor.level).toBe(0)
+  })
+
+  it('forgets what it counted when told to: pictures drawn on the step just left do not add to those of the next', () => {
+    const governor = new Governor(0)
+    feed(governor, 50, 0, 79)
+    governor.forget()
+    expect(feed(governor, 50, 0, 79)).toBe(false)
+    expect(governor.level).toBe(0)
   })
 
   it('is not moved by a few long pictures among quick ones', () => {

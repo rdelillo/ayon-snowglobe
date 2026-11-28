@@ -685,16 +685,23 @@ body:has(#timeline:not([hidden])) #ledger {
   bottom: 68px;
 }
 
-/* How fast the screen draws, on F: a small plate in the top left corner. */
+/*
+ * How fast the screen draws, on F: a small plate of dark glass in the top left corner. Over the bands of the film and
+ * its dips to black: it is there to be read while the film plays too. Its figures keep their width as they change.
+ */
 #fps {
-  position: absolute;
+  position: fixed;
+  z-index: 40;
   top: 12px;
   left: 12px;
   padding: 3px 10px;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--text);
   background: var(--glass);
+  border: 1px solid var(--line);
   border-radius: 999px;
   pointer-events: none;
 }

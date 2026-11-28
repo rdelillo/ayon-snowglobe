@@ -4,7 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { copyOf } from '../art/kit'
 import { hourTowards, lightHour, moodAt, DAY_HOUR, type LightMode } from '../model/light'
-import { askedQuality, Governor, LEVELS, sharpnessFor, STARTS, tierOf, type Level } from '../model/quality'
+import { askedQuality, Governor, LEVELS, PAUSE_MS, sharpnessFor, STARTS, tierOf, type Level } from '../model/quality'
 import { reachAt, shadowReach } from '../model/view'
 import { isStill } from './stillness'
 import { GILDED, Lens } from './lens'
@@ -538,7 +538,8 @@ export class World {
     const meter = document.createElement('div')
     meter.id = 'fps'
     meter.hidden = true
-    parent.append(meter)
+    // On the page itself, not in the map: over the bands of the film, which cover the map's corners.
+    document.body.append(meter)
     let [counted, countedSince] = [0, 0]
     addEventListener('keydown', (event) => {
       if (event.key.toLowerCase() !== 'f' || isModified(event) || isTyping(event) || event.repeat) return
@@ -548,17 +549,16 @@ export class World {
     const loop = (time: number) => {
       // A page out of sight draws nothing: the browser asks for few pictures of it, and none is worth its cost.
       if (document.hidden) return
-      counted++
+      // After a pause, as a tab hidden for a while, the count starts again: the pause is no picture drawn slowly.
+      if (time - last >= PAUSE_MS) [counted, countedSince] = [0, time]
+      else counted++
       if (time - countedSince >= 1000) {
-        if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${+renderer.getPixelRatio().toFixed(2)}× · ${isPlain ? 'plain' : tier} ${this.governor.level}`
+        // The step shown is the one drawn, not one that still waits for a cut.
+        if (!meter.hidden) meter.textContent = `${Math.round((counted * 1000) / (time - countedSince))} fps · ${+renderer.getPixelRatio().toFixed(2)}× · ${isPlain ? 'plain' : tier} ${LEVELS.indexOf(this.level)}`
         ;[counted, countedSince] = [0, time]
       }
-      // Only frames without a pause tell how fast the screen draws.
-      if (time - last < 100 && this.governor.judge(time - last, time)) stepDue = time
-      if (stepDue !== undefined && (!this.isDirected || this.isCut || time - stepDue > STEP_WAITS_MS)) {
-        stepDue = undefined
-        refine()
-      }
+      // Only frames without a pause tell how fast the screen draws; and none while a step waits: it is not drawn yet.
+      if (stepDue === undefined && this.governor.judge(time - last, time)) stepDue = time
       // A slow screen still moves at the right pace: only a long pause, as in a hidden tab, is cut short.
       const [seconds, delta] = [time / 1000, Math.max(0, Math.min(0.25, (time - last) / 1000))]
       last = time
@@ -567,6 +567,12 @@ export class World {
       for (const onFrame of this.kept.frames) calls.push(onFrame)
       for (const onFrame of this.view.frames) calls.push(onFrame)
       for (let nth = 0; nth < calls.length; nth++) calls[nth](seconds, delta)
+      // A step is taken at once in the player's hands; under the director at the next cut, which he has just told of, behind the dip to black.
+      if (stepDue !== undefined && (!this.isDirected || this.isCut || time - stepDue > STEP_WAITS_MS)) {
+        stepDue = undefined
+        refine()
+        this.governor.forget()
+      }
       this.turn(delta)
       // During a journey the camera is ours: the controls would hold it within the player's zoom limits.
       if (this.controls.enabled) this.controls.update(delta)
@@ -961,9 +967,15 @@ export class World {
     this.lookAt(target, distance)
   }
 
-  /** The director hands the camera back where it is: the player moves and zooms from there. */
-  handBack() {
+  /** Whether the press under way has already done its work, as taking the camera back from the director: let go, it clicks nothing. */
+  private isPressSpent = false
+  /**
+   * The director hands the camera back where it is: the player moves and zooms from there. `byPress` when a press on the
+   * map asked for it: the same press may drag the map, but opens nothing of what the film happened to show under it.
+   */
+  handBack(byPress = false) {
     if (!this.isDirected) return
+    this.isPressSpent = byPress
     this.isDirected = false
     this.isStaged = false
     this.bearing.copy(this.camera.position).sub(this.controls.target).normalize()
@@ -1266,13 +1278,15 @@ export class World {
       // A press that began elsewhere is over.
       if (event.isPrimary) pressedName = undefined
     })
-    canvas.addEventListener('pointercancel', () => (pressedName = undefined))
+    canvas.addEventListener('pointercancel', () => ((pressedName = undefined), (this.isPressSpent = false)))
     canvas.addEventListener('pointerup', (event) => {
       const moved = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y)
       // Only the first finger down can click, and a second finger moves where the press began: a pinch never clicks.
       const name = pressedName
       pressedName = undefined
-      if (moved >= 8 || !event.isPrimary) return this.forgetPointer()
+      const isSpent = this.isPressSpent
+      this.isPressSpent = false
+      if (moved >= 8 || !event.isPrimary || isSpent) return this.forgetPointer()
       // Pressed on a name, only the main button clicks it; the others never reach what is behind it.
       if (name) return event.button === 0 ? name.click() : undefined
       const target = targetAt(event)
