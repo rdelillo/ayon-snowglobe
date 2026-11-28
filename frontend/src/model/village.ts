@@ -29,6 +29,9 @@ export interface Publish {
   machine: string | null
   /** Whether the version is part of a review session. */
   inReview: boolean
+  /** Whether AYON keeps a picture of its own for it, and whether anything was put up for review with it; unknown where AYON does not say. */
+  hasThumbnail?: boolean
+  hasReviewables?: boolean
   /** The other task types whose work was loaded to make this version, as AYON's links tell. */
   inputs: string[]
 }

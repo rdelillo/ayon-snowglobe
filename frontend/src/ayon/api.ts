@@ -243,10 +243,13 @@ async function imageAt(session: Session, project: string, path: string): Promise
   return createImageBitmap(await response.blob())
 }
 
-/** A version's own thumbnail; else the picture of what was put up for review, its first reviewable; else none. */
-export async function fetchThumbnail(session: Session, project: string, id: string): Promise<ImageBitmap | null> {
-  const own = await imageAt(session, project, `versions/${id}/thumbnail?placeholder=none`)
-  if (own) return own
+/**
+ * A version's own thumbnail; else the picture of what was put up for review, its first reviewable; else none. What AYON
+ * already said the version does not have is not asked for: most versions then cost no request, and no refusal.
+ */
+export async function fetchThumbnail(session: Session, project: string, { id, hasThumbnail, hasReviewables }: Pick<Publish, 'id' | 'hasThumbnail' | 'hasReviewables'>): Promise<ImageBitmap | null> {
+  const own = hasThumbnail === false ? null : await imageAt(session, project, `versions/${id}/thumbnail?placeholder=none`)
+  if (own || hasReviewables === false) return own
   const reviewables = await fetch(`/api/projects/${project}/versions/${id}/reviewables`, { headers: { Authorization: `Bearer ${session.accessToken}` } })
     .then((response) => (response.ok ? response.json() : { reviewables: [] }))
     .then((answer: { reviewables?: { fileId: string }[] }) => answer.reviewables ?? [])
@@ -279,20 +282,29 @@ interface VersionNode {
   reviewSessions: { id: string }[]
   task: { taskType: string } | null
   product: { name: string; folder: { id: string; path: string } }
+  /** Whether it has a picture of its own, and reviewables: only where the server can tell (see `PICTURES_TOLD`). */
+  thumbnailId?: string | null
+  hasReviewables?: boolean
 }
+
+/** What says, with each version, whether it has pictures at all. An older server that cannot tell is no longer asked. */
+const PICTURES_TOLD = 'thumbnailId hasReviewables'
+let arePicturesTold = true
 
 /**
  * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
  * A project that publishes more than that in a day shows its 1000 latest versions only.
  */
 async function fetchPublishes(session: Session, project: string, filter: { conditions: object[] }, ids?: string[], most = MOST_PUBLISHES): Promise<Publish[]> {
-  const data = await query<{ project: { versions: { edges: { node: VersionNode }[] } } }>(
-    session,
-    `query ($project: String!, $ids: [String!], $filter: String) {
+  type Answer = { project: { versions: { edges: { node: VersionNode }[] } } }
+  const ask = (pictures: string) =>
+    query<Answer>(
+      session,
+      `query ($project: String!, $ids: [String!], $filter: String) {
       project(name: $project) {
         versions(ids: $ids, filter: $filter, last: ${most}, sortBy: "createdAt") {
           edges { node {
-            id name version author status createdAt attrib
+            id name version author status createdAt attrib ${pictures}
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
             product { name folder { id path } }
@@ -300,9 +312,15 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
         }
       }
     }`,
-    // Heroes are left out by AYON itself: 1000 versions told are 1000 versions, and the count of a cut day is right.
-    { project, ids, filter: JSON.stringify({ conditions: [NOT_HERO, ...filter.conditions] }) },
-  )
+      // Heroes are left out by AYON itself: 1000 versions told are 1000 versions, and the count of a cut day is right.
+      { project, ids, filter: JSON.stringify({ conditions: [NOT_HERO, ...filter.conditions] }) },
+    )
+  const data = await (arePicturesTold ? ask(PICTURES_TOLD) : ask('')).catch((error: Error) => {
+    // A server that does not know these words: asked without them, from now on.
+    if (!arePicturesTold || !/thumbnailId|hasReviewables/.test(error.message)) throw error
+    arePicturesTold = false
+    return ask('')
+  })
   const versions = data.project.versions.edges.map((edge) => edge.node)
   // What a version was made from is a bonus: without it, versions still travel.
   const inputs = await fetchInputs(session, project, versions).catch(() => new Map<string, string[]>())
@@ -317,6 +335,8 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
     publishedAt: Date.parse(node.createdAt),
     machine: node.attrib.machine ?? null,
     inReview: node.reviewSessions.length > 0,
+    hasThumbnail: node.thumbnailId === undefined ? undefined : !!node.thumbnailId,
+    hasReviewables: node.hasReviewables,
     inputs: inputs.get(node.id) ?? [],
   }))
 }

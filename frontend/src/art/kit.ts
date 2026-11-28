@@ -173,6 +173,8 @@ export class Crowd {
       })
       copies.castShadow = this.castsShadows
       copies.receiveShadow = true
+      // A crowd itself never moves, only its copies are placed: where it stands is not worked out again at each picture.
+      copies.matrixAutoUpdate = false
       this.built.set(key, copies)
       group.add(copies)
     }

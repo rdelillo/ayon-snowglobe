@@ -22,7 +22,7 @@ import { carryIn, showArrival, showFate, stringCables, type Setting } from './li
 import { ANNEXES, Growth } from './growth'
 import { heatFor } from '../model/growth'
 import { Projection } from './screen'
-import { Easels, plaqueOf } from './pictures'
+import { Easels, forgetCards, plaqueOf } from './pictures'
 import { hostName, hostsByTask } from '../model/hosts'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
@@ -147,6 +147,8 @@ const [PLAQUE_OUT, PLAQUE_ASIDE] = [1.12, 1.02]
 const MOST_APPS = 2
 /** The middle of the review's screen is this high over the plaza. */
 const SCREEN_HEIGHT = 1.7
+/** The pictures of this many versions are kept at most, the latest asked for. */
+const PICTURES_KEPT = 96
 /** What AYON's server has of the studio, asked once a page. */
 let branding: Promise<Branding> | undefined
 const brandingOf = (session: Session) => (branding ??= fetchBranding(session))
@@ -689,7 +691,7 @@ export class VillageLife {
     if (!ask) {
       // Without a picture of its own, the picture of its folder, asked once for all its versions.
       const ofFolder = () => this.folderPictureOf(folderId)
-      ask = fetchThumbnail(this.session, this.village.project, id)
+      ask = fetchThumbnail(this.session, this.village.project, publish)
         .then((image) => image ?? ofFolder())
         .then((image) => {
           if (this.hasLeft) {
@@ -706,6 +708,12 @@ export class VillageLife {
           return null
         })
       this.thumbnailAsks.set(id, ask)
+      // On a long busy day the oldest pictures are let go, to be asked again if ever wanted: memory stays level.
+      for (const old of this.thumbnailAsks.keys()) {
+        if (this.thumbnailAsks.size <= PICTURES_KEPT) break
+        this.thumbnailAsks.delete(old)
+        this.thumbnails.delete(old)
+      }
     }
     return ask
   }
@@ -862,6 +870,7 @@ export class VillageLife {
     })
     this.undo.push(
       () => this.easels.dispose(),
+      forgetCards,
       () => this.projection.dispose(),
       () => this.thumbnails.forEach((image) => image?.close()),
     )
