@@ -20,7 +20,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.x'
       - name: Lockfile resolves from the public npm registry only
         run: "! grep '\"resolved\"' package-lock.json | grep -v '\"https://registry.npmjs.org/'"
         working-directory: frontend
