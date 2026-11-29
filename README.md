@@ -27,8 +27,7 @@ Coded with my friend [Claude](https://claude.com/claude-code).
 
 > [!NOTE]
 > Nothing runs on the server: the page reads AYON with the connected user's own session, so everyone
-> sees only what they may access. The only thing it ever writes is a comment typed in a ledger.
-> [What it costs the server](docs/footprint.md).
+> sees only what they may access. [What it costs the server](docs/footprint.md).
 
 ## Contributing
 
