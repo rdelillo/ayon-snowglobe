@@ -38,17 +38,9 @@ clock.
 
 ## Try it
 
-> [!NOTE]
-> Requirements: AYON server 1.17+, Node 22.12+ and Python 3.9+ to build the package.
-
-Build the package, upload `package/snowglobe-<version>.zip` in Studio
-settings > Bundles > Install addons, add `snowglobe` to your bundle, and open a project's
-**Snow Globe** tab.
-
-```sh
-cd frontend && npm ci && cd ..
-python create_package.py
-```
+1. Download `snowglobe-<version>.zip` from the [latest release](../../releases/latest).
+2. Upload it in AYON, under Studio settings > Bundles > Install addons, and add it to your bundle.
+3. Open a project's **Snow Globe** tab.
 
 > [!IMPORTANT]
 > There is nothing to set up. The snow globe reads your pipeline from what AYON already records:
@@ -63,16 +55,18 @@ python create_package.py
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) sets up a local AYON with a fake studio publishing away;
-[AGENTS.md](AGENTS.md) maps the code for people and coding agents alike.
+Pull requests are welcome, from people and from coding agents alike. `main` is protected: every
+change goes through a pull request, with CI green and a review. [CONTRIBUTING.md](CONTRIBUTING.md)
+sets up a local AYON with a fake studio publishing away.
 
 > [!TIP]
 > Working with a coding agent? Point it at [AGENTS.md](AGENTS.md) first: commands, layout,
 > vocabulary and the invariants not to break.
 
-## Credits and licence
+## Credits
 
-[Apache License 2.0](LICENSE). Built on [three.js](https://threejs.org) (MIT), the
-[KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon) by Kay Lousberg
-(CC0), and buildings generated with [Hyper3D Rodin](https://hyper3d.ai); see [NOTICE](NOTICE).
+- [three.js](https://threejs.org) (MIT), bundled in the page.
+- [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon) by Kay Lousberg (CC0): the ground, trees and props.
+- [Hyper3D Rodin](https://hyper3d.ai): the workshops and the buildings of the plaza, generated for this project.
+
 Snow Globe is an independent addon, not affiliated with Ynput.

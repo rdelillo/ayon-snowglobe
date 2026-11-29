@@ -1,10 +1,14 @@
 # Contributing
 
-Thank you for looking at Snow Globe. Issues and pull requests are welcome.
+Thank you for looking at Snow Globe. Issues and pull requests are welcome, whether a person or a
+coding agent wrote them: point an agent at [AGENTS.md](AGENTS.md) first.
+
+`main` is protected: nothing is pushed to it directly. Every change is a pull request that needs CI
+green and an approving review from a maintainer before it is merged.
 
 ## Set up
 
-Node 22.12+ (CI runs 24, see `.nvmrc`) and Python 3.9+.
+Node 22.12+ (CI runs 24, see `.nvmrc`) and Python 3.9+, to build the package yourself.
 
 ```sh
 cd frontend
@@ -40,6 +44,11 @@ The simulator refuses to run against a server that is not local.
 - If the page makes a new request to AYON, say so in `docs/footprint.md`.
 
 [AGENTS.md](AGENTS.md) has the map of the code, the vocabulary and the invariants.
+
+## Releasing
+
+Push a tag `v<version>` matching `package.py`: the release workflow builds `snowglobe-<version>.zip`
+and attaches it to a GitHub release.
 
 ## Licence
 
