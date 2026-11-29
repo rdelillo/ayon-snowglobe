@@ -25,12 +25,6 @@ Coded with my friend [Claude](https://claude.com/claude-code).
 2. Upload it in AYON, under Studio settings > Bundles > Install addons, and add it to your bundle.
 3. Open a project's **Snow Globe** tab.
 
-> [!IMPORTANT]
-> There is nothing to set up. The snow globe reads your pipeline from what AYON already records:
-> ingests come from the Tray Publisher or an editorial application, deliveries from AYON's Batch
-> Delivery, retakes from your statuses, farm renders from the machine's name.
-> [How it reads your pipeline](docs/usage.md).
-
 > [!NOTE]
 > Nothing runs on the server: the page reads AYON with the connected user's own session, so everyone
 > sees only what they may access. The only thing it ever writes is a comment typed in a ledger.
