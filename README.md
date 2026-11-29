@@ -43,4 +43,4 @@ Issues and pull requests are welcome, from people and from coding agents alike ð
 - [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon) by Kay Lousberg (CC0): the ground, trees and props.
 - [Hyper3D Rodin](https://hyper3d.ai): the workshops and the buildings of the plaza, generated for this project.
 
-Snow Globe is an independent addon, not affiliated with Ynput.
+*Snow Globe is an independent addon, not affiliated with [Ynput](https://ynput.io).*
