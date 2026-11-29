@@ -19,25 +19,6 @@ Coded with my friend [Claude](https://claude.com/claude-code).
 | --- | --- | --- |
 | ![Boxes on their way, the review screen, the news](docs/images/live.jpg) | ![Lanterns and lit windows at night](docs/images/night.jpg) | ![The ledger of the Animation workshop](docs/images/ledger.jpg) |
 
-## What you see
-
-| In AYON | In the snow globe |
-| --- | --- |
-| A department (task type) | A **workshop** flagged in its colour, growing as it publishes |
-| A version is published | A box leaves the workshop for the plaza: by cart, raft or zipline |
-| Ingested (Tray Publisher, editorial), rendered on the farm | The box comes down under a parachute, or flies in under a drone |
-| A version is in review | It plays on the open-air **Review** screen |
-| A version is delivered (Batch Delivery) | The canoe takes it down the river; one sent back goes home in red |
-| Someone is working | A green light on the workshop's sign |
-
-The **Studio** in the middle sums up the project; click any building to open its ledger. Opening the
-tab replays the day so far as a timelapse, then the globe goes live. Day and night follow the real
-clock.
-
-> [!TIP]
-> Press `C` for the cinematic mode: the camera tours the globe on its own, made for a screen on a
-> studio wall. All the keys are in [docs/usage.md](docs/usage.md#keys).
-
 ## Try it
 
 1. Download `snowglobe-<version>.zip` from the [latest release](../../releases/latest).
