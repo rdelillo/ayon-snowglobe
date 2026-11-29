@@ -15,8 +15,20 @@ cd ..
 python create_package.py
 ```
 
-To see your change, install the addon into a local [ayon-docker](https://github.com/ynput/ayon-docker)
-and feed it with the simulator: see "Develop against a local AYON" in the [README](README.md).
+## See your change, with a fake studio
+
+With [ayon-docker](https://github.com/ynput/ayon-docker) checked out beside this repository and
+[uv](https://docs.astral.sh/uv/) installed (it fetches Python 3.10+ and the simulator's one dependency):
+
+```sh
+cp .env.example .env                                           # then set a service user's key in it
+python create_package.py --install-dir ../ayon-docker/addons   # build and install; restart the server if server/ changed
+uv run --env-file .env tools/simulate.py seed                  # fake users and projects, and the addon's settings
+uv run --env-file .env tools/simulate.py run                   # fake artists publishing, until Ctrl+C
+uv run --env-file .env tools/simulate.py clean                 # delete what seed created
+```
+
+The simulator refuses to run against a server that is not local.
 
 ## Before you open a pull request
 
