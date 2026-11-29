@@ -123,7 +123,7 @@ Use these words, in code and in the interface.
   `localStorage['snowglobe-quality']`, forces a tier (`plain`: no lens; `none`: the "cannot draw"
   message). `F` shows the plate: frames per second, points per pixel, step. Every step must keep the look.
 - **Browser memory**: all keys start with `snowglobe-` (`-seen`, `-quality`, `-light`, `-snowfall`,
-  `-layer`, `-news-hidden`, `-cinema`, `-replay-speed`); the model cache is the Cache API store `snowglobe-kit`.
+  `-layer`, `-news-hidden`, `-cinema`, `-replay-speed`, `-no-<picture>`); the model cache is the Cache API store `snowglobe-kit`.
 - **Keys**: `R` replay, arrows along a replay, `Space` whole globe, `I` activity, `N` news, `S` snow,
   `L` light, `C` cinematic, `D` showcase, `F` plate, `/` ledger search, `Esc` close. They are the
   globe's while the pointer is over it, never while typing in a field or with Ctrl/Cmd/Alt.
@@ -132,7 +132,7 @@ Use these words, in code and in the interface.
   longer drawn, and run `python tools/slim_rodin.py` on new ones. Models are named in `art/rodin.ts`
   (`PIECES`) and `model/quarters.ts` (`LANDS`).
 - **Renaming the addon** touches `package.py`, `create_package.py`, `server/`, the path regex in
-  `hud/hud.ts`, `ayon/session.ts` and the `snowglobe-` keys.
+  `hud/hud.ts` and the `snowglobe-` keys.
 - **Secrets**: `.env` is ignored and holds a local service user's key for the simulator. Never
   commit it, print it or put a real value in `.env.example`. The simulator refuses non-local servers.
 

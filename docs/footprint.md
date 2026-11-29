@@ -13,14 +13,17 @@ with the connected user's own session, so everyone sees only the projects they m
   one file of 3.8 MB for the base pack, and one small file per Rodin piece (about 10 MB in all).
   Over HTTPS (or on localhost) the page keeps those files in the browser and asks
   for them again only when the addon is updated; over plain HTTP the browser fetches them again on most visits.
-- Then: 4 requests, 5 when publishes are linked through their workfiles. One of them counts the versions
+- Then: 8 requests, up to 10 when publishes are linked through their workfiles: the project's statuses, the
+  server's version, the day's versions and their links, the 300 latest versions and their links (which workshop
+  feeds which), the workfiles, and a count. The count is of the versions
   each workshop published before the day, without reading any (about 0.1 s for 1200 versions); a day or
   week too long to be told whole asks for that count once more.
 - Live: two or three small requests per batch of publishes, at most every two seconds per open tab.
 - While the tab is open: 1 small request every five minutes for the 200 workfiles saved last (who works where), and
   the picture of each version shown on the review screen, once: its thumbnail, else its reviewable's (1 to 3 requests),
   else its folder's, asked once per folder. A version AYON says has neither is not asked for them.
-- The studio's logo and login picture, for the plaque: asked only when the server's settings name them.
+- The studio's name and the applications' icons: 2 small requests, once per page, then one small picture per
+  application shown. The studio's logo and login picture, for the plaque: asked only when the server's settings name them.
 - Replaying the last day or week: the versions of that span and their links, and the count to date; the project's rules are
   asked once per page.
 - When AYON does not answer: one request per open tab after five seconds, then twice as long after each failure, up to a minute.

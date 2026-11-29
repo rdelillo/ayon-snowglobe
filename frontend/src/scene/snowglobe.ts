@@ -367,7 +367,7 @@ export class SnowGlobeLife {
           this.updateHud()
         }),
       )
-      // Who works where, in which application: the workfiles saved lately, read again every minute.
+      // Who works where, in which application: the workfiles saved lately, read again every five minutes.
       // Only for today, and never for a tab nobody looks at: a session is news of the moment.
       const watch = () => {
         if (this.span !== 'live' || document.hidden) return
