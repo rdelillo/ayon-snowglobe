@@ -168,9 +168,8 @@ let picked = { ids: '', paths: [] as string[] }
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
   if (kind === 'commented') return `A comment on ${publish.name}`
-  const fate = fateOf(publish, rules)
-  if (fate === 'delivered') return `${publish.name} was delivered`
-  if (fate === 'sentBack') return `${publish.name} is sent back for a retake (${publish.status})`
+  // A delivery is one by who published it, not by its status: a new status on it is only told.
+  if (fateOf(publish, rules) === 'sentBack') return `${publish.name} is sent back for a retake (${publish.status})`
   return `${publish.name} is now ${publish.status}`
 }
 
@@ -1310,12 +1309,14 @@ export class SnowGlobeLife {
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
-      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish, this.rules), publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish), picture: () => this.thumbnailOf(publish) })
+      // A delivery left by canoe when it was published: a new status on it does not send the canoe off again.
+      const isSentBack = fateOf(publish, this.rules) === 'sentBack'
+      if (kind === 'statusChanged' && isSentBack) showFate(this.setting, 'sentBack', publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish), picture: () => this.thumbnailOf(publish) })
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
       // A status the project gives no colour raises none.
       const color = this.project.statusColors.get(publish.status)
-      // Not over a box already going back or leaving by canoe: one sign of it is enough.
-      if (kind === 'statusChanged' && color && fateOf(publish, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) {
+      // Not over a box already going back: one sign of it is enough.
+      if (kind === 'statusChanged' && color && !isSentBack && this.roofs.has(publish.taskType ?? '')) {
         this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
       }
       // A comment on a version in review rises as a speech bubble over the review's screen.

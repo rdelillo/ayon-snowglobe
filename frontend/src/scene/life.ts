@@ -365,7 +365,7 @@ export function carryIn({ world, site: { snowGlobe } }: Setting, colors: string[
 }
 
 /**
- * A change of status: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red.
+ * What became of a version: a delivered version leaves the warehouse by canoe, a version sent back returns to its department in red.
  * `traveller`, the version, is what its box answers when pointed at on its way, as any box does.
  */
 export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour, traveller?: Traveller) {
