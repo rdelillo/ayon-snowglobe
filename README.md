@@ -32,7 +32,7 @@ Coded with my friend [Claude](https://claude.com/claude-code).
 ## Contributing
 
 Issues and pull requests are welcome, from people and from coding agents alike 🤖.
-`main` is protected: open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The repo's `main` is protected. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!TIP]
 > Point your agent at [AGENTS.md](AGENTS.md).
