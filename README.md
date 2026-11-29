@@ -13,7 +13,7 @@ Why not?! I could never explain my job to my friends anyway.
 > — Right... and you actually get paid to do that?\
 > — Here, have a snow globe.
 
-Coded with my friend [Claude](https://claude.com/claude-code).
+Proudly vibe-coded with my friend [Claude](https://claude.com/claude-code).
 
 | Live, by day | By night | A workshop's ledger |
 | --- | --- | --- |
