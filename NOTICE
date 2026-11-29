@@ -1,9 +1,12 @@
 Snow Globe, an addon for AYON
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-The 3D models (frontend/src/art/kit.glb, a .glb file in the built page) are from the
+The 3D models of frontend/src/art/kit.glb (a .glb file in the built page) are from the
 KayKit Medieval Hexagon Pack by Kay Lousberg, https://kaylousberg.itch.io/kaykit-medieval-hexagon,
 released under CC0 1.0 Universal.
+
+The 3D models of frontend/src/art/rodin/ (.glb files in the built page) were generated for this
+project with Hyper3D Rodin, https://hyper3d.ai, and slimmed by tools/slim_rodin.py.
 
 The built page (frontend/dist) bundles three.js, https://threejs.org,
 which is distributed under the following license:
