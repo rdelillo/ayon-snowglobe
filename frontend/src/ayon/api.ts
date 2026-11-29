@@ -209,7 +209,6 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
   }))
 }
 
-/** A version's thumbnail, if it has one: one small image, asked once per version shown on the review screen. */
 /** An image AYON keeps, at a path of the project, or none. */
 async function imageAt(session: Session, project: string, path: string): Promise<ImageBitmap | null> {
   const response = await fetch(`/api/projects/${project}/${path}`, { headers: { Authorization: `Bearer ${session.accessToken}` } })
@@ -267,10 +266,6 @@ interface VersionNode {
 const PICTURES_TOLD = 'thumbnailId hasReviewables'
 let arePicturesTold = true
 
-/**
- * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
- * A project that publishes more than that in a day shows its 1000 latest versions only.
- */
 /** The application a version or workfile was saved from, as its data tells: unknown when it does not, or is unreadable. */
 function hostOf(data: string | { host_name?: unknown } | null): string | null {
   try {
@@ -281,6 +276,10 @@ function hostOf(data: string | { host_name?: unknown } | null): string | null {
   }
 }
 
+/**
+ * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
+ * A project that publishes more than that in a day shows its 1000 latest versions only.
+ */
 async function fetchPublishes(session: Session, project: string, filter: { conditions: object[] }, ids?: string[], most = MOST_PUBLISHES): Promise<Publish[]> {
   type Answer = { project: { versions: { edges: { node: VersionNode }[] } } }
   const ask = (pictures: string) =>

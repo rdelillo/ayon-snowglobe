@@ -1,8 +1,7 @@
 /** Who is looking at the snow globe: handed over by the AYON page that embeds us. */
 export interface Session {
   accessToken: string
-  /** The addon as installed on this server: its version shows on the Studio's plate. */
-  addonName: string
+  /** The addon's version as installed on this server: it shows on the Studio's plate. */
   addonVersion: string
   /** The project whose tab this is: its snow globe is shown. */
   projectName: string
@@ -21,10 +20,10 @@ export function waitForSession(): Promise<Session> {
     let shown: string | undefined
     addEventListener('message', (event: MessageEvent) => {
       if (event.origin !== window.location.origin || !event.data?.accessToken || !event.data.projectName) return
-      const { accessToken, addonName, addonVersion, projectName, context } = event.data
+      const { accessToken, addonVersion, projectName, context } = event.data
       if (shown !== undefined && projectName !== shown) return window.location.reload()
       shown = projectName
-      resolve({ accessToken, addonName, addonVersion, projectName })
+      resolve({ accessToken, addonVersion, projectName })
       const ids: string[] = context?.focused?.folders ?? []
       if (ids.join() === focused.join()) return
       focused = ids

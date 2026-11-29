@@ -22,7 +22,7 @@ const SENT_BACK = /retake|reject|redo|change|kick|sent back|revis/i
 /** Statuses that only mean the version was dropped. */
 const DROPPED = /omit|cancel|skip/i
 /** Machine names that say a render farm: render-042, farm-07, deadline-node3, blade12. */
-const FARM = 'farm|render|deadline|blade'
+const FARM = /farm|render|deadline|blade/i
 
 /**
  * The rules of a project, with nothing to set up. Sent back: the statuses for versions named so, else those AYON
@@ -39,7 +39,7 @@ export function rulesOf(statuses: Status[]): Rules {
 export type Arrival = 'road' | 'parachute' | 'harvest'
 
 export function arrivalOf(publish: Pick<Publish, 'machine' | 'host'>): Arrival {
-  if (publish.machine && matches(FARM, publish.machine)) return 'harvest'
+  if (publish.machine && FARM.test(publish.machine)) return 'harvest'
   if (publish.host && INGEST_HOSTS.includes(publish.host)) return 'parachute'
   return 'road'
 }
@@ -51,15 +51,6 @@ export function fateOf(publish: Pick<Publish, 'status' | 'host'>, rules: Rules):
   if (publish.host === DELIVERY_HOST) return 'delivered'
   if (rules.sentBackStatuses.includes(publish.status)) return 'sentBack'
   return 'kept'
-}
-
-/** An empty or invalid expression matches nothing. */
-function matches(expression: string, text: string): boolean {
-  try {
-    return expression !== '' && new RegExp(expression, 'i').test(text)
-  } catch {
-    return false
-  }
 }
 
 /** How the day stands: versions published, those in a review session, sent back, and delivered. */
