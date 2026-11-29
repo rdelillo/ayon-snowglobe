@@ -30,5 +30,7 @@ second and the quality step.
 | `I` `N` `S` | Activity layer, news, snowfall |
 | `L` | Light: the hour's, held to day, or held to night |
 | `C` | Cinematic mode, for a screen on a wall |
+| `D` | Showcase: the camera visits each part of the globe, then shows it whole |
+| `/` | Search the open ledger |
 | `F` | Frames per second and quality step |
 | `Tab` `Enter` `Esc` | Go from sign to sign, open a ledger, close it |

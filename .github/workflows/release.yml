@@ -25,6 +25,9 @@ jobs:
         run: |
           version=$(python -c "import runpy; print(runpy.run_path('package.py')['version'])")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME, but package.py says $version"; exit 1; }
+      - name: Lockfile resolves from the public npm registry only
+        run: "! grep '\"resolved\"' package-lock.json | grep -v '\"https://registry.npmjs.org/'"
+        working-directory: frontend
       - name: Install
         run: npm ci
         working-directory: frontend

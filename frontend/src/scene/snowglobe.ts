@@ -846,9 +846,9 @@ export class SnowGlobeLife {
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)}`
     }, undefined, undefined, () => ({ shapes: [review], height: 2.6 }))
-    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish) === 'parachute' || !this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
+    offer(place.pad.spot, 'Ingest', (publish) => fateOf(publish, this.rules) !== 'delivered' && (arrivalOf(publish) === 'parachute' || !this.setting.site.snowGlobe.departments.has(publish.taskType ?? '')), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish) === 'harvest' && this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
+    offer(place.mill.spot, 'Farm', (publish) => fateOf(publish, this.rules) !== 'delivered' && arrivalOf(publish) === 'harvest' && this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
     // The deliveries: the canoe at its mooring and the boathouse on the bank, one place.
     const { boathouse } = this.setting.site
     for (const hex of [place.dock.spot, place.boathouse]) {
@@ -1289,7 +1289,8 @@ export class SnowGlobeLife {
     const live = fresh.filter((publish) => isLive(publish.publishedAt, Date.now()) && inFolder(publish, this.folders))
     if (live.length) this.lastStirAt = Date.now()
     for (const publish of live) {
-      announce(`${publish.author} published ${publish.name}`, this.showing(publish), undefined, this.lights(publish))
+      const told = fateOf(publish, this.rules) === 'delivered' ? `${publish.name} was delivered` : `${publish.author} published ${publish.name}`
+      announce(told, this.showing(publish), undefined, this.lights(publish))
       // A few version numbers are worth a word.
       const note = versionNote(publish.name)
       if (note) announce(`${publish.name}: ${note}`, this.showing(publish), undefined, this.lights(publish))
