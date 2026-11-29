@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for coding agents (and people) working on Snow Globe, an [AYON](https://ayon.ynput.io) addon
+Guide for coding agents (and people) working on Snow Globe, an [AYON](https://ayon.app/) addon
 (technical name `snowglobe`) that shows a project as a living 3D snow globe. The pitch and the
 user-facing tour are in [README.md](README.md); this file is what you need to change the code safely.
 

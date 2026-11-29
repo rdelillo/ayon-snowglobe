@@ -1,6 +1,6 @@
 # Snow Globe
 
-**Your VFX pipeline, as a living snow globe.** An [AYON](https://ayon.ynput.io) addon.
+**Your VFX pipeline, as a living snow globe.** An [AYON](https://ayon.app/) addon.
 
 ![A project opening as a snow globe, boxes travelling between its workshops](docs/images/hero.webp)
 
