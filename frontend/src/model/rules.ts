@@ -1,36 +1,58 @@
 import type { Publish } from './snowglobe'
 
-/** How a studio's pipeline shows in the snow globe: the addon's settings for the project. */
+/** How a studio's pipeline shows in the snow globe: read from the project itself, see `rulesOf`. */
 export interface Rules {
-  /** A version published from a task of one of these types is an ingest. */
-  ingestTaskTypes: string[]
-  /** A version set to one of these statuses is delivered. */
-  deliveredStatuses: string[]
   /** A version set to one of these statuses is sent back to where it was made. */
   sentBackStatuses: string[]
-  /** Regular expression matching the render farm machines; empty when there is no farm. */
-  farmMachines: string
+}
+
+/** A status as the project defines it: AYON gives each a state, and the entities it applies to (all, when empty). */
+export interface Status {
+  name: string
+  state?: string | null
+  scope?: string[] | null
+}
+
+/** The applications that bring material in from outside: the Tray Publisher, and the editorial ones. */
+export const INGEST_HOSTS = ['traypublisher', 'hiero', 'resolve', 'flame', 'premiere']
+/** The application of AYON's Batch Delivery: each version it publishes is a delivery to the client. */
+export const DELIVERY_HOST = 'batchdelivery'
+/** Statuses whose name says the version came back to be done again. */
+const SENT_BACK = /retake|reject|redo|change|kick|sent back|revis/i
+/** Statuses that only mean the version was dropped. */
+const DROPPED = /omit|cancel|skip/i
+/** Machine names that say a render farm: render-042, farm-07, deadline-node3, blade12. */
+const FARM = 'farm|render|deadline|blade'
+
+/**
+ * The rules of a project, with nothing to set up. Sent back: the statuses for versions named so, else those AYON
+ * calls blocked (On hold, in its default anatomy); a dropped status is not one.
+ */
+export function rulesOf(statuses: Status[]): Rules {
+  const forVersions = statuses.filter(({ name, scope }) => !DROPPED.test(name) && (!scope?.length || scope.includes('version')))
+  const byName = forVersions.filter(({ name }) => SENT_BACK.test(name))
+  return { sentBackStatuses: (byName.length ? byName : forVersions.filter(({ state }) => state === 'blocked')).map(({ name }) => name) }
 }
 
 /** How a new version reaches the Studio. */
 export type Arrival = 'road' | 'parachute' | 'harvest'
 
-export function arrivalOf(publish: Pick<Publish, 'taskType' | 'machine'>, rules: Rules): Arrival {
-  if (publish.machine && matches(rules.farmMachines, publish.machine)) return 'harvest'
-  if (publish.taskType && rules.ingestTaskTypes.includes(publish.taskType)) return 'parachute'
+export function arrivalOf(publish: Pick<Publish, 'machine' | 'host'>): Arrival {
+  if (publish.machine && matches(FARM, publish.machine)) return 'harvest'
+  if (publish.host && INGEST_HOSTS.includes(publish.host)) return 'parachute'
   return 'road'
 }
 
-/** What a change of status means for a version. */
+/** What became of a version: delivered when Batch Delivery published it, sent back by its status. */
 export type Fate = 'delivered' | 'sentBack' | 'kept'
 
-export function fateOf(status: string, rules: Rules): Fate {
-  if (rules.deliveredStatuses.includes(status)) return 'delivered'
-  if (rules.sentBackStatuses.includes(status)) return 'sentBack'
+export function fateOf(publish: Pick<Publish, 'status' | 'host'>, rules: Rules): Fate {
+  if (publish.host === DELIVERY_HOST) return 'delivered'
+  if (rules.sentBackStatuses.includes(publish.status)) return 'sentBack'
   return 'kept'
 }
 
-/** An empty or invalid expression, typed by hand in the settings, matches nothing. */
+/** An empty or invalid expression matches nothing. */
 function matches(expression: string, text: string): boolean {
   try {
     return expression !== '' && new RegExp(expression, 'i').test(text)
@@ -47,8 +69,8 @@ interface Tally {
   delivered: number
 }
 
-export function tallyOf(publishes: Pick<Publish, 'status' | 'inReview'>[], rules: Rules): Tally {
-  const fates = publishes.map((publish) => fateOf(publish.status, rules))
+export function tallyOf(publishes: Pick<Publish, 'status' | 'host' | 'inReview'>[], rules: Rules): Tally {
+  const fates = publishes.map((publish) => fateOf(publish, rules))
   return {
     made: publishes.length,
     inReview: publishes.filter((publish) => publish.inReview).length,

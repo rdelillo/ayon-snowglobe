@@ -1,7 +1,7 @@
 import { loadKit, setSnow } from './art/kit'
 import { loadRodin } from './art/rodin'
 import { fetchProject } from './ayon/api'
-import { isViewer, waitForSession } from './ayon/session'
+import { waitForSession } from './ayon/session'
 import { offerCinema, offerLight, offerSnow, showWelcome } from './hud/hud'
 import { hourOf } from './model/time'
 import type { Span } from './model/span'
@@ -126,9 +126,7 @@ async function start() {
 }
 
 start().catch((error: Error) => {
-  // Refused, from viewer.py: the key it was given is the likely cause.
-  const hint = isViewer && /40[13]/.test(error.message) ? ' (check the API key given to viewer.py)' : ''
-  document.querySelector('#loading span')!.textContent = error.message === NO_DRAWING ? NO_DRAWING : `The snow globe could not load: ${error.message}${hint}`
+  document.querySelector('#loading span')!.textContent = error.message === NO_DRAWING ? NO_DRAWING : `The snow globe could not load: ${error.message}`
   // Nothing is loading any more: the wheel stops.
   document.getElementById('loading')!.classList.add('failed')
 })

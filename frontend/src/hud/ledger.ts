@@ -10,7 +10,6 @@ interface LedgerActions {
   /** A picture of the place the ledger is of, at its head: a version picked shows its own thumbnail there, when AYON has one. */
   picture: HTMLCanvasElement
   /** Comment on a version; rejects when AYON refuses. */
-  /** Sends a comment on a version; none when the page only reads, as from viewer.py. */
   comment?: (publish: Publish, text: string) => Promise<void>
   onClose: () => void
   /** The colour the project gives a status, if any: a dot of it before the status, as in AYON. */

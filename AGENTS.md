@@ -18,13 +18,11 @@ All verified on Node 24 and Python 3.9, from a fresh clone.
 | Build and install into a local AYON | repo root | `python create_package.py --install-dir ../ayon-docker/addons` |
 | Restart the local AYON (only if `server/` changed) | `../ayon-docker` | `docker compose restart server` |
 | Fake studio | repo root | `uv run --env-file .env tools/simulate.py seed` then `run`; `clean` to undo |
-| Standalone viewer | repo root | `python viewer.py` |
-| Python syntax check | repo root | `python -m compileall -q server tools viewer.py create_package.py package.py` |
+| Python syntax check | repo root | `python -m compileall -q server tools create_package.py package.py` |
 
 A change is done when typecheck is clean, the tests pass and `python create_package.py` builds.
 
-There is no useful `vite dev` loop: the page needs a session, which AYON posts to its iframe (or
-`viewer.py` serves). To see a change, build and install, then reload
+There is no useful `vite dev` loop: the page needs a session, which AYON posts to its iframe. To see a change, build and install, then reload
 `http://localhost:5000/projects/<project>/addon/snowglobe`. Front-end-only changes need no server restart.
 
 ## Layout
@@ -34,8 +32,7 @@ Data flows one way: `ayon/` reads AYON, `model/` decides, `scene/` and `hud/` sh
 ```
 package.py              name, title, version, minimum AYON server version
 create_package.py       builds frontend/dist and zips server/ + dist + package.py + LICENSE + NOTICE
-server/                 __init__.py: the project tab (scope "project", AYON's hierarchy beside it); settings.py: the 4 settings
-viewer.py               standalone read-only relay viewer, standard library only
+server/                 __init__.py: the project tab (scope "project", AYON's hierarchy beside it); no settings
 tools/simulate.py       fake studio for a LOCAL server (uv script; ayon-python-api)
 tools/pack_kit.py       packs the KayKit models into frontend/src/art/kit.glb
 tools/slim_rodin.py     slims every new frontend/src/art/rodin/*.glb; no dependency
@@ -46,11 +43,11 @@ frontend/src/
   ayon/   session.ts    the session AYON posts to the iframe; the folders picked in its hierarchy
           api.ts        every request to AYON (GraphQL and REST), as the connected user
           live.ts       the websocket of live events, with retries
-          follow.ts     keeps a SnowGlobe up to date: live events, or polling under viewer.py
+          follow.ts     keeps a SnowGlobe up to date: from live events
   model/                pure rules, no three.js, no DOM, no network; each has its .test.ts
           snowglobe.ts  SnowGlobe, Publish, Department: the data everything else reads
           layout.ts     where everything stands, on a hexagon map, from the project's name (deterministic)
-          rules.ts      the addon's settings applied: arrival (cart, parachute, farm) and fate (delivered, sent back)
+          rules.ts      the pipeline read from AYON: arrival by host and machine (cart, parachute, farm), fate (Batch Delivery, sent back)
           time.ts span.ts light.ts weather.ts season.ts   the replay, the spans, the light, rain, seasons
           quality.ts    quality tiers and the governor that steps down and up
           quarters.ts growth.ts sessions.ts hosts.ts moments.ts view.ts eggs.ts
@@ -73,7 +70,7 @@ frontend/src/
           rodin.ts      the Rodin pieces, sized and named to replace the pack's models
           figures.ts    figures made in code (people, boxes, lanterns) and shared materials
           kit.glb, rodin/*.glb   binary assets
-docs/                   footprint.md, viewer.md, images/
+docs/                   footprint.md, usage.md, images/
 ```
 
 ## Vocabulary
@@ -104,7 +101,7 @@ Use these words, in code and in the interface.
 - HUD look: dark warm glass, pale text, thin lines; brass `#d9b25f` (`--accent`) only for what is on,
   orange `#e8641c` only for what is live, brick red for what is sent back. The variables are at the
   top of `frontend/src/hud/hud.css`. No native AYON components: it looks like a game.
-- Python: standard library only in `viewer.py`, `create_package.py` and `tools/slim_rodin.py`, which must
+- Python: standard library only in `create_package.py` and `tools/slim_rodin.py`, which must
   run on Python 3.9. `tools/simulate.py` is a uv script (3.10+). `server/` runs inside AYON's own Python.
 - Commits: one logical change each, a message that says what changed for the person looking at the globe.
 
@@ -114,9 +111,9 @@ Use these words, in code and in the interface.
   `.gitattributes` normalises text and marks `.glb` and images binary. Keep a file's line endings when editing it.
 - **TypeScript 7 is the native compiler**: there is a `tsc` binary and no JavaScript API. Tools that
   import `typescript` (typescript-eslint, ts-node, some vite plugins) do not work; do not add them.
-- **Nothing runs on the server.** `server/` only declares the tab and the settings. Every read is
+- **Nothing runs on the server.** `server/` only declares the tab; there are no settings, by design: `model/rules.ts` reads the pipeline from the project. Every read is
   made by the page with the user's own session; keep [docs/footprint.md](docs/footprint.md) true when adding a request.
-- **Read-only, except comments**: the only write is a comment posted from a ledger. `viewer.py` refuses every write.
+- **Read-only, except comments**: the only write is a comment posted from a ledger.
 - **Folder selection narrows everything**: the folders picked in AYON's hierarchy (posted to the iframe
   as `context.focused.folders`) filter what is shown. Deliveries, like every count and ledger, only
   hold versions under the selected folders.

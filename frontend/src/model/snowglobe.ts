@@ -27,6 +27,8 @@ export interface Publish {
   publishedAt: number
   /** The computer the version was published from, when AYON knows it. */
   machine: string | null
+  /** The application it was published from, as AYON names it (maya, traypublisher, batchdelivery...), when AYON knows it. */
+  host?: string | null
   /** Whether the version is part of a review session. */
   inReview: boolean
   /** Whether AYON keeps a picture of its own for it, and whether anything was put up for review with it; unknown where AYON does not say. */

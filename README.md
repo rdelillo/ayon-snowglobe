@@ -8,14 +8,8 @@ version a wrapped box you watch travel through the snow, live.
 
 ## Why
 
-For years I couldn't explain my job to my friends. "I work on the VFX pipeline" got polite nods.
-What I really do is plumbing: virtual pipes that carry images from one department to the next, so
-that a model becomes a rig, then an animation, a render, and one day a shot on a cinema screen. And
-somehow, perfectly sane studios pay me to do it.
-
-So I built my friends a snow globe. Now I just turn the screen around: there, the modellers' box
-rolling to the riggers. There, a shot on the review screen. There, the canoe taking the day's
-deliveries down the river to the client.
+I could never explain my job to my friends. A VFX pipeline is basically plumbing for pretty
+pictures, and somehow people pay me to do it. So I made them a snow globe.
 
 Coded with my friend [Claude](https://claude.com/claude-code).
 
@@ -29,20 +23,25 @@ Coded with my friend [Claude](https://claude.com/claude-code).
 | --- | --- |
 | A department (task type) | A **workshop** flagged in its colour, growing as it publishes |
 | A version is published | A box leaves the workshop for the plaza: by cart, raft or zipline |
-| Ingest, render farm | The box comes down under a parachute, or flies in under a drone |
+| Ingested (Tray Publisher, editorial), rendered on the farm | The box comes down under a parachute, or flies in under a drone |
 | A version is in review | It plays on the open-air **Review** screen |
-| A version is delivered | The canoe takes it down the river; one sent back goes home in red |
+| A version is delivered (Batch Delivery) | The canoe takes it down the river; one sent back goes home in red |
 | Someone is working | A green light on the workshop's sign |
 
 The **Studio** in the middle sums up the project; click any building to open its ledger. Opening the
 tab replays the day so far as a timelapse, then the globe goes live. Day and night follow the real
-clock. `C` turns on the cinematic mode, for a screen on a wall.
+clock.
+
+> [!TIP]
+> Press `C` for the cinematic mode: the camera tours the globe on its own, made for a screen on a
+> studio wall. All the keys are in [docs/usage.md](docs/usage.md#keys).
 
 ## Try it
 
-Requirements: AYON server 1.17+, Node 22.12+, Python 3.9+.
+> [!NOTE]
+> Requirements: AYON server 1.17+, Node 22.12+ and Python 3.9+ to build the package.
 
-**Install it in AYON**: build the package, upload `package/snowglobe-<version>.zip` in Studio
+Build the package, upload `package/snowglobe-<version>.zip` in Studio
 settings > Bundles > Install addons, add `snowglobe` to your bundle, and open a project's
 **Snow Globe** tab.
 
@@ -51,17 +50,25 @@ cd frontend && npm ci && cd ..
 python create_package.py
 ```
 
-**Or just watch a server, read-only**, with nothing installed on it: `python viewer.py` serves the
-page on http://localhost:5180 and you log in on AYON's own page ([details](docs/viewer.md)).
+> [!IMPORTANT]
+> There is nothing to set up. The snow globe reads your pipeline from what AYON already records:
+> ingests come from the Tray Publisher or an editorial application, deliveries from AYON's Batch
+> Delivery, retakes from your statuses, farm renders from the machine's name.
+> [How it reads your pipeline](docs/usage.md).
 
-Nothing runs on the server: the page reads AYON with the connected user's own session, so everyone
-sees only what they may access ([what it costs](docs/footprint.md)). Statuses and task types are
-mapped in the addon's [settings](docs/settings.md), which also lists the keys.
+> [!NOTE]
+> Nothing runs on the server: the page reads AYON with the connected user's own session, so everyone
+> sees only what they may access. The only thing it ever writes is a comment typed in a ledger.
+> [What it costs the server](docs/footprint.md).
 
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) sets up a local AYON with a fake studio publishing away;
 [AGENTS.md](AGENTS.md) maps the code for people and coding agents alike.
+
+> [!TIP]
+> Working with a coding agent? Point it at [AGENTS.md](AGENTS.md) first: commands, layout,
+> vocabulary and the invariants not to break.
 
 ## Credits and licence
 

@@ -69,7 +69,7 @@ const SESSIONS_MS = 5 * 60_000
 const LEDGER_PX = 452
 const ledgerShare = () => Math.min(0.6, LEDGER_PX / Math.max(1, innerWidth))
 /** Before the project's rules are known, nothing counts as delivered or sent back. */
-const NO_RULES: Rules = { ingestTaskTypes: [], deliveredStatuses: [], sentBackStatuses: [], farmMachines: '' }
+const NO_RULES: Rules = { sentBackStatuses: [] }
 
 /** The end of the minute a moment lies in: what a clock showing that minute has seen. */
 const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
@@ -168,7 +168,7 @@ let picked = { ids: '', paths: [] as string[] }
 /** What to tell about something that just happened to a version. */
 function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
   if (kind === 'commented') return `A comment on ${publish.name}`
-  const fate = fateOf(publish.status, rules)
+  const fate = fateOf(publish, rules)
   if (fate === 'delivered') return `${publish.name} was delivered`
   if (fate === 'sentBack') return `${publish.name} is sent back for a retake (${publish.status})`
   return `${publish.name} is now ${publish.status}`
@@ -576,8 +576,8 @@ export class SnowGlobeLife {
         ? []
         : [
             { label: 'In review', holds: (publish: Publish) => publish.inReview },
-            { label: 'Retakes', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'sentBack' },
-            { label: 'Delivered', holds: (publish: Publish) => fateOf(publish.status, this.rules) === 'delivered' },
+            { label: 'Retakes', holds: (publish: Publish) => fateOf(publish, this.rules) === 'sentBack' },
+            { label: 'Delivered', holds: (publish: Publish) => fateOf(publish, this.rules) === 'delivered' },
           ]
       fillLedger(`${title} · ${this.counted(listed.length)} ${this.words}${this.where()}`, listed, sorts, isPlace ? (title === STUDIO ? this.summaryOf(listed) : this.overviewOf(title, listed, isWorkshop)) : undefined)
     }
@@ -626,7 +626,7 @@ export class SnowGlobeLife {
       ...(this.areFatesTold
         ? [
             { value: count((publish) => publish.inReview), label: 'in review' },
-            { value: count((publish) => fateOf(publish.status, this.rules) === 'sentBack'), label: 'retakes', tone: 'red' as const },
+            { value: count((publish) => fateOf(publish, this.rules) === 'sentBack'), label: 'retakes', tone: 'red' as const },
           ]
         : []),
     ]
@@ -789,9 +789,8 @@ export class SnowGlobeLife {
     this.ledger = { title, holds, isPlace, isWorkshop }
     openLedger({
       picture: this.world.portrait(at),
-      // From viewer.py, AYON's pages are on the remote server, and nothing is written.
-      pageOf: (publish) => `${session.remote ?? ''}${versionPage(snowGlobe.project, publish.id)}`,
-      comment: session.remote ? undefined : (publish, text) => postComment(session, snowGlobe.project, publish.id, text),
+      pageOf: (publish) => versionPage(snowGlobe.project, publish.id),
+      comment: (publish, text) => postComment(session, snowGlobe.project, publish.id, text),
       onClose: () => {
         this.ledger = undefined
         this.world.gild([])
@@ -848,13 +847,13 @@ export class SnowGlobeLife {
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)}`
     }, undefined, undefined, () => ({ shapes: [review], height: 2.6 }))
-    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
+    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish) === 'parachute' || !this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish) === 'harvest' && this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
     // The deliveries: the canoe at its mooring and the boathouse on the bank, one place.
     const { boathouse } = this.setting.site
     for (const hex of [place.dock.spot, place.boathouse]) {
-      offer(hex, 'Deliveries', (publish) => fateOf(publish.status, this.rules) === 'delivered', (count) => `Deliveries · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [boathouse], height: hex === place.boathouse ? heightOf(boathouse.name) : undefined }))
+      offer(hex, 'Deliveries', (publish) => fateOf(publish, this.rules) === 'delivered', (count) => `Deliveries · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [boathouse], height: hex === place.boathouse ? heightOf(boathouse.name) : undefined }))
     }
     this.projection = new Projection(world, place)
     this.easels = new Easels(world)
@@ -1195,7 +1194,7 @@ export class SnowGlobeLife {
       const ofIt = publishes.filter((publish) => publish.taskType === taskType)
       const made = ofIt.length
       // What was sent back, or is in review, is told once the day's fates are known: during a replay, not yet.
-      const sentBack = isOver ? ofIt.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack').length : 0
+      const sentBack = isOver ? ofIt.filter((publish) => fateOf(publish, this.rules) === 'sentBack').length : 0
       const inReview = isOver ? ofIt.filter((publish) => publish.inReview).length : 0
       const value = layer === 'sentBack' ? sentBack : layer === 'review' ? inReview : made
       const heat = heatFor(made, SPANS[this.span].days)
@@ -1311,12 +1310,12 @@ export class SnowGlobeLife {
       // A hidden tab shows nothing; a version that just arrived is already on its way in.
       if (document.hidden || fresh.includes(publish)) continue
       announce(newsOf(kind, publish, this.rules), this.showing(publish), undefined, this.lights(publish))
-      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish.status, this.rules), publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish), picture: () => this.thumbnailOf(publish) })
+      if (kind === 'statusChanged') showFate(this.setting, fateOf(publish, this.rules), publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish), picture: () => this.thumbnailOf(publish) })
       // Any new status rises over its workshop as a small flag of its colour in AYON: what became of the work, at a glance.
       // A status the project gives no colour raises none.
       const color = this.project.statusColors.get(publish.status)
       // Not over a box already going back or leaving by canoe: one sign of it is enough.
-      if (kind === 'statusChanged' && color && fateOf(publish.status, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) {
+      if (kind === 'statusChanged' && color && fateOf(publish, this.rules) === 'kept' && this.roofs.has(publish.taskType ?? '')) {
         this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
       }
       // A comment on a version in review rises as a speech bubble over the review's screen.
@@ -1418,7 +1417,7 @@ export class SnowGlobeLife {
     if (!isDue) return this.tellFates()
     const { publishes } = this.inView
     const { delivered } = tallyOf(publishes, this.rules)
-    const sentBack = publishes.filter((publish) => fateOf(publish.status, this.rules) === 'sentBack')
+    const sentBack = publishes.filter((publish) => fateOf(publish, this.rules) === 'sentBack')
     const sentBackFrom = [...new Set(sentBack.map((publish) => publish.taskType))].filter((taskType) => this.signs.has(taskType ?? ''))
     sentBackFrom.forEach((taskType, nth) => this.world.after(nth * VERDICT_MS, () => showFate(this.setting, 'sentBack', taskType, this.harbour)))
     // The canoe leaves once the verdict is played; then the signs tell it.
@@ -1484,8 +1483,8 @@ export class SnowGlobeLife {
     const dateOf = (time: number) => new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
     /** A box of the history leaves its workshop as a version of the day would: on its road, its raft, its parachute. */
     const walk = (taskType: string, count: number) => {
-      const version = { taskType, machine: null, inputs: [], name: `${taskType} · version ${count}` }
-      showArrival(this.setting, arrivalOf(version, this.rules), version, true, () => {})
+      const version = { taskType, machine: null, host: null, inputs: [], name: `${taskType} · version ${count}` }
+      showArrival(this.setting, arrivalOf(version), version, true, () => {})
     }
     /** The snow globe up to its first `upTo` moments; those newly passed while it plays are seen happening. */
     const reach = (upTo: number, isSeen: boolean) => {
@@ -1646,7 +1645,12 @@ export class SnowGlobeLife {
     // Whatever goes wrong setting it off, the version is counted in: a replay must end.
     try {
       const about = { about: [publish.folderPath, publish.taskType].filter(Boolean).join(' · '), picture: () => this.thumbnailOf(publish), card: () => this.pictureOf(publish) }
-      showArrival(this.setting, arrivalOf(publish, this.rules), publish, isReplayed, () => arrive(!isReplayed, true), this.showing(publish), about)
+      // A delivery made by Batch Delivery leaves by canoe at once; a replay's deliveries leave together at its end.
+      if (fateOf(publish, this.rules) === 'delivered') {
+        if (!isReplayed) showFate(this.setting, 'delivered', publish.taskType, this.harbour, { name: publish.name, onOpen: this.showing(publish), picture: () => this.thumbnailOf(publish) })
+        return arrive(false)
+      }
+      showArrival(this.setting, arrivalOf(publish), publish, isReplayed, () => arrive(!isReplayed, true), this.showing(publish), about)
     } catch (error) {
       console.error(error)
       arrive(false)

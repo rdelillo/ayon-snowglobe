@@ -18,8 +18,6 @@ const MOMENTS: Record<string, Change['kind'] | undefined> = {
 const BATCH_MS = 1500
 /** ...but during a burst, a tab asks the server at most once per this delay. */
 const COOLDOWN_MS = 2000
-/** Without live events (viewer.py), the server is asked this often for new versions, and this often for the whole day, which tells new statuses; a little before the newest known, not to miss one. */
-const [POLL_NEW_MS, POLL_ALL_MS, POLL_OVERLAP_MS] = [15_000, 120_000, 60_000]
 /** After a failed request, a tab leaves the server alone for this long, then asks once for the whole day. */
 const [RETRY_MS, MOST_RETRY_MS] = [5000, 60_000]
 
@@ -33,28 +31,13 @@ export interface Change {
   publish: Publish
 }
 
-/** The page the snow globe is shown in: whether it is out of sight, and when it comes back in sight. */
-export interface Page {
-  isHidden: () => boolean
-  /** Call `listener` each time the page comes in or goes out of sight, until the returned function is called. */
-  onSight: (listener: () => void) => () => void
-}
-const THE_PAGE: Page = {
-  isHidden: () => typeof document !== 'undefined' && document.hidden,
-  onSight: (listener) => {
-    if (typeof document === 'undefined') return () => {}
-    document.addEventListener('visibilitychange', listener)
-    return () => document.removeEventListener('visibilitychange', listener)
-  },
-}
-
 /**
  * Keep a snow globe up to date: load its publishes, then follow live events.
  * `onChange` receives the changes one answer from AYON at a time:
  * the whole day first, even when it is empty, then each live batch. `onTrouble` is told each time AYON fails to answer,
  * before it is asked again. Returns a function that stops.
  */
-export function followSnowGlobe(session: Session, snowGlobe: SnowGlobe, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}, page: Page = THE_PAGE): () => void {
+export function followSnowGlobe(session: Session, snowGlobe: SnowGlobe, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}): () => void {
   /** Versions to ask AYON about, with what just happened to each. */
   const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
@@ -126,32 +109,6 @@ export function followSnowGlobe(session: Session, snowGlobe: SnowGlobe, onChange
     const moments = pending.get(id) ?? new Set()
     if (moment) moments.add(moment)
     pending.set(id, moments)
-  }
-
-  // From viewer.py, no live events: the server is asked every so often, lightly for what is new, now and then for all.
-  // Not for a page nobody sees: a remote server is left alone by it, and asked once for all when it is looked at again.
-  if (session.remote) {
-    const newest = () => Math.max(snowGlobe.since, ...snowGlobe.publishes.map((publish) => publish.publishedAt)) - POLL_OVERLAP_MS
-    let isBehind = false
-    const unlessHidden = (ask: () => void) => () => {
-      if (page.isHidden()) isBehind = true
-      else ask()
-    }
-    const light = setInterval(unlessHidden(() => enqueue(async () => record(await fetchPublishesSince(session, snowGlobe.project, newest())))), POLL_NEW_MS)
-    const whole = setInterval(unlessHidden(catchUp), POLL_ALL_MS)
-    const stopWatching = page.onSight(() => {
-      if (page.isHidden() || !isBehind) return
-      isBehind = false
-      catchUp()
-    })
-    catchUp()
-    return () => {
-      stopped = true
-      clearTimeout(retry)
-      clearInterval(light)
-      clearInterval(whole)
-      stopWatching()
-    }
   }
 
   const stopListening = listen(session, snowGlobe.project, [CREATED, STATUS_CHANGED, DELETED, ACTIVITY], {

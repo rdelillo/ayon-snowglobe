@@ -29,15 +29,9 @@ ARTISTS = ["sim_anna", "sim_boris", "sim_chloe", "sim_diego", "sim_emma", "sim_f
 # The browser test user: sees the first two projects only.
 OBSERVER = "snowglobe_artist"
 
-# The simulated pipeline, as the snow globe's settings must describe it (see `configure_snow_globe`).
+# Renders publish from the farm: the snow globe knows it by the machine's name.
 FARM_TASKS = {"Lighting", "Compositing"}
 FARM_MACHINE = "sim-farm-01"
-SNOW_GLOBE_SETTINGS = {
-    "ingest_task_types": ["Edit"],
-    "delivered_statuses": ["Approved"],
-    "sent_back_statuses": ["On hold"],
-    "farm_machines": "^sim-farm",
-}
 
 ASSET_TASKS = ["Modeling", "Rigging", "Lookdev"]
 SHOT_TASKS = ["Layout", "Animation", "Lighting", "Compositing"]
@@ -77,15 +71,6 @@ def seed() -> None:
             groups = api.get_user(user)["data"].get("accessGroups", {})
             api.set_user_access_groups(user, {**groups, project: ["artist"]})
         print(f"{project} ready")
-    configure_snow_globe()
-
-
-def configure_snow_globe() -> None:
-    """Tell the snow globe addon how to read the simulated pipeline."""
-    snow_globe = next((addon for addon in api.get("addons").data["addons"] if addon["name"] == "snowglobe"), None)
-    if snow_globe and snow_globe.get("productionVersion"):
-        api.post(f"addons/snowglobe/{snow_globe['productionVersion']}/settings", **SNOW_GLOBE_SETTINGS)
-        print("snow globe settings set for the simulation")
 
 
 def create_folders(project: str, assets: int, sequences: int, shots: int) -> None:
@@ -135,8 +120,9 @@ APPS = {
 HOSTS = {".ma": "maya", ".blend": "blender", ".spp": "substancepainter", ".hrox": "hiero", ".hip": "houdini", ".nk": "nuke"}
 
 
-def save_workfile(project: str, task: dict) -> None:
-    """Save the task's workfile as its artist, as the application would: one workfile per task and application."""
+def save_workfile(project: str, task: dict) -> str:
+    """Save the task's workfile as its artist, as the application would: one workfile per task and application.
+    Returns the application's name."""
     artist = task["assignees"][0]
     ending = random.choice(APPS[task["taskType"]])
     path = f"{{root[work]}}/{project}/work/{task['id'][:8]}/{task['name']}{ending}"
@@ -148,6 +134,7 @@ def save_workfile(project: str, task: dict) -> None:
         else:
             api.create_workfile_entity(project, path, task["id"], data=data)
     print(f"{artist} saved {project}/{task['name']}{ending}")
+    return HOSTS[ending]
 
 
 # What each department loads to do its work: the pipeline, as links between versions.
@@ -169,7 +156,7 @@ def publish(project: str, task: dict) -> str:
     product_type = PRODUCT_TYPES[task["taskType"]]
     name = f"{product_type}{task['name'].title()}"
 
-    save_workfile(project, task)
+    host = save_workfile(project, task)
     with api.as_username(artist):
         product = api.get_product_by_name(project, name, task["folderId"])
         product_id = product["id"] if product else api.create_product(
@@ -180,7 +167,7 @@ def publish(project: str, task: dict) -> str:
         machine = FARM_MACHINE if task["taskType"] in FARM_TASKS else f"{artist}-pc"
         version_id = api.create_version(
             project, number, product_id, task_id=task["id"], author=artist,
-            status="Pending review", attrib={"machine": machine},
+            status="Pending review", attrib={"machine": machine}, data={"host_name": host},
         )
         api.update_task(project, task["id"], status="In progress")
 
@@ -204,6 +191,27 @@ def review(project: str, version_id: str) -> None:
             body="Looks good!" if approved else "Needs another pass.",
         )
     print(f"{reviewer} {'approved' if approved else 'sent back'} a version in {project}")
+    if approved and random.random() < 0.5:
+        deliver(project, version_id)
+
+
+def deliver(project: str, version_id: str) -> None:
+    """Deliver the version to the client, as AYON's Batch Delivery does: a new version, published by `batchdelivery`."""
+    source = api.get_version_by_id(project, version_id)
+    product = api.get_product_by_id(project, source["productId"])
+    name = f"delivery{product['name'][0].upper()}{product['name'][1:]}"
+    existing = api.get_product_by_name(project, name, product["folderId"])
+    product_id = existing["id"] if existing else api.create_product(project, name, "delivery", product["folderId"])
+    last = api.get_last_version_by_product_id(project, product_id)
+    delivered = api.create_version(
+        project, last["version"] + 1 if last else 1, product_id, task_id=source["taskId"], author=source["author"],
+        status="Approved", data={"host_name": "batchdelivery"},
+    )
+    try:
+        api.create_link(project, "generative", version_id, "version", delivered, "version")
+    except Exception:
+        pass  # A project without the generative link type: the delivery stands without it.
+    print(f"delivered {project}/{name}")
 
 
 def dailies(project: str) -> str:

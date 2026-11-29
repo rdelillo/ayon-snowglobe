@@ -23,7 +23,7 @@ With [ayon-docker](https://github.com/ynput/ayon-docker) checked out beside this
 ```sh
 cp .env.example .env                                           # then set a service user's key in it
 python create_package.py --install-dir ../ayon-docker/addons   # build and install; restart the server if server/ changed
-uv run --env-file .env tools/simulate.py seed                  # fake users and projects, and the addon's settings
+uv run --env-file .env tools/simulate.py seed                  # fake users and projects
 uv run --env-file .env tools/simulate.py run                   # fake artists publishing, until Ctrl+C
 uv run --env-file .env tools/simulate.py clean                 # delete what seed created
 ```

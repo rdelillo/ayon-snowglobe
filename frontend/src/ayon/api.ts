@@ -1,4 +1,4 @@
-import type { Rules } from '../model/rules'
+import { rulesOf, type Rules, type Status } from '../model/rules'
 import type { Workfile } from '../model/sessions'
 import type { Department, Publish } from '../model/snowglobe'
 import { MOST_PUBLISHES } from '../model/snowglobe'
@@ -155,26 +155,10 @@ export async function fetchFolderPaths(session: Session, project: string, ids: s
   return data.project.folders.edges.map(({ node }) => node.path)
 }
 
-/** The addon's settings as it is installed, without changes: those of server/settings.py. */
-const DEFAULT_SETTINGS = { ingest_task_types: ['Edit'], delivered_statuses: ['Delivered'], sent_back_statuses: ['Retake', 'Changes requested', 'Rejected'], farm_machines: '' }
-
-/** The addon's settings for the project. */
+/** How the project's pipeline shows, read from its statuses: nothing to set up. */
 export async function fetchRules(session: Session, project: string): Promise<Rules> {
-  type Settings = {
-    ingest_task_types: string[]
-    delivered_statuses: string[]
-    sent_back_statuses: string[]
-    farm_machines: string
-  }
-  const { addonName, addonVersion } = session
-  // A remote server may not have the addon: its usual settings, then.
-  const settings = session.remote ? DEFAULT_SETTINGS : await request<Settings>(session, `/api/addons/${addonName}/${addonVersion}/settings/${project}`)
-  return {
-    ingestTaskTypes: settings.ingest_task_types,
-    deliveredStatuses: settings.delivered_statuses,
-    sentBackStatuses: settings.sent_back_statuses,
-    farmMachines: settings.farm_machines,
-  }
+  const data = await query<{ project: { statuses: Status[] } }>(session, 'query ($name: String!) { project(name: $name) { statuses { name state scope } } }', { name: project })
+  return rulesOf(data.project.statuses ?? [])
 }
 
 export function fetchPublishesSince(session: Session, project: string, since: number): Promise<Publish[]> {
@@ -215,16 +199,6 @@ export async function fetchWorkfiles(session: Session, project: string): Promise
     }`,
     { project },
   )
-  // AYON gives a workfile's data as JSON text.
-  const hostOf = (data: Node['data']) => {
-    try {
-      const host = (typeof data === 'string' ? JSON.parse(data || '{}') : (data ?? {})).host_name
-      return typeof host === 'string' ? host : null
-    } catch {
-      // Data AYON could not read back: the name of the file still tells the application.
-      return null
-    }
-  }
   return data.project.workfiles.edges.map(({ node }) => ({
     taskType: node.task?.taskType ?? null,
     folderPath: node.task?.folder?.path ?? '',
@@ -278,6 +252,8 @@ interface VersionNode {
   status: string
   createdAt: string
   attrib: { machine?: string }
+  /** What the publish noted, as JSON text or an object depending on the server: its application, as `host_name`. */
+  data: string | { host_name?: unknown } | null
   /** The review sessions, still open, that the version is part of. */
   reviewSessions: { id: string }[]
   task: { taskType: string } | null
@@ -295,6 +271,16 @@ let arePicturesTold = true
  * At most the 1000 latest matching versions: a bound on what one tab can ask of the server.
  * A project that publishes more than that in a day shows its 1000 latest versions only.
  */
+/** The application a version or workfile was saved from, as its data tells: unknown when it does not, or is unreadable. */
+function hostOf(data: string | { host_name?: unknown } | null): string | null {
+  try {
+    const host = (typeof data === 'string' ? JSON.parse(data || '{}') : (data ?? {})).host_name
+    return typeof host === 'string' ? host : null
+  } catch {
+    return null
+  }
+}
+
 async function fetchPublishes(session: Session, project: string, filter: { conditions: object[] }, ids?: string[], most = MOST_PUBLISHES): Promise<Publish[]> {
   type Answer = { project: { versions: { edges: { node: VersionNode }[] } } }
   const ask = (pictures: string) =>
@@ -304,7 +290,7 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
       project(name: $project) {
         versions(ids: $ids, filter: $filter, last: ${most}, sortBy: "createdAt") {
           edges { node {
-            id name version author status createdAt attrib ${pictures}
+            id name version author status createdAt attrib data ${pictures}
             reviewSessions: entityLists(entityListTypes: ["review-session"], visibility: VISIBLE) { id }
             task { taskType }
             product { name folder { id path ${pictures && 'thumbnailId'} } }
@@ -334,6 +320,7 @@ async function fetchPublishes(session: Session, project: string, filter: { condi
     status: node.status,
     publishedAt: Date.parse(node.createdAt),
     machine: node.attrib.machine ?? null,
+    host: hostOf(node.data),
     inReview: node.reviewSessions.length > 0,
     hasThumbnail: node.thumbnailId === undefined ? undefined : !!node.thumbnailId,
     hasReviewables: node.hasReviewables,
@@ -464,8 +451,7 @@ async function studioPicture(name: string, told: string | null | undefined): Pro
 
 /**
  * The studio's name, logo and login picture, AYON's logo, and where the applications' icons are: all from the AYON
- * server itself, nothing from elsewhere. Whatever is missing, or refused (a remote viewer, a user who is no
- * administrator), is simply not there. The studio's pictures are asked for only if the server's settings name them:
+ * server itself, nothing from elsewhere. Whatever is missing, or refused (a user who is no administrator), is simply not there. The studio's pictures are asked for only if the server's settings name them:
  * a server without them is asked nothing, and answers no error.
  */
 export async function fetchBranding(session: Session): Promise<Branding> {

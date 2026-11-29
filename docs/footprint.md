@@ -21,7 +21,6 @@ with the connected user's own session, so everyone sees only the projects they m
   the picture of each version shown on the review screen, once: its thumbnail, else its reviewable's (1 to 3 requests),
   else its folder's, asked once per folder. A version AYON says has neither is not asked for them.
 - The studio's logo and login picture, for the plaque: asked only when the server's settings name them.
-- From viewer.py, a page out of sight asks the remote server nothing; it catches up when it is looked at again.
 - Replaying the last day or week: the versions of that span and their links, and the count to date; the project's rules are
   asked once per page.
 - When AYON does not answer: one request per open tab after five seconds, then twice as long after each failure, up to a minute.
