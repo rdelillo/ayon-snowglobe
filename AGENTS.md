@@ -134,7 +134,7 @@ Use these words, in code and in the interface.
 - **Renaming the addon** touches `package.py`, `create_package.py`, `server/`, the path regex in
   `hud/hud.ts` and the `snowglobe-` keys.
 - **Secrets**: `.env` is ignored and holds a local service user's key for the simulator. Never
-  commit it, print it or put a real value in `.env.example`. The simulator refuses non-local servers.
+  commit or print it. The simulator refuses non-local servers.
 
 ## Checking a visual change
 

@@ -8,7 +8,7 @@ green and an approving review from a maintainer before it is merged.
 
 ## Set up
 
-Node 22.12+ (CI runs 24, see `.nvmrc`) and Python 3.9+, to build the package yourself.
+Node 22.12+ (CI runs 24) and Python 3.9+, to build the package yourself.
 
 ```sh
 cd frontend
@@ -25,7 +25,8 @@ With [ayon-docker](https://github.com/ynput/ayon-docker) checked out beside this
 [uv](https://docs.astral.sh/uv/) installed (it fetches Python 3.10+ and the simulator's one dependency):
 
 ```sh
-cp .env.example .env                                           # then set a service user's key in it
+echo "AYON_SERVER_URL=http://localhost:5000" > .env           # your local server
+echo "AYON_API_KEY=<a service user's key>" >> .env           # Studio settings > Users > add a service user
 python create_package.py --install-dir ../ayon-docker/addons   # build and install; restart the server if server/ changed
 uv run --env-file .env tools/simulate.py seed                  # fake users and projects
 uv run --env-file .env tools/simulate.py run                   # fake artists publishing, until Ctrl+C
