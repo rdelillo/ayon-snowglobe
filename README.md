@@ -41,6 +41,6 @@ The repo's `main` is protected. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - [three.js](https://threejs.org) (MIT), bundled in the page.
 - [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon) by Kay Lousberg (CC0).
-- [Hyper3D Rodin](https://hyper3d.ai): the workshops and the buildings of the plaza, generated for this project.
+- [Hyper3D Rodin](https://hyper3d.ai): custom models generated for this project.
 
 *Snow Globe is an independent addon, not affiliated with [Ynput](https://ynput.io).*
