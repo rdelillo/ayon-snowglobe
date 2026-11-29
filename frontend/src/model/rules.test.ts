@@ -49,14 +49,14 @@ describe('tallyOf', () => {
 })
 
 describe('rulesOf', () => {
-  /** AYON's default anatomy. */
+  /** AYON's default anatomy, as 1.17 has it: On hold is for folders and tasks only. */
   const DEFAULT = [
-    { name: 'Not ready', state: 'not_started' },
-    { name: 'In progress', state: 'in_progress' },
-    { name: 'Pending review', state: 'in_progress' },
-    { name: 'Approved', state: 'done' },
-    { name: 'On hold', state: 'blocked' },
-    { name: 'Omitted', state: 'blocked' },
+    { name: 'Not ready', state: 'not_started', scope: ['folder', 'product', 'task'] },
+    { name: 'In progress', state: 'in_progress', scope: ['folder', 'task'] },
+    { name: 'Pending review', state: 'in_progress', scope: ['folder', 'version', 'task'] },
+    { name: 'Approved', state: 'done', scope: ['folder', 'product', 'version', 'task'] },
+    { name: 'On hold', state: 'blocked', scope: ['folder', 'task'] },
+    { name: 'Omitted', state: 'blocked', scope: ['folder', 'product', 'version', 'representation', 'task'] },
   ]
 
   it('works on AYON defaults: on hold goes back, omitted does not', () => {
@@ -68,7 +68,7 @@ describe('rulesOf', () => {
     expect(rulesOf(statuses).sentBackStatuses).toEqual(['Retake', 'Changes requested'])
   })
 
-  it('leaves out the statuses that do not apply to versions', () => {
+  it('leaves out the statuses named so that do not apply to versions', () => {
     const statuses = [{ name: 'Retake', state: 'blocked', scope: ['task'] }, { name: 'Rejected', state: 'blocked', scope: ['version'] }]
     expect(rulesOf(statuses).sentBackStatuses).toEqual(['Rejected'])
   })

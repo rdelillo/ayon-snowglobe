@@ -26,12 +26,13 @@ const FARM = 'farm|render|deadline|blade'
 
 /**
  * The rules of a project, with nothing to set up. Sent back: the statuses for versions named so, else those AYON
- * calls blocked (On hold, in its default anatomy); a dropped status is not one.
+ * calls blocked, whatever they are for: On hold, in its default anatomy, is for folders and tasks, and a version
+ * set to it is held all the same. A dropped status is not one.
  */
 export function rulesOf(statuses: Status[]): Rules {
-  const forVersions = statuses.filter(({ name, scope }) => !DROPPED.test(name) && (!scope?.length || scope.includes('version')))
-  const byName = forVersions.filter(({ name }) => SENT_BACK.test(name))
-  return { sentBackStatuses: (byName.length ? byName : forVersions.filter(({ state }) => state === 'blocked')).map(({ name }) => name) }
+  const kept = statuses.filter(({ name }) => !DROPPED.test(name))
+  const byName = kept.filter(({ name, scope }) => SENT_BACK.test(name) && (!scope?.length || scope.includes('version')))
+  return { sentBackStatuses: (byName.length ? byName : kept.filter(({ state }) => state === 'blocked')).map(({ name }) => name) }
 }
 
 /** How a new version reaches the Studio. */

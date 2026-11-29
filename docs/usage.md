@@ -11,7 +11,7 @@ application each version was published from (its `host_name`), the machine, and 
 | Render farm | The version's `machine` named like farm, render, deadline or blade | `render-042`, `farm-07` |
 
 A status that says the version was dropped (omitted, cancelled, skipped) is never a send-back, and
-only statuses that apply to versions count. The rules and their tests are in
+a status named like a retake counts only if it applies to versions. The rules and their tests are in
 [`frontend/src/model/rules.ts`](../frontend/src/model/rules.ts).
 
 ## Quality
