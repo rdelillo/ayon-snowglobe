@@ -1,8 +1,6 @@
 # Snow Globe
 
-**Your VFX pipeline, as a living snow globe.** An [AYON](https://ayon.ynput.io) addon that turns
-every project into a little snowy town where each department is a workshop and each published
-version a wrapped box you watch travel through the snow, live.
+**Your VFX pipeline, as a living snow globe.** An [AYON](https://ayon.ynput.io) addon.
 
 ![A project opening as a snow globe, boxes travelling between its workshops](docs/images/hero.webp)
 
