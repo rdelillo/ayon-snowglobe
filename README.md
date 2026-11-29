@@ -31,13 +31,11 @@ Coded with my friend [Claude](https://claude.com/claude-code).
 
 ## Contributing
 
-Pull requests are welcome, from people and from coding agents alike. `main` is protected: every
-change goes through a pull request, with CI green and a review. [CONTRIBUTING.md](CONTRIBUTING.md)
-sets up a local AYON with a fake studio publishing away.
+Issues and pull requests are welcome, from people and from coding agents alike 🤖.
+`main` is protected: open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!TIP]
-> Working with a coding agent? Point it at [AGENTS.md](AGENTS.md) first: commands, layout,
-> vocabulary and the invariants not to break.
+> Point your agent at [AGENTS.md](AGENTS.md).
 
 ## Credits
 
