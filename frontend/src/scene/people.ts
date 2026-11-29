@@ -14,7 +14,7 @@ const MOST_AT_WORKSHOP = 4
 const OUT = 1.05
 
 /** The artists who published lately, each standing in front of their department, dressed in its colour. */
-export class Villagers {
+export class Inhabitants {
   private readonly people = new Map<string, { body: THREE.Object3D; facing: number; phase: number; floor: number }>()
 
   /** `colorOf` says the colour of a workshop; `floorAt`, how high the ground is where someone stands: on a stage, they stand on it. */

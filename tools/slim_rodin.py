@@ -1,9 +1,9 @@
-"""Make the Rodin pieces of the village lighter, with nothing lost to the eye.
+"""Make the Rodin pieces of the snow globe lighter, with nothing lost to the eye.
 
     python tools/slim_rodin.py
 
 Rewrites every .glb of frontend/src/art/rodin that is not slim yet:
-- the picture of metal and roughness goes: the village draws every piece matte (art/rodin.ts);
+- the picture of metal and roughness goes: the snow globe draws every piece matte (art/rodin.ts);
 - normals are stored on signed bytes and texture coordinates on unsigned shorts, both normalized
   (KHR_mesh_quantization, as in kit.glb); positions stay as they are;
 - vertices that are then the same are stored once.

@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["ayon-python-api"]
 # ///
-"""A fake studio to develop the village against. It refuses to run on a server that is not local.
+"""A fake studio to develop the snow globe against. It refuses to run on a server that is not local.
 
     uv run --env-file .env tools/simulate.py seed    create users and projects
     uv run --env-file .env tools/simulate.py run     publish and review until Ctrl+C
@@ -27,12 +27,12 @@ PROJECTS = {
 }
 ARTISTS = ["sim_anna", "sim_boris", "sim_chloe", "sim_diego", "sim_emma", "sim_farid"]
 # The browser test user: sees the first two projects only.
-OBSERVER = "village_artist"
+OBSERVER = "snowglobe_artist"
 
-# The simulated pipeline, as the village's settings must describe it (see `configure_village`).
+# The simulated pipeline, as the snow globe's settings must describe it (see `configure_snowglobe`).
 FARM_TASKS = {"Lighting", "Compositing"}
 FARM_MACHINE = "sim-farm-01"
-VILLAGE_SETTINGS = {
+SNOW_GLOBE_SETTINGS = {
     "ingest_task_types": ["Edit"],
     "delivered_statuses": ["Approved"],
     "sent_back_statuses": ["On hold"],
@@ -77,15 +77,15 @@ def seed() -> None:
             groups = api.get_user(user)["data"].get("accessGroups", {})
             api.set_user_access_groups(user, {**groups, project: ["artist"]})
         print(f"{project} ready")
-    configure_village()
+    configure_snow_globe()
 
 
-def configure_village() -> None:
-    """Tell the village addon how to read the simulated pipeline."""
-    village = next((addon for addon in api.get("addons").data["addons"] if addon["name"] == "village"), None)
-    if village and village.get("productionVersion"):
-        api.post(f"addons/village/{village['productionVersion']}/settings", **VILLAGE_SETTINGS)
-        print("village settings set for the simulation")
+def configure_snow_globe() -> None:
+    """Tell the snow globe addon how to read the simulated pipeline."""
+    snow_globe = next((addon for addon in api.get("addons").data["addons"] if addon["name"] == "snowglobe"), None)
+    if snow_globe and snow_globe.get("productionVersion"):
+        api.post(f"addons/snowglobe/{snow_globe['productionVersion']}/settings", **SNOW_GLOBE_SETTINGS)
+        print("snow globe settings set for the simulation")
 
 
 def create_folders(project: str, assets: int, sequences: int, shots: int) -> None:
@@ -111,7 +111,7 @@ def run(interval: float) -> None:
     while True:
         project = random.choice(list(PROJECTS))
         task = random.choice(tasks[project])
-        # Artists also save their work without publishing it: the sessions the village shows.
+        # Artists also save their work without publishing it: the sessions the snow globe shows.
         for _ in range(2):
             other = random.choice(tasks[project])
             save_workfile(project, other)

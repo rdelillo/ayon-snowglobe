@@ -1,7 +1,7 @@
 import type { Rules } from '../model/rules'
 import type { Workfile } from '../model/sessions'
-import type { Department, Publish } from '../model/village'
-import { MOST_PUBLISHES } from '../model/village'
+import type { Department, Publish } from '../model/snowglobe'
+import { MOST_PUBLISHES } from '../model/snowglobe'
 import type { Session } from './session'
 
 /** Call AYON as the connected user; AYON only returns what they may see. */
@@ -65,7 +65,7 @@ export async function fetchInstance(session: Session): Promise<Instance> {
   return { version: info.releaseInfo?.version ?? info.version ?? '?', uptime: info.uptime ?? 0 }
 }
 
-/** What a version is, beyond what the village already knows of it: its product, its files, how it was rendered. */
+/** What a version is, beyond what the snow globe already knows of it: its product, its files, how it was rendered. */
 export interface VersionDetails {
   product: string
   productType: string
@@ -394,7 +394,7 @@ async function fetchInputs(session: Session, project: string, versions: VersionN
   return new Map([...inputs].map(([versionId, taskTypes]) => [versionId, [...taskTypes]]))
 }
 
-/** What AYON's server has of the studio, and of itself, to show in the village: any of it may be missing. */
+/** What AYON's server has of the studio, and of itself, to show in the snow globe: any of it may be missing. */
 export interface Branding {
   /** The studio's name, as set in the server's settings: only told to those who may read them. */
   studio?: string
@@ -443,7 +443,7 @@ export function isWorthAsking(told: string | null | undefined, missedAt: number 
 
 /** A picture of the studio as the server's customization keeps it, by its name there, or none: asked only if worth it, and a miss is remembered by the browser. */
 async function studioPicture(name: string, told: string | null | undefined): Promise<ImageBitmap | null> {
-  const key = `village-no-${name}`
+  const key = `snowglobe-no-${name}`
   const kept = (() => {
     try {
       return Number(localStorage.getItem(key)) || undefined

@@ -1,6 +1,6 @@
 import './ledger.css'
 import { hourAt } from '../model/time'
-import type { Publish } from '../model/village'
+import type { Publish } from '../model/snowglobe'
 import type { VersionDetails } from '../ayon/api'
 
 /** What the reader of a ledger can do with a version, as the connected user. */
@@ -308,7 +308,7 @@ function pick(version?: Publish) {
   describe(version)
 }
 
-/** Say what a version is: what the village knows at once, then what AYON adds once asked. */
+/** Say what a version is: what the snow globe knows at once, then what AYON adds once asked. */
 function describe(version: Publish, details?: VersionDetails | null) {
   const when = new Date(version.publishedAt).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const facts: [string, string | undefined][] = [
@@ -376,7 +376,7 @@ addEventListener('keydown', (event) => {
   const next = shown[Math.min(shown.length - 1, Math.max(0, at < 0 ? 0 : at + (event.key === 'ArrowDown' ? 1 : -1)))]
   pick(next)
   actions?.onPoint(next)
-  // The list scrolls to it, and nothing else: the page AYON shows the village in stays where it is.
+  // The list scrolls to it, and nothing else: the page AYON shows the snow globe in stays where it is.
   const row = rows.querySelector<HTMLElement>(`li[data-id="${CSS.escape(next.id)}"]`)
   if (row && row.offsetTop < rows.scrollTop) rows.scrollTop = row.offsetTop
   else if (row && row.offsetTop + row.offsetHeight > rows.scrollTop + rows.clientHeight) rows.scrollTop = row.offsetTop + row.offsetHeight - rows.clientHeight

@@ -20,7 +20,7 @@
 }
 
 /*
- * Shown until the village is there, or to say why it is not: the globe drawn in a fine brass line as the village
+ * Shown until the snow globe is there, or to say why it is not: the globe drawn in a fine brass line as the snow globe
  * loads, on the warm black of the room; once drawn, snow falls in it, and it fades into the globe itself.
  */
 #loading {
@@ -511,7 +511,7 @@
   border-radius: 4px;
 }
 
-/* A reward rising from a place of the village. */
+/* A reward rising from a place of the snowglobe. */
 .label.reward {
   font-size: 26px;
   /* Cream, haloed with the colour of its department. */
@@ -731,7 +731,7 @@ textarea:focus-visible {
   pointer-events: none;
 }
 
-/* In the showcase, the village's name and the time, on a large pill of glass at the foot of the screen. */
+/* In the showcase, the snow globe's name and the time, on a large pill of glass at the foot of the screen. */
 #banner {
   position: absolute;
   left: 50%;
@@ -830,7 +830,7 @@ textarea:focus-visible {
 
 /*
  * Away from the workshops, the map speaks by itself: their signs keep only what needs the player, as small round icons,
- * a red one for versions sent back, a green light for someone at work. Their names show for a while once the village
+ * a red one for versions sent back, a green light for someone at work. Their names show for a while once the snow globe
  * is open, from close, with a layer of the map, and on the sign the keyboard is on.
  */
 body:not([data-layer]) .label.sign.clickable.far:not(:focus-visible) {
@@ -899,7 +899,7 @@ body:has(#ledger:not([hidden])) #legend {
   }
 }
 
-/* Very narrow, the village keeps only what moves time: the round tools give way, and the bar keeps live and play. */
+/* Very narrow, the snow globe keeps only what moves time: the round tools give way, and the bar keeps live and play. */
 @media (max-width: 300px) {
   #tools {
     display: none;
@@ -912,7 +912,7 @@ body:has(#ledger:not([hidden])) #legend {
   }
 }
 
-/* The village is the player's: how to move it, said once at the head of the screen as it opens, under the tools. */
+/* The snow globe is the player's: how to move it, said once at the head of the screen as it opens, under the tools. */
 #welcome {
   position: absolute;
   left: 50%;

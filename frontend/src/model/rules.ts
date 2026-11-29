@@ -1,6 +1,6 @@
-import type { Publish } from './village'
+import type { Publish } from './snowglobe'
 
-/** How a studio's pipeline shows in the village: the addon's settings for the project. */
+/** How a studio's pipeline shows in the snow globe: the addon's settings for the project. */
 export interface Rules {
   /** A version published from a task of one of these types is an ingest. */
   ingestTaskTypes: string[]

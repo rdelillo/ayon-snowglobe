@@ -1,7 +1,7 @@
 import './feed.css'
 import { hourAt } from '../model/time'
 
-/** The latest news of the village, in a corner of the screen: a line fades away by itself, except the latest. */
+/** The latest news of the snow globe, in a corner of the screen: a line fades away by itself, except the latest. */
 const feed = document.getElementById('feed')!
 // A screen reader reads each piece of news as it comes, without interrupting.
 feed.setAttribute('role', 'log')

@@ -19,8 +19,8 @@ const models = new Map<string, THREE.Object3D>()
  * file has changed. Not while developing: there a file changes without changing its address.
  */
 let store: Promise<Cache | undefined> | undefined
-const opened = () => (store ??= 'caches' in window && import.meta.env.PROD ? caches.open('village-kit').catch(() => undefined) : Promise.resolve(undefined))
-/** The addresses of the files this version of the village draws. */
+const opened = () => (store ??= 'caches' in window && import.meta.env.PROD ? caches.open('snowglobe-kit').catch(() => undefined) : Promise.resolve(undefined))
+/** The addresses of the files this version of the snow globe draws. */
 const drawn = new Set<string>()
 
 /** A file of models, from the browser's copy if it has one, else from the server, and kept for the next visit. */
@@ -85,7 +85,7 @@ export function setLifts(heights: Map<string, number>) {
   heights.forEach((height, key) => lifts.set(key, height))
 }
 
-/** How high a hexagon's ground stands, above or below the village's. */
+/** How high a hexagon's ground stands, above or below the snow globe's. */
 export const liftOf = ({ q, r }: Hex) => lifts.get(`${q},${r}`) ?? 0
 
 /**
@@ -115,7 +115,7 @@ export function heightOf(name: string): number {
 
 /**
  * The side of the square pieces of map whose models are drawn together, the first centred on the middle of the map. A
- * village under its glass fits in one: each model is then drawn in a single go, where four quarters of the map, cut
+ * snow globe under its glass fits in one: each model is then drawn in a single go, where four quarters of the map, cut
  * through the plaza, drew it four times. Only a land far wider than a globe is cut in pieces.
  */
 const PIECE = 64
@@ -278,7 +278,7 @@ const ROCK_BLUE = 30
 
 /**
  * The pack's rock is a slate blue, cold among the wood and the cream stone: it is repainted, lighter and warmer, in the
- * pale stone of the village's walls and of its quarry.
+ * pale stone of the snow globe's walls and of its quarry.
  */
 const WARM_ROCK = [1.3, 1.2, 1.02]
 const rockIn = (colour: number[]) => calm(colour).map((own, nth) => own * WARM_ROCK[nth])
@@ -300,7 +300,7 @@ const leafIn = (red: number, green: number, blue: number) => {
 
 /**
  * The pack is painted in bright, pure colours, Rodin's pieces in soft ones: every colour of the pack keeps this much
- * of its own, and leans a little to the warm light of the village, so that both look of one hand.
+ * of its own, and leans a little to the warm light of the snow globe, so that both look of one hand.
  */
 const [KEEPS, WARMTH] = [0.62, [1.03, 0.98, 0.9]]
 const calm = ([red, green, blue]: number[]) => {
@@ -397,7 +397,7 @@ export const roadFor = (exits: number[]) => shapeFor(ROADS, exits, 'hex_road_L')
 export const riverFor = (exits: number[]) => shapeFor(RIVERS, exits, 'hex_river_A')
 
 /**
- * The building of the nth of a village's departments: of the kind of its land (see `LANDS`), taken in turn
+ * The building of the nth of a snow globe's departments: of the kind of its land (see `LANDS`), taken in turn
  * among the departments of that land, roofed in the land's colour.
  */
 export function buildingFor(taskTypes: string[], nth: number): string {

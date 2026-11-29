@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { BLANK_BOX, lighter } from '../art/figures'
 import { toWorld } from '../art/kit'
 import type { Hex } from '../model/layout'
-import { PILE_MOST } from '../model/village'
+import { PILE_MOST } from '../model/snowglobe'
 import type { World } from './world'
 
 /**
@@ -18,7 +18,7 @@ const [BACK, HALF_DEPTH, FRONT] = [1.15, 1.1, 0.36]
  */
 const STACK = { aside: 0.6, apart: 0.37, high: 0.37, layers: 4 }
 
-/** Where the warehouse of a village stands, and where its doorstep is, between the two stacks of its pile. */
+/** Where the warehouse of a snow globe stands, and where its doorstep is, between the two stacks of its pile. */
 export function warehouseAt({ warehouse, church }: { warehouse: Hex; church: Hex }): THREE.Vector3 {
   return toWorld(warehouse).lerp(toWorld(church), -BACK / 2)
 }
@@ -30,11 +30,11 @@ export function pileAt({ warehouse, church }: { warehouse: Hex; church: Hex }): 
 export class Stock {
   private readonly pile: THREE.InstancedMesh
 
-  constructor(world: World, village: { warehouse: Hex; church: Hex }) {
+  constructor(world: World, snowGlobe: { warehouse: Hex; church: Hex }) {
     // Away from the church, and along the front wall.
-    const back = toWorld(village.warehouse).sub(toWorld(village.church)).normalize()
+    const back = toWorld(snowGlobe.warehouse).sub(toWorld(snowGlobe.church)).normalize()
     const along = new THREE.Vector3(-back.z, 0, back.x)
-    const wall = toWorld(village.warehouse).addScaledVector(back, BACK - HALF_DEPTH)
+    const wall = toWorld(snowGlobe.warehouse).addScaledVector(back, BACK - HALF_DEPTH)
     const turn = Math.atan2(back.x, back.z)
     // Layer by layer, a box on one side of the doors then on the other, the row against the wall first: each box a
     // little out of line, askew, and of its own size.

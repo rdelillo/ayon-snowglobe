@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import inlined from './kit.glb?inline'
 
-// The 3D models the village is drawn with, as tools/pack_kit.py packs them: one valid glTF file, made lighter.
+// The 3D models the snow globe is drawn with, as tools/pack_kit.py packs them: one valid glTF file, made lighter.
 const file = Uint8Array.from(atob(inlined.split(',')[1]), (character) => character.charCodeAt(0))
 const view = new DataView(file.buffer, file.byteOffset, file.byteLength)
 const jsonLength = view.getUint32(12, true)

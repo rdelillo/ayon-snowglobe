@@ -5,7 +5,7 @@ import { copyOf, heightOf, kitMaterial, toWorld } from '../art/kit'
 import { distance, hexOf, keyOf, route, type Hex, type Place } from '../model/layout'
 import { cardOf } from './pictures'
 import type { Arrival, Fate } from '../model/rules'
-import type { Publish } from '../model/village'
+import type { Publish } from '../model/snowglobe'
 import type { Harbour } from './harbour'
 import { flyDrone, lineOf, raiseMast, stringCable, zipline } from './transports'
 import { pileAt, warehouseAt } from './pile'
@@ -16,7 +16,7 @@ import type { Traveller, World } from './world'
 
 // What happens to a box: it is carried along the roads, comes down from the sky, leaves by canoe or is sent back.
 
-/** Where the work of a village travels: the village and its map, and what is known of its departments. */
+/** Where the work of a snow globe travels: the snow globe and its map, and what is known of its departments. */
 export interface Setting {
   world: World
   site: Site
@@ -30,7 +30,7 @@ export interface Setting {
 const DOORSTEP = 0.6
 /** How far a cart rolls in a second, at its pace and in haste: a hexagon is 2 wide. */
 const [STROLL, HASTE] = [0.55, 0.8]
-/** The cart from the landing pad comes from out of the village: it takes the road at an express pace. */
+/** The cart from the landing pad comes from out of the snow globe: it takes the road at an express pace. */
 const EXPRESS = 1.6
 /** What a cart carries sits this high. */
 const CART_TOP = 0.12
@@ -63,16 +63,16 @@ const MAST_HEIGHT = GARLAND.post
  * Where a workshop's zipline comes down: the plaza's hexagon nearest it, off the chapel, the warehouse, the review and
  * the campfire. From there a cart takes the box on to the pile.
  */
-function landingOf({ site: { village, land } }: Setting, taskType: string): Hex | undefined {
-  const department = village.departments.get(taskType)
+function landingOf({ site: { snowGlobe, land } }: Setting, taskType: string): Hex | undefined {
+  const department = snowGlobe.departments.get(taskType)
   if (!department) return undefined
-  const taken = new Set([village.church, village.warehouse, village.tent, village.fire, village.stock].map(keyOf))
+  const taken = new Set([snowGlobe.church, snowGlobe.warehouse, snowGlobe.tent, snowGlobe.fire, snowGlobe.stock].map(keyOf))
   const plaza = [...land.tiles].filter(([key, ground]) => ground === 'plaza' && !taken.has(key)).map(([key]) => hexOf(key))
   return plaza.sort((one, other) => distance(one, department.spot) - distance(other, department.spot))[0]
 }
 /** The post a workshop's zipline comes down to: the corner of the plaza's curb nearest the workshop, shared with the garlands and with its neighbours. */
-function postOf({ site: { village, posts } }: Setting, taskType: string) {
-  const workshop = toWorld(village.departments.get(taskType)!.spot)
+function postOf({ site: { snowGlobe, posts } }: Setting, taskType: string) {
+  const workshop = toWorld(snowGlobe.departments.get(taskType)!.spot)
   return posts.reduce((near, post) => (post.at.distanceTo(workshop) < near.at.distanceTo(workshop) ? post : near))
 }
 const mastTop = (setting: Setting, taskType: string) => postOf(setting, taskType).at.clone().setY(postOf(setting, taskType).at.y + MAST_HEIGHT)
@@ -83,7 +83,7 @@ const mastTop = (setting: Setting, taskType: string) => postOf(setting, taskType
  */
 function isClear(setting: Setting, taskType: string): boolean {
   const { site, roofs } = setting
-  const { village } = site
+  const { snowGlobe } = site
   const roof = roofs.get(taskType)
   if (!roof || roof.y < STRUNG_FROM) return false
   const landing = landingOf(setting, taskType)
@@ -91,9 +91,9 @@ function isClear(setting: Setting, taskType: string): boolean {
   const line = lineOf(roof, mastTop(setting, taskType))
   const standing = [
     ...[...roofs].filter(([other]) => other !== taskType).map(([, top]) => ({ at: top, top: top.y, reach: WORKSHOP_REACH })),
-    { at: toWorld(village.church), top: CHURCH_TOP, reach: CHURCH_REACH },
-    { at: warehouseAt(village), top: heightOf('warehouse'), reach: WAREHOUSE_REACH },
-    { at: toWorld(village.tent), top: REVIEW_TOP, reach: REVIEW_REACH },
+    { at: toWorld(snowGlobe.church), top: CHURCH_TOP, reach: CHURCH_REACH },
+    { at: warehouseAt(snowGlobe), top: heightOf('warehouse'), reach: WAREHOUSE_REACH },
+    { at: toWorld(snowGlobe.tent), top: REVIEW_TOP, reach: REVIEW_REACH },
   ]
   const point = new THREE.Vector3()
   for (let along = 0.05; along <= 0.97; along += 0.04) {
@@ -106,12 +106,12 @@ function isClear(setting: Setting, taskType: string): boolean {
 /** String the cables of the workshops that send their work down a zipline: there for good, not only while a box rides. */
 export function stringCables(setting: Setting) {
   const { world, site, roofs } = setting
-  const { village } = site
+  const { snowGlobe } = site
   // Each cable comes down to a post of the plaza. A corner where no garland hangs gets a mast of its own, the same as
   // theirs, standing while a cable comes down to it.
   const masts = new Map<Site['posts'][number], THREE.Object3D[]>()
-  for (const [taskType, department] of village.departments) {
-    const isOnCanal = village.canals.some((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
+  for (const [taskType, department] of snowGlobe.departments) {
+    const isOnCanal = snowGlobe.canals.some((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     const [roof, landing] = [roofs.get(taskType), landingOf(setting, taskType)]
     if (isOnCanal || !roof || !landing) continue
     const cable = stringCable(world, roof, mastTop(setting, taskType), () => isClear(setting, taskType))
@@ -261,10 +261,10 @@ export function bustle(world: World, roof: THREE.Vector3) {
  */
 export function showArrival(setting: Setting, arrival: Arrival, { taskType, inputs, name }: Pick<Publish, 'taskType' | 'inputs' | 'name'>, inHaste: boolean, onArrival: () => void, onOpen?: () => void, { card, ...more }: Pick<Traveller, 'about' | 'picture'> & { card?: () => Promise<ImageBitmap | null> } = {}) {
   const { world, site, wrappingOf, roofs } = setting
-  const { village } = site
+  const { snowGlobe } = site
   // A box is put down on the pile of the day, on the plaza; from the warehouse come the works it was made from.
-  const door = placeOf(village.stock)
-  const pileTop = () => pileAt(village).setY(PILE_TOP)
+  const door = placeOf(snowGlobe.stock)
+  const pileTop = () => pileAt(snowGlobe).setY(PILE_TOP)
   // The box answers the pointer all the way, whatever carries it: a click follows it and opens its version.
   let untrack = () => {}
   // One that leaves a workshop says which: the director's camera goes to those first, and to each workshop in turn.
@@ -279,28 +279,28 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     onArrival()
     if (!inHaste) bustle(world, pileTop())
   }
-  const department = village.departments.get(taskType ?? '')
+  const department = snowGlobe.departments.get(taskType ?? '')
 
   if (arrival === 'parachute' || !department) {
-    // A version without a department of its own also comes from the sky: onto the landing pad, out of the village,
+    // A version without a department of its own also comes from the sky: onto the landing pad, out of the snow globe,
     // and a cart brings it in to the pile.
     const load = tracked(box(wrappingOf(taskType)))
     // It comes down in the middle of the pad: the windsock stands at its edge.
-    parachute(world, toWorld(village.pad.spot, PAD_TOP), load, () => carry(setting, village.pad, door, load, inHaste, bounce, undefined, EXPRESS))
+    parachute(world, toWorld(snowGlobe.pad.spot, PAD_TOP), load, () => carry(setting, snowGlobe.pad, door, load, inHaste, bounce, undefined, EXPRESS))
     return
   }
   // The work only leaves once everything it is made from has come in to its workshop.
   // In haste, the box goes alone: a day seen again would otherwise be a crowd.
-  const suppliers = inHaste ? [] : inputs.filter((input) => village.departments.has(input) && input !== taskType)
+  const suppliers = inHaste ? [] : inputs.filter((input) => snowGlobe.departments.has(input) && input !== taskType)
   let awaited = suppliers.length
   const send = () => {
     // A render from the farm flies in under a drone.
-    if (arrival === 'harvest') return flyDrone(world, toWorld(village.mill.spot, 1), pileTop(), tracked(box(GOLD, HARVEST_RIBBON)), inHaste, bounce)
+    if (arrival === 'harvest') return flyDrone(world, toWorld(snowGlobe.mill.spot, 1), pileTop(), tracked(box(GOLD, HARVEST_RIBBON)), inHaste, bounce)
     const roof = roofs.get(taskType!)!
     if (!inHaste) bustle(world, roof)
     // Each workshop has its own way to the pile, always the same: on a cart, or down a zipline from its roof.
     // A workshop on a canal sends its work down the water on a raft, then a cart takes it across the plaza.
-    const canal = village.canals.find((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
+    const canal = snowGlobe.canals.find((each) => each.some((hex, nth) => nth > 0 && keyOf(hex) === keyOf(department.gate)))
     if (canal) {
       const at = canal.findIndex((hex) => keyOf(hex) === keyOf(department.gate))
       const load = tracked(box(wrappingOf(taskType)), taskType!)
@@ -315,7 +315,7 @@ export function showArrival(setting: Setting, arrival: Arrival, { taskType, inpu
     carry(setting, department, door, tracked(box(wrappingOf(taskType)), taskType!), inHaste, bounce)
   }
   // What a workshop loads rolls in from the warehouse, in the colour of the department that made it.
-  for (const input of suppliers) carry(setting, placeOf(village.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
+  for (const input of suppliers) carry(setting, placeOf(snowGlobe.warehouse), department, sack(wrappingOf(input)), inHaste, () => --awaited === 0 && send())
   if (!suppliers.length) send()
 }
 
@@ -345,8 +345,8 @@ function parachute(world: World, to: THREE.Vector3, load: THREE.Object3D, onArri
 }
 
 /** What waited in front of the warehouse goes in through its door, one box after the other. */
-export function carryIn({ world, site: { village } }: Setting, colors: string[]) {
-  const [from, door] = [pileAt(village).setY(PILE_TOP * 0.6), warehouseAt(village).lerp(pileAt(village), 0.35).setY(0.15)]
+export function carryIn({ world, site: { snowGlobe } }: Setting, colors: string[]) {
+  const [from, door] = [pileAt(snowGlobe).setY(PILE_TOP * 0.6), warehouseAt(snowGlobe).lerp(pileAt(snowGlobe), 0.35).setY(0.15)]
   colors.forEach((color, nth) =>
     world.after(nth * GOING_IN_MS, () => {
       const load = world.add(box(color))
@@ -369,14 +369,14 @@ export function carryIn({ world, site: { village } }: Setting, colors: string[])
  * `traveller`, the version, is what its box answers when pointed at on its way, as any box does.
  */
 export function showFate(setting: Setting, fate: Fate, taskType: string | null, harbour: Harbour, traveller?: Traveller) {
-  const { village } = setting.site
-  const warehouse = placeOf(village.warehouse)
-  const department = village.departments.get(taskType ?? '')
+  const { snowGlobe } = setting.site
+  const warehouse = placeOf(snowGlobe.warehouse)
+  const department = snowGlobe.departments.get(taskType ?? '')
   if (fate === 'delivered') {
     // The box leaves the warehouse and goes down the lane to the last road before the bridge, where the canoe waits.
     const load = box(setting.wrappingOf(taskType))
     void traveller?.picture?.().then((image) => image && load.add(cardOf(image)), () => {})
-    carry(setting, warehouse, placeOf(village.dock.gate), load, false, () => harbour.sail(setting.wrappingOf(taskType), '+1', traveller), traveller && { ...traveller, from: 'Warehouse', about: 'Out for delivery' })
+    carry(setting, warehouse, placeOf(snowGlobe.dock.gate), load, false, () => harbour.sail(setting.wrappingOf(taskType), '+1', traveller), traveller && { ...traveller, from: 'Warehouse', about: 'Out for delivery' })
   } else if (fate === 'sentBack' && department) {
     carry(setting, warehouse, department, box(SENT_BACK_RED), false, undefined, traveller)
   }

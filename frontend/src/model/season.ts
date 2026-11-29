@@ -1,4 +1,4 @@
-// The season of a date, for the village to dress as the real world does.
+// The season of a date, for the snow globe to dress as the real world does.
 
 type Season = 'autumn' | 'christmas' | 'other'
 

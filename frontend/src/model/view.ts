@@ -31,11 +31,11 @@ const [NAMED_WITHIN, NAMED_UNTIL] = [0.76, 0.88]
 export const nameShown = (distance: number, home: number) => 1 - smoothstep(distance / home, NAMED_WITHIN, NAMED_UNTIL)
 
 /**
- * Once the village is open all the names show for a while, then go one after the other over the second of these
+ * Once the snow globe is open all the names show for a while, then go one after the other over the second of these
  * lengths of time, the farthest first, each fading over the third. In seconds.
  */
 const [NAMES_S, NAMES_GO_OVER_S, NAME_FADES_S] = [10, 2.5, 0.9]
-/** How much of a name still shows `seconds` after the village opened: `nearness` is 0 for the farthest name, 1 for the nearest. */
+/** How much of a name still shows `seconds` after the snow globe opened: `nearness` is 0 for the farthest name, 1 for the nearest. */
 /**
  * How much of a name shows while the camera comes down into the globe, `arrived` from 0 to 1: none from outside, then
  * each fades in over the last part of the descent, the nearest to the camera first, so that none appears all at once.

@@ -1,7 +1,7 @@
-// What this browser remembers of the villages seen today: up to which version the player saw each.
+// What this browser remembers of the snow globes seen today: up to which version the player saw each.
 // Nothing is asked of AYON for it, and nothing is kept from one day to the next.
 
-/** A village as the player last saw it. */
+/** A snow globe as the player last saw it. */
 export interface Seen {
   /** When they left it, by this computer's clock: to be shown. */
   at: number
@@ -28,20 +28,20 @@ export function store(key: string, value: string | undefined) {
   }
 }
 
-const KEY = 'village-seen'
+const KEY = 'snowglobe-seen'
 const today = () => new Date().toDateString()
 
-/** The villages seen today, by project. A browser may refuse to remember: then none was seen. */
+/** The snow globes seen today, by project. A browser may refuse to remember: then none was seen. */
 export function recall(): Record<string, Seen> {
   try {
     const kept = JSON.parse(stored(KEY) ?? '{}')
-    return kept.day === today() ? (kept.villages ?? {}) : {}
+    return kept.day === today() ? (kept.snowGlobes ?? {}) : {}
   } catch {
     return {}
   }
 }
 
-/** Remember how a village stood when the player left it. */
+/** Remember how a snow globe stood when the player left it. */
 export function remember(project: string, seen: Seen) {
-  store(KEY, JSON.stringify({ day: today(), villages: { ...recall(), [project]: seen } }))
+  store(KEY, JSON.stringify({ day: today(), snowGlobes: { ...recall(), [project]: seen } }))
 }

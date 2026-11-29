@@ -2,10 +2,10 @@ import * as THREE from 'three'
 import { FOX } from '../art/figures'
 import { toWorld } from '../art/kit'
 import { isSecret } from '../model/eggs'
-import { keyOf, route, type Land, type VillagePlan } from '../model/layout'
+import { keyOf, route, type Land, type SnowGlobePlan } from '../model/layout'
 import type { World } from './world'
 
-// The secrets of a village, seen from close: fireworks for who knows the code, a fox now and then.
+// The secrets of a snow globe, seen from close: fireworks for who knows the code, a fox now and then.
 
 /** Fireworks: this many bursts, of this many sparks, in golds, cream and the one orange, over this many seconds each. */
 const [BURSTS, SPARKS, BURST_S] = [6, 24, 1.4]
@@ -13,7 +13,7 @@ const COLORS = [0xe3bb62, 0xe8641c, 0xfff1d0, 0xf0b060, 0xffd9a0]
 /** The shape of a spark, made once; where the fox heads, reused. */
 const SPARK = new THREE.OctahedronGeometry(0.07)
 const heading = new THREE.Vector3()
-/** A fox crosses the village about once in this many minutes, at this speed. */
+/** A fox crosses the snow globe about once in this many minutes, at this speed. */
 const [FOX_MINUTES, FOX_SPEED] = [8, 2.4]
 
 /** Bursts of coloured sparks over a point, one after the other. */
@@ -56,9 +56,9 @@ export function watchSecret(onFound: () => void): () => void {
   return () => window.removeEventListener('keydown', onKey)
 }
 
-/** Now and then a fox trots along the streets, from one end of the village to another. Returns what stops it. */
-export function letFoxesRoam(world: World, land: Land, village: VillagePlan): () => void {
-  const ends = [...village.departments.values()].map(({ gate }) => gate)
+/** Now and then a fox trots along the streets, from one end of the snow globe to another. Returns what stops it. */
+export function letFoxesRoam(world: World, land: Land, snowGlobe: SnowGlobePlan): () => void {
+  const ends = [...snowGlobe.departments.values()].map(({ gate }) => gate)
   const timer = setInterval(() => {
     if (document.hidden || Math.random() > 1 / FOX_MINUTES || ends.length < 2) return
     const [from, to] = [ends[Math.floor(Math.random() * ends.length)], ends[Math.floor(Math.random() * ends.length)]]

@@ -15,7 +15,7 @@ const [FLAKES, SNOW_SPEED, SWIRL] = [2600, 1.1, 0.035]
 const [SNOW_IN_S, SNOW_OUT_S] = [2, 0.6]
 /**
  * Arriving, the globe is shaken: all the flakes swirl. Once the camera has landed they settle, over this long, to this
- * share of them: enough to snow, not a blizzard over the village.
+ * share of them: enough to snow, not a blizzard over the snowglobe.
  */
 const [SETTLE_S, SETTLED] = [4, 0.15]
 /** When a machine is drawn fewer flakes, or more again, their share changes by this much a second at most. */
@@ -54,7 +54,7 @@ const lampMaterial = new THREE.PointsMaterial({ toneMapped: false, map: glow('25
 const LAMP_GLOW = 0.55
 /** Rain: this many drops, falling this fast, straight down from the glass. */
 const [DROPS, RAIN_SPEED] = [1400, 14]
-/** By day the windows are lit this much: a village under glass, in a dark room, always has someone at home. */
+/** By day the windows are lit this much: a snow globe under glass, in a dark room, always has someone at home. */
 const WINDOWS_BY_DAY = 0.25
 /** Rain sets in, and stops, over this many seconds. */
 const RAIN_FADE_S = 4

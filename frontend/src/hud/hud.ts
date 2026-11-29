@@ -10,8 +10,8 @@ import { isModified, isTyping } from './keys'
 // The project and the folders are AYON's own, around the tab: nothing here repeats them.
 const tools = document.getElementById('tools')!
 // Which version of the addon is installed, and the keys of the game, said when the clock is pointed at:
-// AYON serves the addon from /addons/village/<version>/.
-const ABOUT = `Snow Globe addon ${location.pathname.match(/\/addons\/village\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole village · I activity · N news · S snow · L light · C cinematic · Esc close`
+// AYON serves the addon from /addons/snowglobe/<version>/.
+const ABOUT = `Snow Globe addon ${location.pathname.match(/\/addons\/snowglobe\/([^/]+)\//)?.[1] ?? '(development)'}\nR replay · ← → move along it · Space whole snow globe · I activity · N news · S snow · L light · C cinematic · Esc close`
 
 /** The pictures of the tools, drawn in the colour of their text. */
 const ICONS = {
@@ -28,9 +28,9 @@ function iconButton(icon: keyof typeof ICONS): HTMLButtonElement {
   return button
 }
 const snow = document.createElement('button')
-// The news of the village, in bubbles in the bottom left corner: shown until hidden, and remembered by this browser.
+// The news of the snow globe, in bubbles in the bottom left corner: shown until hidden, and remembered by this browser.
 const news = iconButton('news')
-const NEWS_KEY = 'village-news-hidden'
+const NEWS_KEY = 'snowglobe-news-hidden'
 const showNews = (isShown: boolean) => {
   document.body.classList.toggle('quiet', !isShown)
   news.setAttribute('aria-pressed', String(isShown))
@@ -75,7 +75,7 @@ const LAYERS: { layer: Layer; label: string; swatch: string }[] = [
   { layer: '', label: 'None', swatch: 'transparent' },
 ]
 /** The layer shown is remembered by this browser, as the snow is. */
-const LAYER_KEY = 'village-layer'
+const LAYER_KEY = 'snowglobe-layer'
 let layer: Layer = LAYERS.find(({ layer }) => layer === stored(LAYER_KEY))?.layer ?? ''
 let onLayer: (layer: Layer) => void = () => {}
 function showLayer(next: Layer) {
@@ -130,14 +130,14 @@ addEventListener('pointerdown', (event) => {
   if (!periods.contains(target) && !period.contains(target)) periods.hidden = true
   if (!layerMenu.contains(target) && !layers.contains(target)) layerMenu.hidden = true
 })
-// Escape closes an open menu, and only it: listened to before the village, which would close the ledger or leave.
+// Escape closes an open menu, and only it: listened to before the snow globe, which would close the ledger or leave.
 addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || (periods.hidden && layerMenu.hidden)) return
   event.stopImmediatePropagation()
   periods.hidden = layerMenu.hidden = true
 })
 
-// A button pressed with the mouse does not keep the keyboard: the space bar stays the village's (a click made from the
+// A button pressed with the mouse does not keep the keyboard: the space bar stays the snow globe's (a click made from the
 // keyboard counts no press of the mouse, and keeps its button).
 addEventListener('click', (event) => event.detail > 0 && event.target instanceof Element && event.target.closest('button')?.blur())
 
@@ -159,7 +159,7 @@ function press(tool: HTMLElement, isOn: boolean) {
 }
 
 // Not the name it was remembered under while the snow was off until asked for: an old « off » was nobody's choice.
-const SNOW_KEY = 'village-snowfall'
+const SNOW_KEY = 'snowglobe-snowfall'
 
 /**
  * Offer the snow: on until turned off, and remembered by this browser for the next visit.
@@ -180,7 +180,7 @@ export function offerSnow(onChoice: (isSnowy: boolean) => void) {
   }
 }
 
-const LIGHT_KEY = 'village-light'
+const LIGHT_KEY = 'snowglobe-light'
 const LIGHTS: LightMode[] = ['live', 'day', 'night']
 
 /**
@@ -216,7 +216,7 @@ export function offerLight(onChoice: (mode: LightMode) => void) {
 }
 
 /**
- * Say, as the village opens, that it is the player's: how to move, at the head of the screen, for a few seconds or
+ * Say, as the snow globe opens, that it is the player's: how to move, at the head of the screen, for a few seconds or
  * until the first press or turn of the wheel. Nothing to click.
  */
 export function showWelcome() {
@@ -235,7 +235,7 @@ export function showWelcome() {
 }
 const WELCOME_MS = 7000
 
-const CINEMA_KEY = 'village-cinema'
+const CINEMA_KEY = 'snowglobe-cinema'
 
 /**
  * Offer the cinematic mode: off until asked for, or until the mouse is left alone a minute. `onChoice` is told the choice
@@ -253,7 +253,7 @@ export function offerCinema(onChoice: (isOn: boolean) => void): (isOn: boolean) 
     show(isOn)
     onChoice(isOn)
   }
-  // Never remembered from a visit to the next: the village opens in the player's hands, not as a film to be clicked away.
+  // Never remembered from a visit to the next: the snow globe opens in the player's hands, not as a film to be clicked away.
   store(CINEMA_KEY, undefined)
   show(false)
   return show
@@ -283,7 +283,7 @@ rail.append(marks, track, peek)
 // Play, as on any player: live, it replays the stretch of time shown; during a replay, it pauses it and plays it on.
 // Beside it during a replay, its speed: each press goes to the next.
 const SPEEDS = [1, 2, 4]
-const SPEED_KEY = 'village-replay-speed'
+const SPEED_KEY = 'snowglobe-replay-speed'
 const playButton = element('button', 'play')
 const speed = element('button', 'speed')
 speed.title = 'Speed'
@@ -306,7 +306,7 @@ let current: Timeline | undefined
 let isPaused = false
 let pace = Math.max(0, SPEEDS.indexOf(Number(stored(SPEED_KEY))))
 
-/** The replay, as offered by the village. */
+/** The replay, as offered by the snowglobe. */
 interface Timeline {
   /** Told each move along the bar, as a fraction of it, and whether the replay is held there. */
   onSeek: (fraction: number, isHeld: boolean) => void
@@ -324,7 +324,7 @@ interface Timeline {
   hourAt: (fraction: number) => string
 }
 
-/** What replays the stretch of time shown, out of a replay: given by the village. */
+/** What replays the stretch of time shown, out of a replay: given by the snowglobe. */
 let replayShown = () => {}
 /** Show what play does now, and the speed of a replay. */
 function showSpeeds() {

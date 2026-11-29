@@ -24,7 +24,7 @@ function figure(parts: Part[]): THREE.Mesh {
 const [RED, SKIN, LEATHER, BARK] = [0xe0452f, 0xf1c9a5, 0x4a3524, 0xa8683a]
 /** The gold of the game: ribbons, rewards, the renders of the farm, the deliveries. */
 export const GOLD = '#e3bb62'
-/** The one brass of the village and of its base, brushed: gates, masts, curbs, wheels and rings are all of it. */
+/** The one brass of the snow globe and of its base, brushed: gates, masts, curbs, wheels and rings are all of it. */
 export const BRASS = 0xd9b25f
 export const BRUSHED_BRASS = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.3, roughness: 0.45 })
 const [EYE, CREAM] = [0x2a1c14, 0xfff3d6]

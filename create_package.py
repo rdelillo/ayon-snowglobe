@@ -1,6 +1,6 @@
 """Build the addon: `python create_package.py [--install-dir <server addons dir>]`.
 
-Produces package/village-<version>.zip, ready to upload to AYON.
+Produces package/snowglobe-<version>.zip, ready to upload to AYON.
 With --install-dir, also copies the addon into a local server's addons folder.
 """
 
@@ -33,13 +33,13 @@ def main() -> None:
     args = parser.parse_args()
 
     version = read_version()
-    staging = ROOT / "package" / f"village-{version}"
+    staging = ROOT / "package" / f"snowglobe-{version}"
     build(staging)
     shutil.make_archive(str(staging), "zip", staging)
     print(f"Created {staging}.zip")
 
     if args.install_dir:
-        installed = args.install_dir / "village" / version
+        installed = args.install_dir / "snowglobe" / version
         shutil.rmtree(installed, ignore_errors=True)
         shutil.copytree(staging, installed)
         print(f"Installed to {installed}")

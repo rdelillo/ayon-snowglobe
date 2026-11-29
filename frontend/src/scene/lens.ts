@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-// The village is photographed as a scale model is: from close, through a lens wide open. What the camera looks at is
+// The snow globe is photographed as a scale model is: from close, through a lens wide open. What the camera looks at is
 // sharp; what lies nearer or further is softly out of focus, the more so the closer the camera comes, and falls into
 // the dark. From outside, the whole globe is sharp and lit, and the room behind soft and nearly black.
 

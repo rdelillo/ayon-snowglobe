@@ -13,8 +13,8 @@ const [HILLS, ROCKS] = [0.05, 0.12]
 const [MOUNTAIN_ROWS, MOUNTAINS] = [4, 0.6]
 /** A hexagon is 2 wide: trees stay this far from its centre at most, within its own ground. */
 const TREE_REACH = 0.8
-/** Trees on a hexagon of grass inside a village: a small grove, that leaves the streets and the workshops clear. */
-const IN_VILLAGE = 2.6
+/** Trees on a hexagon of grass inside a snow globe: a small grove, that leaves the streets and the workshops clear. */
+const IN_SNOW_GLOBE = 2.6
 /** Against the glass, where the last hexagons are cut by it, the forest is this many times as thick as its mean. */
 const RIM_THICKNESS = 1.4
 /**
@@ -47,7 +47,7 @@ const QUARRY_FLOOR = new THREE.Color(1.45, 1.6, 1.62)
 const QUARRIED = ['resource_stone', 'rock_single_B', 'rock_single_D']
 
 
-/** Where the middle of the plaza is, on the ground: its stones are laid in rings about it. Set with the village. */
+/** Where the middle of the plaza is, on the ground: its stones are laid in rings about it. Set with the snowglobe. */
 export const plazaMiddle = { value: new THREE.Vector2() }
 
 /**
@@ -238,11 +238,11 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
       else if (isOpen && what < HILLS) things.add(`hills_${'ABC'[Math.floor(noise(hex, 1) * 3)]}_trees`, at, Math.floor(noise(hex, 2) * 6))
       else {
         if (isOpen && what < ROCKS) things.add(`rock_single_${'ABCDE'[Math.floor(noise(hex, 1) * 5)]}`, at, noise(hex, 2) * 6, 1.5)
-        // The forest is thick in the wild; in the village, a grove between the streets and the workshops.
+        // The forest is thick in the wild; in the snow globe, a grove between the streets and the workshops.
         // Thick in the massifs, thin in the clearings; thicker up the slopes of the valley.
         const heart = massif(at)
         const thickness = (0.3 + 1.4 * heart) * (1 + 0.25 * Math.max(0, at.y))
-        plant(trees, hex, at, (isOpen ? treesPerHex : Math.min(treesPerHex, IN_VILLAGE)) * thickness, heart, isOpen)
+        plant(trees, hex, at, (isOpen ? treesPerHex : Math.min(treesPerHex, IN_SNOW_GLOBE)) * thickness, heart, isOpen)
       }
     }
   }
@@ -259,7 +259,7 @@ export function layLand(world: World, land: Land, isUnder: (hex: Hex) => boolean
   world.add(things.build())
   const forest = world.add(trees.build())
   // Seen from high above, the shadows of the trees cannot be told apart, and would cost as much again to draw:
-  // the trees cast them only close up, in a village.
+  // the trees cast them only close up, in a snowglobe.
   let isShadowed = true
   world.onFrame(() => {
     // A little room either side of the threshold, so that a zoom that hovers there does not make them flicker.

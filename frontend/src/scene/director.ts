@@ -6,8 +6,8 @@ import type { Traveller, World } from './world'
 
 /**
  * The cinematic mode, for a screen on a wall: a director takes the camera and cuts from shot to shot, as a film would.
- * The village whole, a workshop from close, a lane at the height of the passers-by, the river, the plaza, the chapel:
- * each a short slow move, and between two of them, whatever sets off across the village, followed for a while.
+ * The snow globe whole, a workshop from close, a lane at the height of the passers-by, the river, the plaza, the chapel:
+ * each a short slow move, and between two of them, whatever sets off across the snow globe, followed for a while.
  * Kept apart from the world, so that it can be told otherwise without touching the camera's own code.
  */
 
@@ -22,7 +22,7 @@ export interface Sight {
   facing?: number
 }
 
-/** What the director can show of the village: told by the village, asked again at each shot. */
+/** What the director can show of the snow globe: told by the snow globe, asked again at each shot. */
 export interface Script {
   /** The workshops, those that made the most first. */
   workshops: () => Sight[]
@@ -30,7 +30,7 @@ export interface Script {
   plaza?: () => Sight
   /** The review's screen, while it shows the picture of a version: none otherwise. */
   screen?: () => Sight | undefined
-  /** The river, from upstream to downstream, along the village. */
+  /** The river, from upstream to downstream, along the snowglobe. */
   river: THREE.Vector3[]
 }
 
@@ -54,7 +54,7 @@ interface Shot {
   isAfloat?: boolean
 }
 
-/** Left alone this long, mouse and keys untouched, the village plays as a screen saver. */
+/** Left alone this long, mouse and keys untouched, the snow globe plays as a screen saver. */
 const ALONE_MS = 60_000
 /** A cut dips to the dark of the room and back: this long down (as #dip in hud.css says), and up again more slowly. */
 const DIP_DOWN_MS = 320
@@ -237,7 +237,7 @@ export class Director {
     }, DIP_DOWN_MS)
   }
 
-  /** The shot of a kind, made of what the village has now; none if it has nothing of the kind. */
+  /** The shot of a kind, made of what the snow globe has now; none if it has nothing of the kind. */
   private shotOf(kind: Shot['kind']): Shot | undefined {
     const { script } = this.world
     const { heading } = this.world.looking
@@ -323,7 +323,7 @@ export class Director {
     }
   }
 
-  /** The village whole, as the player first saw it, turning slowly. */
+  /** The snow globe whole, as the player first saw it, turning slowly. */
   private whole(): Shot {
     const { heading } = this.world.looking
     const centre = this.world.home.centre

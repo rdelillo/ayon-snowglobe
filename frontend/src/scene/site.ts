@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, copyOf, Crowd, hasModel, heightOf, setLifts, SIXTH, toWorld, type Copy } from '../art/kit'
 import type { Project } from '../ayon/api'
-import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutVillage, neighbours, seedOf, step, type Ground, type Hex, type VillageLayout, type VillagePlan } from '../model/layout'
+import { DIRECTIONS, distance, downriver, hexOf, keyOf, layoutSnowGlobe, neighbours, seedOf, step, type Ground, type Hex, type SnowGlobeLayout, type SnowGlobePlan } from '../model/layout'
 import { boundsOf, layLand, plazaMiddle } from './ground'
 import { cascadeOf, dryUp, massifOf, scatterDetails, sightsOf } from './details'
 import { BRUSHED_BRASS, LANTERN_HEIGHT } from '../art/figures'
@@ -16,11 +16,11 @@ import { warehouseAt } from './pile'
 import { ARRIVAL_TURN, type Shape, type World } from './world'
 import { isStill } from './stillness'
 
-/** How much forest is in view on each side of a village: three hexagons; half as much around its workshops seen from close. */
+/** How much forest is in view on each side of a snow globe: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
 /**
  * Under the glass, a ring of forest this wide at least stands round all that is built, with the drift of snow at its
- * foot: the village fills its globe, in a forest that rises all round. The cascade's rock stands at least this far
+ * foot: the snow globe fills its globe, in a forest that rises all round. The cascade's rock stands at least this far
  * inside the glass.
  */
 const [FOREST_RING, CASCADE_IN] = [4.5, 2]
@@ -32,7 +32,7 @@ const CANOE_SCALE = 1.5
 /** The boathouse stands this far from the middle of its bank towards the mooring: the end of its pier reaches the canoe. */
 const BOATHOUSE_OUT = 0.45
 const UP = new THREE.Vector3(0, 1, 0)
-/** The open-air review is drawn this much larger than its figure: the screen is seen from the whole village. */
+/** The open-air review is drawn this much larger than its figure: the screen is seen from the whole snowglobe. */
 export const REVIEW_SCALE = 1.9
 /** The chapel is drawn this much larger than its piece, and wears this star on its spire. */
 export const CHURCH_SCALE = 2.2
@@ -41,7 +41,7 @@ export const BELFRY = 0.66
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.085), new THREE.MeshStandardMaterial({ color: 0xdcb46a, emissive: 0x8a6424, roughness: 0.4, flatShading: true })]
 
 /**
- * The village lies in a valley: past its workshops, the forest rises by this much for each hexagon it is away from
+ * The snow globe lies in a valley: past its workshops, the forest rises by this much for each hexagon it is away from
  * anything made (a street, a lawn, the river), from the first one, this many times at most.
  */
 const [RISE, RISES] = [0.45, 5]
@@ -72,7 +72,7 @@ const YARD_SIZE = 1.4
  * way round, for this share of the time, and rests.
  */
 const [ROBOT_ROUND, ROBOT_REST_S, ROBOT_WALKS] = [0.62, 12, 0.3]
-/** The one cat of the village sleeps on its barrels on the first small square, drawn this much larger than its piece. */
+/** The one cat of the snow globe sleeps on its barrels on the first small square, drawn this much larger than its piece. */
 const CAT_SIZE = 1.5
 
 /**
@@ -86,7 +86,7 @@ const CURB_BRASS = new THREE.Mesh(new THREE.BoxGeometry(CURB.brass, 0.012, HEX_R
 /** What the plaza is open to: its own stones, the streets and the bridge. */
 const PLAZA_OPENS: Ground[] = ['plaza', 'road', 'bridge']
 /**
- * Two benches face the chapel from quiet corners of the plaza, a fir of the village behind each: drawn this much
+ * Two benches face the chapel from quiet corners of the plaza, a fir of the snow globe behind each: drawn this much
  * larger than their pieces, the bench this far inside the corner of the curb, the fir this far outside it, on the grass.
  */
 const PLAZA_SEAT = { bench: 1.9, fir: 1.45, benchIn: 0.4, firOut: 0.3 }
@@ -96,8 +96,8 @@ const GARLAND_CLEAR = 1.5
 const SEATS_APART = { wanted: 2, least: 1.1 }
 
 /**
- * The side the village is first seen from: the one the warehouse's doors open to, the chapel's, so that the warehouse
- * is seen from the front. The river runs south of every village: where that side is the river's own, the view comes
+ * The side the snow globe is first seen from: the one the warehouse's doors open to, the chapel's, so that the warehouse
+ * is seen from the front. The river runs south of every snow globe: where that side is the river's own, the view comes
  * from the east or the west instead, whichever is nearer, so that the far bank and its cascade are never behind the eye.
  */
 export function arrivalSide({ church, warehouse }: { church: Hex; warehouse: Hex }): THREE.Vector3 {
@@ -119,10 +119,10 @@ function spireTip(): THREE.Vector3 {
   return spire.clone()
 }
 
-/** Where the spire of a village's chapel is, `share` of the way up it: its tip, unless told otherwise. */
-export function spireOf(village: { church: Hex; warehouse: Hex }, share = 1): THREE.Vector3 {
+/** Where the spire of a snow globe's chapel is, `share` of the way up it: its tip, unless told otherwise. */
+export function spireOf(snowGlobe: { church: Hex; warehouse: Hex }, share = 1): THREE.Vector3 {
   const up = spireTip().multiply(new THREE.Vector3(CHURCH_SCALE, CHURCH_SCALE * share, CHURCH_SCALE))
-  return up.applyAxisAngle(UP, churchTurn(village)).add(toWorld(village.church))
+  return up.applyAxisAngle(UP, churchTurn(snowGlobe)).add(toWorld(snowGlobe.church))
 }
 
 /** The points of a model that are no higher than a fence: what a fence must keep clear of. Measured once a model. */
@@ -152,11 +152,11 @@ function isInTheWay(feet: THREE.Vector3[], direction: number): boolean {
 const GROVE: [string, number, number][] = [['tree_single_A', -0.35, 0.3], ['tree_single_B', 0.4, -0.25]]
 const GROVE_SIZE = 1.1
 
-/** What the life of the village plays with: built once, and always there. */
+/** What the life of the snow globe plays with: built once, and always there. */
 export interface Site {
-  /** The whole map: the village, its forest and its river. Only what is under the glass is drawn. */
-  land: VillageLayout
-  village: VillagePlan
+  /** The whole map: the snow globe, its forest and its river. Only what is under the glass is drawn. */
+  land: SnowGlobeLayout
+  snowGlobe: SnowGlobePlan
   /** The middle of the globe seen whole, from outside; how much can be seen at most: all of it, glass and base. */
   centre: THREE.Vector3
   width: number
@@ -192,26 +192,26 @@ function roundOf(points: THREE.Vector3[]): THREE.Sphere {
   return new THREE.Sphere(center, furthest().distanceTo(center))
 }
 
-/** Build the project's village once and for all: the map of the tab. */
+/** Build the project's snow globe once and for all: the map of the tab. */
 export function buildSite(world: World, project: Project): Site {
-  // The project's name makes its village its own, and the same every time.
-  const layout = layoutVillage(project.departments.map((department) => department.taskType), seedOf(project.name))
+  // The project's name makes its snow globe its own, and the same every time.
+  const layout = layoutSnowGlobe(project.departments.map((department) => department.taskType), seedOf(project.name))
   let site!: Site
   let [quarryAt, quarryTurn] = [new THREE.Vector3(), 0]
   // The glass stands round all that is built or tilled, and a ring of forest: its middle is theirs, not the church's,
   // so that the quarry at the end of its road does not call for twice the forest on the other side. Only the hexagons
   // that lie wholly under it are laid: nothing of the map is outside the globe.
   const made = [...layout.tiles].filter(([, kind]) => ['built', 'lawn', 'plaza', 'field', 'bridge'].includes(kind)).map(([key]) => toWorld(hexOf(key)))
-  const round = roundOf([...made, toWorld(layout.village.dock.spot)])
+  const round = roundOf([...made, toWorld(layout.snowGlobe.dock.spot)])
   const radius = round.radius + FOREST_RING
   const dome = domeOver(round.center, radius)
   const isUnder = (hex: Hex, short = 0) => outOf(dome, toWorld(hex)) <= radius - HEX_REACH - short
 
-  // The village lies in a valley: past its workshops the forest rises in steps, the further from anything made the
+  // The snow globe lies in a valley: past its workshops the forest rises in steps, the further from anything made the
   // higher. Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the
-  // quarry and its floor, the pad, the dock) stays at the height of the village, and runs through the slopes in gorges.
-  const { church } = layout.village
-  const lots = [...layout.village.departments.values()].map(({ spot }) => spot).concat(...layout.village.yards.values())
+  // quarry and its floor, the pad, the dock) stays at the height of the snow globe, and runs through the slopes in gorges.
+  const { church } = layout.snowGlobe
+  const lots = [...layout.snowGlobe.departments.values()].map(({ spot }) => spot).concat(...layout.snowGlobe.yards.values())
   const worked = Math.max(...lots.map((lot) => distance(lot, church)), 2)
   // How many hexagons each one is from the nearest thing made: counted outwards from all of them at once.
   const away = new Map([...layout.tiles].filter(([, kind]) => kind !== 'grass').map(([key]) => [key, 0]))
@@ -234,19 +234,19 @@ export function buildSite(world: World, project: Project): Site {
   // The plaza's stones are laid in rings about the chapel.
   plazaMiddle.value.set(toWorld(church).x, toWorld(church).z)
 
-  const work = boundsOf([layout.village.church, ...[...layout.village.departments.values()].map((place) => place.spot)])
+  const work = boundsOf([layout.snowGlobe.church, ...[...layout.snowGlobe.departments.values()].map((place) => place.spot)])
   const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
 
   world.keep(() => {
     // The cascade falls well inside the glass, facing the first view.
-    const cascade = cascadeOf(layout, (hex) => isUnder(hex, CASCADE_IN), arrivalSide(layout.village), stage)
+    const cascade = cascadeOf(layout, (hex) => isUnder(hex, CASCADE_IN), arrivalSide(layout.snowGlobe), stage)
     // The river springs from it: above it, the valley is dry and rises as the rest of the forest.
     if (cascade) {
       dryUp(layout, cascade)
       // The ground at its foot stays as low as the river: the fall lands in it, not on a terrace.
       raise(cascade.low, massifOf(cascade))
     }
-    layLand(world, layout, isUnder, [...layout.village.departments.values(), layout.village.mill, layout.village.pad], new Set(cascade?.clear.map(keyOf)), (at) => outOf(dome, at) < radius - RIM_CLEAR)
+    layLand(world, layout, isUnder, [...layout.snowGlobe.departments.values(), layout.snowGlobe.mill, layout.snowGlobe.pad], new Set(cascade?.clear.map(keyOf)), (at) => outOf(dome, at) < radius - RIM_CLEAR)
     scatterDetails(world, layout, isUnder, cascade)
     const stars: THREE.Object3D[] = []
     world.onFrame((seconds) => {
@@ -254,8 +254,8 @@ export function buildSite(world: World, project: Project): Site {
       for (const star of stars) star.rotation.y = seconds * 0.2
     })
     addSky(world, dome)
-    // The plaque faces where the globe is first seen from: a little round from the side the village is seen from.
-    addGlobe(world, dome, project.name, arrivalSide(layout.village).applyAxisAngle(UP, ARRIVAL_TURN))
+    // The plaque faces where the globe is first seen from: a little round from the side the snow globe is seen from.
+    addGlobe(world, dome, project.name, arrivalSide(layout.snowGlobe).applyAxisAngle(UP, ARRIVAL_TURN))
 
     const buildings = new Crowd(true)
     const colours: { at: THREE.Vector3; color: string }[] = []
@@ -263,13 +263,13 @@ export function buildSite(world: World, project: Project): Site {
     const lamps: THREE.Vector3[] = []
     const fans: THREE.Object3D[] = []
     {
-      const { village } = layout
+      const { snowGlobe } = layout
       const { departments } = project
       const workshops = new Map<string, Workshop>()
       // Which workshop stands on which hexagon, by its rank.
-      const lots = new Map(departments.map(({ taskType }, nth) => [keyOf(village.departments.get(taskType)!.spot), nth]))
+      const lots = new Map(departments.map(({ taskType }, nth) => [keyOf(snowGlobe.departments.get(taskType)!.spot), nth]))
       departments.forEach(({ taskType, color }, nth) => {
-        const { spot, gate } = village.departments.get(taskType)!
+        const { spot, gate } = snowGlobe.departments.get(taskType)!
         const [at, door] = [toWorld(spot), toWorld(gate)]
         // The building is of its land's kind and roof colour; its flag and the edge of its lot wear the department's colour.
         // Models face south: each is turned to face its gate, and stands a little off the middle of its ground.
@@ -278,7 +278,7 @@ export function buildSite(world: World, project: Project): Site {
         const copy = buildings.add(building, at.clone().add(nudge), Math.atan2(door.x - at.x, door.z - at.z) / SIXTH)
         const turn = Math.atan2(door.x - at.x, door.z - at.z)
         // The lots it may spread onto are woods until it does: two trees on each, cleared when it grows over them.
-        const yard = village.yards.get(taskType) ?? []
+        const yard = snowGlobe.yards.get(taskType) ?? []
         const groves = yard.map((hex, lot) => GROVE.map(([name, x, z], nth) => buildings.add(name, toWorld(hex).add(new THREE.Vector3(x, 0, z)), lot + nth * 2, GROVE_SIZE)))
         const clear = (lot: number, isCleared: boolean) => groves[lot]?.forEach((tree) => buildings.resize(tree, isCleared ? 0 : GROVE_SIZE))
         const { props, ground, buildings: kinds, roof } = LANDS[quarterOf(taskType)]
@@ -355,7 +355,7 @@ export function buildSite(world: World, project: Project): Site {
       })
 
       // The church is the landmark: a chapel more than twice the size of a workshop, in the middle of the plaza, a golden star
-      // turning on its spire, seen from all over the village.
+      // turning on its spire, seen from all over the snowglobe.
       const church = copyOf('chapel')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
       star.position.copy(spireTip()).y += 0.1
@@ -363,18 +363,18 @@ export function buildSite(world: World, project: Project): Site {
       // The star is the church's own: it springs with it.
       church.add(star)
       church.scale.setScalar(CHURCH_SCALE)
-      church.rotation.y = churchTurn(village)
+      church.rotation.y = churchTurn(snowGlobe)
       const landmark = world.add(new THREE.Group().add(church))
-      landmark.position.copy(toWorld(village.church))
+      landmark.position.copy(toWorld(snowGlobe.church))
       // Warm lights along the Studio's eaves, as on a house at Christmas: hung loosely, without posts.
       stringGarlands(world, eavesOf(church), { withPosts: false, sag: 0.12 })
       // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
-      const [store, middle] = [toWorld(village.warehouse), toWorld(village.church)]
-      buildings.add('warehouse', warehouseAt(village), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
+      const [store, middle] = [toWorld(snowGlobe.warehouse), toWorld(snowGlobe.church)]
+      buildings.add('warehouse', warehouseAt(snowGlobe), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
       // A fir garland swags across the warehouse's front, under its eaves, its door in the middle.
       {
         const front = copyOf('warehouse')
-        front.position.copy(warehouseAt(village))
+        front.position.copy(warehouseAt(snowGlobe))
         front.rotation.y = Math.atan2(middle.x - store.x, middle.z - store.z)
         const [left, right] = eavesOf(front, 0)
         // The ends of the two eaves on the side towards the chapel: the front.
@@ -384,9 +384,9 @@ export function buildSite(world: World, project: Project): Site {
         hangFirGarland(world, one.clone().add(outwards).setY(one.y - 0.08), other.clone().add(outwards).setY(other.y - 0.08), 0.3)
       }
       // Each small square is one picture, turned to the street it opens on: a bench facing the street, firs behind
-      // it, an old one or three young ones, and a lantern beside it. On the first square the one cat of the village
+      // it, an old one or three young ones, and a lantern beside it. On the first square the one cat of the snow globe
       // sleeps on its barrels where the bench would be.
-      village.squares.forEach((square, nth) => {
+      snowGlobe.squares.forEach((square, nth) => {
         const at = toWorld(square)
         const kinds = DIRECTIONS.map((_, direction) => layout.tiles.get(keyOf(step(square, direction))) ?? 'grass')
         const street = sideOf(Math.max(0, kinds.findIndex((kind) => kind === 'road' || kind === 'plaza')))
@@ -402,10 +402,10 @@ export function buildSite(world: World, project: Project): Site {
         const hedged = kinds.flatMap((kind, direction) => (['road', 'plaza', 'bridge'].includes(kind) || lots.has(keyOf(step(square, direction))) ? [] : [direction]))
         if (hedged.length >= FENCE_LEAST) for (const direction of hedged) buildings.add('fence_hedge', at.clone().addScaledVector(sideOf(direction), FENCE_OUT), direction)
       })
-      // The plaza is the heart of the village: a curb of pale stone runs round it, open to the streets and to the
+      // The plaza is the heart of the snow globe: a curb of pale stone runs round it, open to the streets and to the
       // doors that give on it.
       const kindOf = (hex: Hex) => layout.tiles.get(keyOf(hex)) ?? 'grass'
-      const doorsOnPlaza = new Set([...village.departments.values()].map(({ spot, gate }) => `${keyOf(gate)} ${keyOf(spot)}`))
+      const doorsOnPlaza = new Set([...snowGlobe.departments.values()].map(({ spot, gate }) => `${keyOf(gate)} ${keyOf(spot)}`))
       const isCurbed = (from: Hex, to: Hex) => !PLAZA_OPENS.includes(kindOf(to)) && !doorsOnPlaza.has(`${keyOf(from)} ${keyOf(to)}`)
       const paved = [...layout.tiles].filter(([, kind]) => kind === 'plaza').map(([key]) => hexOf(key))
       const edges = paved.flatMap((hex) => DIRECTIONS.flatMap((_, direction) => (isCurbed(hex, step(hex, direction)) ? [{ hex, direction }] : [])))
@@ -418,20 +418,20 @@ export function buildSite(world: World, project: Project): Site {
       // points out of it, or one where the grass comes into it between two of its hexagons: with grass or lawn behind
       // it, never the lot of a workshop, which grows. Not by the warehouse, and
       // away from each other: where no two such corners are far apart, the second bench takes the next corner along,
-      // so that every plaza has its pair. Behind each, on the grass, a fir of the village: an old one, three young ones.
-      const corners = neighbours(village.church)
-        .filter((hex) => keyOf(hex) !== keyOf(village.warehouse))
+      // so that every plaza has its pair. Behind each, on the grass, a fir of the snow globe: an old one, three young ones.
+      const corners = neighbours(snowGlobe.church)
+        .filter((hex) => keyOf(hex) !== keyOf(snowGlobe.warehouse))
         .flatMap((hex) =>
           DIRECTIONS.flatMap((_, direction) => {
             const [one, other] = [step(hex, direction), step(hex, (direction + 1) % 6)]
             const isPaved = (each: Hex) => kindOf(each) === 'plaza'
             const isGreen = (each: Hex) => kindOf(each) === 'grass' || kindOf(each) === 'lawn'
             // Both lengths of curb that meet there: its own two, or its own and its neighbour's on the plaza.
-            const isQuiet = isPaved(one) ? false : isPaved(other) ? keyOf(other) !== keyOf(village.warehouse) && isCurbed(hex, one) && isCurbed(other, one) : isCurbed(hex, one) && isCurbed(hex, other)
+            const isQuiet = isPaved(one) ? false : isPaved(other) ? keyOf(other) !== keyOf(snowGlobe.warehouse) && isCurbed(hex, one) && isCurbed(other, one) : isCurbed(hex, one) && isCurbed(hex, other)
             return isQuiet && isGreen(one) && (isPaved(other) || isGreen(other)) ? [toWorld(hex).addScaledVector(sideOf(direction + 0.5), HEX_REACH)] : []
           }),
         )
-      const taken = [warehouseAt(village)]
+      const taken = [warehouseAt(snowGlobe)]
       for (const fir of ['oldfir', 'firtrio']) {
         // The corner furthest from the warehouse, then the one furthest from it and from the first.
         const clear = (corner: THREE.Vector3) => Math.min(...taken.map((thing) => thing.distanceTo(corner)))
@@ -445,26 +445,26 @@ export function buildSite(world: World, project: Project): Site {
       // Garlands of lights round the plaza, from post to post at the corners of its curb, over the streets that leave
       // it: not over the warehouse nor the campfire, and no post against the warehouse's walls.
       const posts = DIRECTIONS.map((_, direction) => middle.clone().addScaledVector(sideOf(direction + 0.5), 2 * HEX_REACH))
-      const isLit = (side: Hex) => ![village.warehouse, village.fire].some((hex) => keyOf(hex) === keyOf(side))
-      const isFree = (post: THREE.Vector3) => post.distanceTo(warehouseAt(village)) > GARLAND_CLEAR
+      const isLit = (side: Hex) => ![snowGlobe.warehouse, snowGlobe.fire].some((hex) => keyOf(hex) === keyOf(side))
+      const isFree = (post: THREE.Vector3) => post.distanceTo(warehouseAt(snowGlobe)) > GARLAND_CLEAR
       const garlands = DIRECTIONS.flatMap((_, direction): [THREE.Vector3, THREE.Vector3][] => {
         const span: [THREE.Vector3, THREE.Vector3] = [posts[(direction + 5) % 6], posts[direction]]
-        return isLit(step(village.church, direction)) && span.every(isFree) ? [span] : []
+        return isLit(step(snowGlobe.church, direction)) && span.every(isFree) ? [span] : []
       })
       stringGarlands(world, garlands)
       // Under the lights, bunting in the departments' colours, from the same posts.
       hangBunting(world, garlands, colours.map(({ color }) => color))
       const standing = posts.map((at) => ({ at, isStanding: garlands.flat().includes(at) }))
-      // The landing pad, out of the village: a disc of cream stone, a brass compass rose let into it, its windsock
+      // The landing pad, out of the snow globe: a disc of cream stone, a brass compass rose let into it, its windsock
       // on a pole at the edge, on the side away from the road: the piece has it to its east.
-      const [pad, padRoad] = [toWorld(village.pad.spot), toWorld(village.pad.gate)]
+      const [pad, padRoad] = [toWorld(snowGlobe.pad.spot), toWorld(snowGlobe.pad.gate)]
       const landingPad: Shape = { name: 'landing_pad', at: pad, turn: Math.atan2(padRoad.z - pad.z, pad.x - padRoad.x), size: 1 }
       buildings.add(landingPad.name, pad, landingPad.turn / SIXTH)
       // The render farm is a quarry in the mountain: its back to the highest ground about it, into which its rock runs,
       // its yard open to the road that comes to it.
-      const [farm, road] = [toWorld(village.mill.spot), toWorld(village.mill.gate)]
+      const [farm, road] = [toWorld(snowGlobe.mill.spot), toWorld(snowGlobe.mill.gate)]
       const facing = road.clone().sub(farm).normalize()
-      for (const beside of neighbours(village.mill.spot).map((hex) => toWorld(hex))) facing.addScaledVector(beside.clone().sub(farm).setY(0), -beside.y)
+      for (const beside of neighbours(snowGlobe.mill.spot).map((hex) => toWorld(hex))) facing.addScaledVector(beside.clone().sub(farm).setY(0), -beside.y)
       facing.setY(0).normalize()
       const quarry = world.add(new THREE.Group().add(copyOf('quarry'), windingWheel()))
       quarry.position.copy(farm).addScaledVector(facing, -QUARRY_BACK)
@@ -479,8 +479,8 @@ export function buildSite(world: World, project: Project): Site {
         wheel.rotation.z = Math.cos(wound) * WHEEL_TURNS
       })
 
-      // The open-air review, facing the church; the campfire and the canoe: asleep until the village comes to life.
-      const review = toWorld(village.tent)
+      // The open-air review, facing the church; the campfire and the canoe: asleep until the snow globe comes to life.
+      const review = toWorld(snowGlobe.tent)
       const screen: Shape = { name: 'screen', at: review, turn: Math.atan2(middle.x - review.x, middle.z - review.z), size: REVIEW_SCALE }
       buildings.add(screen.name, review, screen.turn / SIXTH, REVIEW_SCALE)
       // Round its screen, red curtains on a carved frame, and benches.
@@ -488,8 +488,8 @@ export function buildSite(world: World, project: Project): Site {
       curtains.position.copy(review)
       curtains.rotation.y = Math.atan2(middle.x - review.x, middle.z - review.z)
       curtains.scale.setScalar(REVIEW_SCALE)
-      flames.push(world.add(flame(toWorld(village.fire))))
-      world.add(hearth()).position.copy(flames[0].position).setY(toWorld(village.fire).y)
+      flames.push(world.add(flame(toWorld(snowGlobe.fire))))
+      world.add(hearth()).position.copy(flames[0].position).setY(toWorld(snowGlobe.fire).y)
       // A little steam robot tends the campfire, as clockwork: a sixth of the way round the flame, a long rest, and on.
       // Kept still, it stands where it was.
       const robot = world.add(copyOf('robot'))
@@ -498,38 +498,38 @@ export function buildSite(world: World, project: Project): Site {
       world.onFrame((_seconds, delta) => {
         if (!isStill()) round += delta / ROBOT_REST_S
         const angle = (Math.floor(round) + THREE.MathUtils.smoothstep(round % 1, 0, ROBOT_WALKS)) * SIXTH
-        robot.position.set(fire.x + Math.cos(angle) * ROBOT_ROUND, toWorld(village.fire).y, fire.z + Math.sin(angle) * ROBOT_ROUND)
+        robot.position.set(fire.x + Math.cos(angle) * ROBOT_ROUND, toWorld(snowGlobe.fire).y, fire.z + Math.sin(angle) * ROBOT_ROUND)
         // Walking, it heads along its round; at rest, it has turned to the fire.
         robot.rotation.y = -angle - (Math.PI / 2) * THREE.MathUtils.smoothstep(round % 1, ROBOT_WALKS, ROBOT_WALKS + 0.1)
       })
       // The campfire lights the plaza: for good, so that the light of the scene, and its shaders, never change.
-      world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(village.fire, 0.5))
-      digCanals(world, village.canals, layout, [...village.departments.values(), village.mill, village.pad])
+      world.add(new THREE.PointLight(0xff9a3c, 3, 5)).position.copy(toWorld(snowGlobe.fire, 0.5))
+      digCanals(world, snowGlobe.canals, layout, [...snowGlobe.departments.values(), snowGlobe.mill, snowGlobe.pad])
       world.onFrame((seconds, delta) => {
         if (isStill()) return
         for (const fan of fans) fan.rotateOnAxis(fan.userData.axis, delta * (0.4 + windAt(seconds)))
       })
       const boat = world.add(copyOf('canoe'))
-      boat.position.copy(toWorld(village.dock.spot, WATER_LEVEL))
+      boat.position.copy(toWorld(snowGlobe.dock.spot, WATER_LEVEL))
       // It lies along the river, as it will leave: the canoe is drawn lying west to east.
-      const [mooring, next] = downriver(layout, village.dock.spot, 2).map((hex) => toWorld(hex))
+      const [mooring, next] = downriver(layout, snowGlobe.dock.spot, 2).map((hex) => toWorld(hex))
       if (next) boat.rotation.y = Math.atan2(mooring.z - next.z, next.x - mooring.x)
-      // Larger than life, to be seen from the village.
+      // Larger than life, to be seen from the snowglobe.
       boat.scale.setScalar(CANOE_SCALE)
       // The boathouse on the bank beside it, where the lane ends: its door and its pier turned to the mooring, a
       // small light on its pier at night.
-      const bank = toWorld(village.boathouse)
-      const toWater = toWorld(village.dock.spot).sub(bank).setY(0).normalize()
+      const bank = toWorld(snowGlobe.boathouse)
+      const toWater = toWorld(snowGlobe.dock.spot).sub(bank).setY(0).normalize()
       const boathouse: Shape = { name: 'boathouse', at: bank.clone().addScaledVector(toWater, BOATHOUSE_OUT), turn: Math.atan2(toWater.x, toWater.z), size: 1 }
       buildings.add(boathouse.name, boathouse.at, boathouse.turn / SIXTH)
       lamps.push(boathouse.at.clone().addScaledVector(toWater, 0.55).setY(bank.y + 0.3))
 
-      site = { land: layout, village, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(village.church), turn: churchTurn(village), size: CHURCH_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE }, pad: landingPad, review: screen, posts: standing }
+      site = { land: layout, snowGlobe, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(snowGlobe.church), turn: churchTurn(snowGlobe), size: CHURCH_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE }, pad: landingPad, review: screen, posts: standing }
     }
     world.add(buildings.build())
     world.add(flags(colours))
     // At night the lanterns glow, and the campfire of the plaza: nothing glows that is not a flame.
-    addLamps(world, [...lamps, toWorld(layout.village.fire, 0.35)])
+    addLamps(world, [...lamps, toWorld(layout.snowGlobe.fire, 0.35)])
     world.onFrame((seconds) => {
       // A flame that breathes: two slow waves that never fall in step, no flicker.
       for (const each of flames) each.scale.y = 0.92 + 0.08 * Math.sin(seconds * 2.3 + each.position.x) + 0.05 * Math.sin(seconds * 3.7)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildingFor, heightOf, toHex, toWorld } from '../art/kit'
 import { fetchBranding, type Branding, fetchChain, fetchCountsUpTo, fetchFirstVersions, fetchFolderPaths, fetchFolderThumbnail, fetchInstance, fetchRules, fetchVersionDetails, fetchThumbnail, fetchWorkfiles, postComment, versionPage, type Instance, type Project } from '../ayon/api'
-import { followVillage, type Change } from '../ayon/follow'
+import { followSnowGlobe, type Change } from '../ayon/follow'
 import { clockIn, SPANS, type Span } from '../model/span'
 import { openSessions, type Sitting, type Workfile } from '../model/sessions'
 import { followFolders, type Session } from '../ayon/session'
@@ -16,7 +16,7 @@ import { recall, remember } from '../memory'
 import { momentsOf, type Moment } from '../model/moments'
 import { arrivalOf, fateOf, tallyOf, type Rules } from '../model/rules'
 import { courseOf, hourAt, hourOf, isLive, midnightsOf, replayedTime, replayLength, showDelays, type Course } from '../model/time'
-import { inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type Village } from '../model/village'
+import { inFolder, MOST_PUBLISHES, narrowTo, publishCounts, whereabouts, AT_REVIEW, IDLE_AFTER_MS, SMOKE_WINDOW_MS, type Publish, type SnowGlobe } from '../model/snowglobe'
 import { Harbour, WATER_LEVEL } from './harbour'
 import { carryIn, showArrival, showFate, stringCables, type Setting } from './life'
 import { ANNEXES, Growth } from './growth'
@@ -27,7 +27,7 @@ import { hostName, hostsByTask } from '../model/hosts'
 import { letBirdsFly, letDucksSwim, themeLands } from './lands'
 import { fireworks, letFoxesRoam, watchSecret } from './eggs'
 import { versionNote } from '../model/eggs'
-import { Villagers } from './people'
+import { Inhabitants } from './people'
 import { Stock, warehouseAt } from './pile'
 import { christmasTree, Chimneys, Windows } from './trimmings'
 import { seasonOf } from '../model/season'
@@ -37,9 +37,9 @@ import type { Shape, Target, World } from './world'
 import { GOLD, STAGE } from '../art/figures'
 import { isTyping } from '../hud/keys'
 
-/** The day so far is replayed in at most this many milliseconds: when entering a village, or on request. */
+/** The day so far is replayed in at most this many milliseconds: when entering a snow globe, or on request. */
 const REPLAY_MS = 45_000
-/** Left alone for this long, a village shows its day again by itself. */
+/** Left alone for this long, a snow globe shows its day again by itself. */
 const ALONE_MS = 5 * 60_000
 /** At most this many versions are walked to the church during the replay, however big the day. */
 const MOST_REPLAYED = 25
@@ -57,9 +57,9 @@ const CANOE_SHORT = 5
 const THICKEST_SMOKE = 5
 /** A review session is considered over when nobody has commented or changed a status for this long. */
 const REVIEW_QUIET_MS = 10 * 60_000
-/** Villagers, smoke and the review tent also change as time passes, without any event. */
+/** Inhabitants, smoke and the review tent also change as time passes, without any event. */
 const REFRESH_MS = 60_000
-/** The workfiles saved lately are read again this often, while the village is open: one small request, for a light of half an hour. */
+/** The workfiles saved lately are read again this often, while the snow globe is open: one small request, for a light of half an hour. */
 const SESSIONS_MS = 5 * 60_000
 /** The ledger is this wide, with its margin, on the right: what it lists is brought to the middle of the rest of the screen. */
 const LEDGER_PX = 452
@@ -72,7 +72,7 @@ const minuteEndOf = (time: number) => (Math.floor(time / 60_000) + 1) * 60_000
 
 /** A workshop's overview names this many of the artists there, then says how many more: a long list would hide the rest. */
 const MOST_NAMED = 3
-/** In the showcase, the eye stays this long on each land, and on the whole village. */
+/** In the showcase, the eye stays this long on each land, and on the whole snowglobe. */
 const SHOWCASE_STEP_MS = 12_000
 /** An arrow key moves a replay by this share of it. */
 const ARROW_STEP = 0.05
@@ -126,7 +126,7 @@ const [SENT_BACK_COLOR, REVIEW_COLOR] = [0xc8452f, 0xd9b25f]
 
 /** A version seen coming in waits on the plaza this long before it goes into the warehouse. */
 const HOLD_MS = 15_000
-/** The history of the village, since the start, plays in this long; at most this many of its boxes walk to the plaza. */
+/** The history of the snow globe, since the start, plays in this long; at most this many of its boxes walk to the plaza. */
 const [HISTORY_MS, MOST_WALKED] = [45_000, 80]
 
 
@@ -137,7 +137,7 @@ let instanceAsked: Promise<Instance | undefined> | undefined
 /** Should the project's rules not come, they are asked again after this long, then twice as long each time, up to the second. */
 const [OPEN_RETRY_MS, MOST_OPEN_RETRY_MS] = [3000, 30_000]
 
-/** Said once per visit of the page, in the first village entered: that everything tells more when pointed at. */
+/** Said once per visit of the page, in the first snow globe entered: that everything tells more when pointed at. */
 let isHintTold = false
 /** An easel stands this far out of its workshop's door, and this far to one side of the way. */
 const [EASEL_OUT, EASEL_ASIDE] = [0.82, 0.5]
@@ -174,11 +174,11 @@ function newsOf(kind: Change['kind'], publish: Publish, rules: Rules): string {
 const PLAIN = '#e9e2d0'
 
 /**
- * The life of the project's village: its versions, its smoke, its people.
- * The village itself is built once, and is already there.
+ * The life of the project's snow globe: its versions, its smoke, its people.
+ * The snow globe itself is built once, and is already there.
  */
-export class VillageLife {
-  private readonly village: Village
+export class SnowGlobeLife {
+  private readonly snowGlobe: SnowGlobe
   private readonly setting: Setting
   /** How the project reads statuses and machines; nothing counts as delivered or sent back until it is known. */
   private rules = NO_RULES
@@ -197,7 +197,7 @@ export class VillageLife {
   private readonly stocked = new Set<string>()
   /** The versions seen coming in that wait on the plaza, and since when: they go into the warehouse after a while. */
   private readonly waiting = new Map<string, number>()
-  private villagers!: Villagers
+  private inhabitants!: Inhabitants
   /** The plate of the review, shown only while reviewers are at work. */
   private reviewPlate!: HTMLElement
   /** The review is live until then: someone just acted on a version in review. */
@@ -223,11 +223,11 @@ export class VillageLife {
   private harbour!: Harbour
   /** The top of each department's building, where its smoke rises from. */
   private readonly roofs = new Map<string, THREE.Vector3>()
-  /** The stretch of time shown: today live, the last day or week; since the start is today, after the history of the village. */
+  /** The stretch of time shown: today live, the last day or week; since the start is today, after the history of the snowglobe. */
   private readonly span: Span
-  /** Whether the village is shown since the start: its history plays first, from its first version. */
+  /** Whether the snow globe is shown since the start: its history plays first, from its first version. */
   private readonly isFromTheStart: boolean
-  /** The history of the village while it plays: its milestones, how far it has gone, how fast, and each workshop's count by then. */
+  /** The history of the snow globe while it plays: its milestones, how far it has gone, how fast, and each workshop's count by then. */
   private history?: { moments: { at: number; taskType: string; count: number }[]; next: number; elapsed: number; length: number; shown: string; speed: number; isPaused: boolean; counts: Map<string, number>; seek: (fraction: number) => void }
   /** The layer of the map shown: the ground of the workshops is lit by what it counts. */
   private layer: Layer = ''
@@ -297,7 +297,7 @@ export class VillageLife {
   ) {
     this.span = picked === 'all' ? 'live' : picked
     this.isFromTheStart = picked === 'all'
-    this.village = { project: project.name, since: SPANS[this.span].startAt(Date.now()), publishes: [] }
+    this.snowGlobe = { project: project.name, since: SPANS[this.span].startAt(Date.now()), publishes: [] }
     const colors = new Map(project.departments.map(({ taskType, color }) => [taskType, color]))
     this.setting = { world, site, roofs: this.roofs, wrappingOf: (taskType) => colors.get(taskType ?? '') ?? PLAIN }
     this.updateHud()
@@ -320,25 +320,25 @@ export class VillageLife {
     void this.open()
   }
 
-  /** How many times in a row the village could not be opened. */
+  /** How many times in a row the snow globe could not be opened. */
   private failures = 0
 
-  /** Ask AYON how the project is set up, wake the village, then follow it live until the player leaves. */
+  /** Ask AYON how the project is set up, wake the snow globe, then follow it live until the player leaves. */
   private async open() {
-    const { session, village } = this
+    const { session, snowGlobe } = this
     try {
       // Asked once per page; a failure is forgotten, to be asked again.
-      rulesAsked ??= fetchRules(session, village.project).catch((error) => {
+      rulesAsked ??= fetchRules(session, snowGlobe.project).catch((error) => {
         rulesAsked = undefined
         throw error
       })
       this.rules = await rulesAsked
       this.failures = 0
-      // The server's own words, for the church: never in the way of the village.
+      // The server's own words, for the church: never in the way of the snowglobe.
       instanceAsked ??= fetchInstance(session).catch(() => undefined)
       void instanceAsked.then((instance) => (this.instance = instance))
       // The chain of the workshops is known even on a day nobody published: its arcs show all the same.
-      void fetchChain(session, village.project)
+      void fetchChain(session, snowGlobe.project)
         .then((chain) => {
           this.chain = chain
           this.pointed = undefined
@@ -346,7 +346,7 @@ export class VillageLife {
         .catch(() => {})
       if (this.hasLeft) return
       // How many versions each workshop made up to the span, those the span lists after it: its size is all it ever made.
-      void this.countUpTo('lte', village.since)
+      void this.countUpTo('lte', snowGlobe.since)
       this.wake()
       this.followFolders()
       offerLayers((layer) => {
@@ -358,9 +358,9 @@ export class VillageLife {
         showLegend('')
       })
       this.undo.push(
-        followVillage(session, village, (changes) => this.onChange(changes), (error) => {
+        followSnowGlobe(session, snowGlobe, (changes) => this.onChange(changes), (error) => {
           // Before the day is told, the bar of time is still waiting: it says why, as when the project does not load.
-          this.trouble = `The versions of ${village.project} could not load: ${error.message}. Trying again in a few seconds.`
+          this.trouble = `The versions of ${snowGlobe.project} could not load: ${error.message}. Trying again in a few seconds.`
           this.updateHud()
         }),
       )
@@ -368,7 +368,7 @@ export class VillageLife {
       // Only for today, and never for a tab nobody looks at: a session is news of the moment.
       const watch = () => {
         if (this.span !== 'live' || document.hidden) return
-        fetchWorkfiles(session, village.project)
+        fetchWorkfiles(session, snowGlobe.project)
           .then((workfiles) => {
             if (this.hasLeft) return
             this.workfiles = workfiles
@@ -395,7 +395,7 @@ export class VillageLife {
     } catch (error) {
       if (this.hasLeft) return
       // Said in the news, and on the bar of time, which shows even when the news are hidden. Each failure in a row waits twice as long.
-      const trouble = `${village.project} could not load: ${(error as Error).message}. Trying again in a few seconds.`
+      const trouble = `${snowGlobe.project} could not load: ${(error as Error).message}. Trying again in a few seconds.`
       if (!this.failures) warn(trouble)
       awaitSpan(this.isFromTheStart ? 'all' : this.span, trouble)
       const again = window.setTimeout(() => !this.hasLeft && void this.open(), Math.min(MOST_OPEN_RETRY_MS, OPEN_RETRY_MS * 2 ** this.failures++))
@@ -430,20 +430,20 @@ export class VillageLife {
     this.world.after(EXAMPLES_AFTER_MS, start)
   }
 
-  /** Remember how the village stood when the player last saw it, to replay only what is new on coming back: once AYON has told the day. */
+  /** Remember how the snow globe stood when the player last saw it, to replay only what is new on coming back: once AYON has told the day. */
   private rememberSeen() {
-    const { project, since, publishes } = this.village
+    const { project, since, publishes } = this.snowGlobe
     // Not a day that is over, as in a tab left open past midnight; nor one whose replay the player did not see through.
     const isToday = since === new Date().setHours(0, 0, 0, 0)
     if (!this.isTold || this.hasLeft || !isToday || this.replaying || this.isFromTheStart) return
     remember(project, { at: Date.now(), upTo: publishes.at(-1)?.publishedAt ?? 0 })
   }
 
-  /** Leave the village as it is, then show it over another span. */
+  /** Leave the snow globe as it is, then show it over another span. */
   private leave(then: () => void) {
     this.rememberSeen()
     this.hasLeft = true
-    // Whatever fails to be put back, the village is left all the same: the span picked is shown.
+    // Whatever fails to be put back, the snow globe is left all the same: the span picked is shown.
     for (const undo of this.undo) {
       try {
         undo()
@@ -456,12 +456,12 @@ export class VillageLife {
 
   /** A span picked in the replay menu: the one shown is seen again from its start, another is shown instead. */
   private pickSpan(span: Span) {
-    // Live during the history: the village of today is there already.
+    // Live during the history: the snow globe of today is there already.
     if (this.history && span === 'live') return this.endHistory()
     // Since the start is played again from its start, as any other span.
     if (span !== this.shownSpan || span === 'all') return this.leave(() => this.onSpan(span))
     if (this.timelapse) return this.seek(0, this.timelapse.paused !== undefined)
-    if (this.village.publishes.length > 1) return this.replayDay()
+    if (this.snowGlobe.publishes.length > 1) return this.replayDay()
     warn(`Not enough versions ${this.words} to replay.`)
   }
 
@@ -473,7 +473,7 @@ export class VillageLife {
   /** The span shown, in words: 'today', 'in the last 7 days'. */
   private get words(): string {
     // The last day or week runs from when it was opened, and the tab may stay open for hours: said from its true start.
-    return this.span === 'live' ? SPANS.live.words : `since ${clockIn('week', this.village.since)}`
+    return this.span === 'live' ? SPANS.live.words : `since ${clockIn('week', this.snowGlobe.since)}`
   }
 
   /**
@@ -487,7 +487,7 @@ export class VillageLife {
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
     // Asked again as it was, when the folders in view change.
     this.counting = () => this.countUpTo(operator, time, told)
-    const made = await fetchCountsUpTo(this.session, this.village.project, taskTypes, operator, time, this.folderIds).catch(() => undefined)
+    const made = await fetchCountsUpTo(this.session, this.snowGlobe.project, taskTypes, operator, time, this.folderIds).catch(() => undefined)
     if (!made || this.hasLeft || ask !== this.countAsks) return
     for (const { taskType } of told.filter((publish) => inFolder(publish, this.folders))) if (taskType && made.has(taskType)) made.set(taskType, made.get(taskType)! - 1)
     this.madeBefore = made
@@ -507,9 +507,9 @@ export class VillageLife {
     return (this.madeBefore.get(taskType) ?? 0) + made
   }
 
-  /** The day of the village, narrowed to the folders in view. */
-  private get inView(): Village {
-    return narrowTo(this.village, this.folders)
+  /** The day of the snow globe, narrowed to the folders in view. */
+  private get inView(): SnowGlobe {
+    return narrowTo(this.snowGlobe, this.folders)
   }
 
   /**
@@ -534,24 +534,24 @@ export class VillageLife {
       followFolders(async (ids) => {
         const asked = ++ask
         if (ids.join() === picked.ids) return narrow(picked.paths, ids)
-        const paths = await fetchFolderPaths(this.session, this.village.project, ids).catch(() => undefined)
+        const paths = await fetchFolderPaths(this.session, this.snowGlobe.project, ids).catch(() => undefined)
         if (asked !== ask || this.hasLeft) return
-        if (!paths) return warn('The folders picked in AYON could not be read: the village shows what it showed.')
+        if (!paths) return warn('The folders picked in AYON could not be read: the snow globe shows what it showed.')
         picked = { ids: ids.join(), paths }
         narrow(paths, ids)
       }),
     )
   }
 
-  /** The replay's clock and the open ledger say what the village holds. */
+  /** The replay's clock and the open ledger say what the snow globe holds. */
   private updateHud() {
-    // A village that was left shows nothing any more.
+    // A snow globe that was left shows nothing any more.
     if (this.hasLeft) return
     if (this.timelapse) {
       this.shownClock = ''
       this.showClock()
     }
-    // Once the village is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
+    // Once the snow globe is awake, the day can be seen again: one replay at a time (a day of one version is refused when picked).
     // Until AYON has told the span, the bar says which one was asked for, and that it waits.
     if (this.stock) offerReplay((span) => this.pickSpan(span), this.isFromTheStart && !this.isTold ? 'all' : this.shownSpan, this.replaying > 0 || !!this.history, !this.isTold)
     if (this.stock && !this.isTold && this.trouble) awaitSpan(this.isFromTheStart ? 'all' : this.span, this.trouble)
@@ -649,7 +649,7 @@ export class VillageLife {
     }
     const isByDay = this.span === 'week'
     const startOf = (time: number) => (isByDay ? new Date(time).setHours(0, 0, 0, 0) : new Date(time).setMinutes(0, 0, 0))
-    const first = startOf(this.village.since)
+    const first = startOf(this.snowGlobe.since)
     // Rounded: a day of the calendar is 23 or 25 hours long when the clocks change.
     const nth = (time: number) => Math.round((startOf(time) - first) / (isByDay ? 86_400_000 : 3_600_000))
     const values = Array<number>(nth(now) + 1).fill(0)
@@ -691,7 +691,7 @@ export class VillageLife {
     if (!ask) {
       // Without a picture of its own, the picture of its folder, asked once for all its versions.
       const ofFolder = () => this.folderPictureOf(publish)
-      ask = fetchThumbnail(this.session, this.village.project, publish)
+      ask = fetchThumbnail(this.session, this.snowGlobe.project, publish)
         .then((image) => image ?? ofFolder())
         .then((image) => {
           if (this.hasLeft) {
@@ -725,7 +725,7 @@ export class VillageLife {
     if (!this.folderPictures.has(folderId)) {
       this.folderPictures.set(
         folderId,
-        fetchFolderThumbnail(this.session, this.village.project, folderId).then(
+        fetchFolderThumbnail(this.session, this.snowGlobe.project, folderId).then(
           (image) => {
             if (image) this.undo.push(() => image.close())
             return image
@@ -780,21 +780,21 @@ export class VillageLife {
    * Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it,
    * the church by default. The ledger of a place opens on its overview.
    */
-  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.village.church), isPlace = false, isWorkshop = false, gilded: Shape[] = []) {
-    const { session, village } = this
+  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.snowGlobe.church), isPlace = false, isWorkshop = false, gilded: Shape[] = []) {
+    const { session, snowGlobe } = this
     this.ledger = { title, holds, isPlace, isWorkshop }
     openLedger({
       picture: this.world.portrait(at),
       // From viewer.py, AYON's pages are on the remote server, and nothing is written.
-      pageOf: (publish) => `${session.remote ?? ''}${versionPage(village.project, publish.id)}`,
-      comment: session.remote ? undefined : (publish, text) => postComment(session, village.project, publish.id, text),
+      pageOf: (publish) => `${session.remote ?? ''}${versionPage(snowGlobe.project, publish.id)}`,
+      comment: session.remote ? undefined : (publish, text) => postComment(session, snowGlobe.project, publish.id, text),
       onClose: () => {
         this.ledger = undefined
         this.world.gild([])
       },
       colorOf: (publish) => this.setting.wrappingOf(publish.taskType),
       thumbnailOf: (publish) => this.thumbnailOf(publish),
-      detailsOf: (publish) => fetchVersionDetails(session, village.project, publish.id),
+      detailsOf: (publish) => fetchVersionDetails(session, snowGlobe.project, publish.id),
       statusColorOf: (status) => this.project.statusColors.get(status),
       // A version pointed at in the list lights up its workshop's buildings.
       onPoint: (publish) => this.world.outline(publish?.taskType ? this.growth.shapesOf(publish.taskType) : []),
@@ -807,13 +807,13 @@ export class VillageLife {
   /** Name the buildings, let them be clicked, and bring in what moves. */
   private wake() {
     const { world } = this
-    const { village: place, canoe } = this.setting.site
+    const { snowGlobe: place, canoe } = this.setting.site
 
     // What the player can point at: each says how it stands now, and opens its ledger.
     // While the day is replayed, what can be pointed at counts like its sign: what was published by the hour replayed.
     const today = () => {
-      const village = this.inView
-      return { ...village, publishes: village.publishes.filter((publish) => publish.publishedAt < this.upTo) }
+      const snowGlobe = this.inView
+      return { ...snowGlobe, publishes: snowGlobe.publishes.filter((publish) => publish.publishedAt < this.upTo) }
     }
     const targets = new Map<string, () => Target | undefined>()
     /**
@@ -844,9 +844,9 @@ export class VillageLife {
     offer(place.tent, 'Review', (publish) => publish.inReview, (count) => {
       return `Review · ${this.counted(count)}`
     }, undefined, undefined, () => ({ shapes: [review], height: 2.6 }))
-    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
+    offer(place.pad.spot, 'Ingest', (publish) => arrivalOf(publish, this.rules) === 'parachute' || !this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Ingest · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [pad] }))
     // A render with no workshop of its own comes down on the pad, as any version without one: the farm does not count it.
-    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.village.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
+    offer(place.mill.spot, 'Farm', (publish) => arrivalOf(publish, this.rules) === 'harvest' && this.setting.site.snowGlobe.departments.has(publish.taskType ?? ''), (count) => `Farm · ${this.counted(count)}`, undefined, undefined, () => ({ shapes: [quarry], height: QUARRY_HEIGHT }))
     // The deliveries: the canoe at its mooring and the boathouse on the bank, one place.
     const { boathouse } = this.setting.site
     for (const hex of [place.dock.spot, place.boathouse]) {
@@ -932,9 +932,9 @@ export class VillageLife {
       return this.pointed.target
     }
 
-    // Each land shows its theme; birds wheel over the village and ducks swim the canals.
+    // Each land shows its theme; birds wheel over the snow globe and ducks swim the canals.
     const lands = themeLands(world, this.roofs, this.setting.site.land, place)
-    // The keyboard, as in any game on a computer (Escape is handled above): R replays, the space bar shows the whole village again,
+    // The keyboard, as in any game on a computer (Escape is handled above): R replays, the space bar shows the whole snow globe again,
     // the arrows move a replay back or forth, D starts the showcase. Not while something is being typed or chosen.
     const onKey = (event: KeyboardEvent) => {
       if (isTyping(event)) return
@@ -942,7 +942,7 @@ export class VillageLife {
       if (event.target instanceof HTMLButtonElement && (event.key === ' ' || (event.key.startsWith('Arrow') && event.target.closest('.spans')))) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const key = event.key.toLowerCase()
-      // Any key but D hands the village back from the showcase.
+      // Any key but D hands the snow globe back from the showcase.
       if (key !== 'd' && showing) stopShowcase()
       if (key === 'r' && this.replaying === 0 && !this.history && this.stock) this.pickSpan(this.span)
       else if ((key === 'arrowleft' || key === 'arrowright') && (this.timelapse || this.history)) {
@@ -960,7 +960,7 @@ export class VillageLife {
     }
     addEventListener('keydown', onKey)
     this.undo.push(() => removeEventListener('keydown', onKey))
-    // D: the showcase, for a screen in the studio's hall. The eye goes from land to land, then the whole village replays
+    // D: the showcase, for a screen in the studio's hall. The eye goes from land to land, then the whole snow globe replays
     // its day, and again, until anything is touched.
     let showing = 0
     const banner = Object.assign(document.createElement('div'), { id: 'banner' })
@@ -979,14 +979,14 @@ export class VillageLife {
       let step = 0
       const next = () => {
         banner.textContent = `${this.project.name} · ${hourAt(Date.now())}`
-        // Not for a tab nobody looks at; and the whole village stays in view while its day is replayed.
+        // Not for a tab nobody looks at; and the whole snow globe stays in view while its day is replayed.
         if (document.hidden || this.replaying) return
         if (this.ledger) dismissLedger()
-        // Each land in turn, then the whole village, which replays its day if it is not already.
+        // Each land in turn, then the whole snow globe, which replays its day if it is not already.
         if (step % (middles.length + 1) < middles.length) world.lookCloser(middles[step % (middles.length + 1)], 0.6)
         else {
           world.travelTo(this.setting.site.stage.centre, this.setting.site.stage.width, this.setting.site.width)
-          if (!this.replaying && this.village.publishes.length > 1) this.replayDay()
+          if (!this.replaying && this.snowGlobe.publishes.length > 1) this.replayDay()
         }
         step++
       }
@@ -994,7 +994,7 @@ export class VillageLife {
       showing = window.setInterval(next, SHOWCASE_STEP_MS)
       // A screen in a hall needs no tools: they fade away until the showcase stops.
       document.body.classList.add('showcase')
-      // A banner says which village this is, and the time, as a hall's screen should.
+      // A banner says which snow globe this is, and the time, as a hall's screen should.
       document.body.append(banner)
       addEventListener('pointerdown', stopShowcase)
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
@@ -1054,9 +1054,9 @@ export class VillageLife {
           .sort(([one], [other]) => (made.get(other) ?? 0) - (made.get(one) ?? 0))
           .map(([taskType, roof]) => ({ name: taskType, at: this.growth.middleOf(taskType).setY(roof.y / 2), caption: made.has(taskType) ? versions(made.get(taskType)!) : undefined, apps: this.appsOf(taskType) }))
       },
-      chapel: { name: this.village.project, at: site.chapel.at.clone().setY(0.6), caption: `${this.roofs.size} workshops` },
-      plaza: () => ({ name: 'Warehouse', at: warehouseAt(site.village).setY(0.3), caption: versions(this.inView.publishes.length) }),
-      river: downriver(site.land, site.village.dock.spot, 7).map((hex) => toWorld(hex, WATER_LEVEL)),
+      chapel: { name: this.snowGlobe.project, at: site.chapel.at.clone().setY(0.6), caption: `${this.roofs.size} workshops` },
+      plaza: () => ({ name: 'Warehouse', at: warehouseAt(site.snowGlobe).setY(0.3), caption: versions(this.inView.publishes.length) }),
+      river: downriver(site.land, site.snowGlobe.dock.spot, 7).map((hex) => toWorld(hex, WATER_LEVEL)),
       // The review's screen, when a version is on it: the picture is the shot.
       screen: () => {
         const publish = this.history ? undefined : this.onTheScreen()
@@ -1083,13 +1083,13 @@ export class VillageLife {
       const isOn = Math.abs(along - STAGE.z * REVIEW_SCALE) <= (STAGE.depth * REVIEW_SCALE) / 2 && across <= (STAGE.width * REVIEW_SCALE) / 2
       return isOn ? STAGE.height * REVIEW_SCALE : 0
     }
-    this.villagers = new Villagers(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)), (taskType) => this.setting.wrappingOf(taskType === AT_REVIEW ? null : taskType), onStage)
+    this.inhabitants = new Inhabitants(world, (taskType) => (taskType === AT_REVIEW ? atReview : place.departments.get(taskType)), (taskType) => this.setting.wrappingOf(taskType === AT_REVIEW ? null : taskType), onStage)
     // The signs show at once, also on a day without a version yet.
     this.showLife()
     this.updateHud()
     // The names of the workshops show for a while, then only from close (or with a layer of the map): the map speaks by itself.
     // Each comes and goes on its own, little by little, the farthest from the camera first: never all at once.
-    // Seen whole from outside, the globe is an object: its names wait for the camera to come down into the village.
+    // Seen whole from outside, the globe is an object: its names wait for the camera to come down into the snowglobe.
     let landedAt: number | undefined
     world.onFrame((seconds) => {
       if (!world.isArriving) landedAt ??= seconds
@@ -1109,10 +1109,10 @@ export class VillageLife {
     isHintTold = true
   }
 
-  /** A village nobody touched for a while, where nothing is being published, shows its day again: something to watch on a screen left open. */
+  /** A snow globe nobody touched for a while, where nothing is being published, shows its day again: something to watch on a screen left open. */
   private replayIfAlone() {
     const isAlone = Date.now() - this.lastStirAt > ALONE_MS
-    if (!isAlone || this.replaying || this.ledger || document.hidden || this.village.publishes.length < 2) return
+    if (!isAlone || this.replaying || this.ledger || document.hidden || this.snowGlobe.publishes.length < 2) return
     this.lastStirAt = Date.now()
     this.replayDay()
   }
@@ -1129,7 +1129,7 @@ export class VillageLife {
     this.waiting.clear()
     this.stockUp()
     // The whole day, not only the folder looked at: what is outside it goes straight back to the pile.
-    this.showArrivals(this.village.publishes, 'again')
+    this.showArrivals(this.snowGlobe.publishes, 'again')
     this.updateHud()
   }
 
@@ -1137,7 +1137,7 @@ export class VillageLife {
   private stockUp(publish?: Publish, isSeen = false, isWaiting = isSeen) {
     if (publish && isSeen) {
       // The reward of a version seen arriving as it is made: a +1 in its department's colour rises from the pile.
-      this.world.float('+1', toWorld(this.setting.site.village.stock, 2.4), this.setting.wrappingOf(publish.taskType))
+      this.world.float('+1', toWorld(this.setting.site.snowGlobe.stock, 2.4), this.setting.wrappingOf(publish.taskType))
     }
     if (publish) this.stocked.add(publish.id)
     // Seen coming in, it waits on the plaza a while; else it went into the warehouse already.
@@ -1155,8 +1155,8 @@ export class VillageLife {
   private showSigns() {
     this.signsShownAt = Date.now()
     this.pointed = undefined
-    const village = this.inView
-    const publishes = village.publishes.filter((publish) => publish.publishedAt < this.upTo)
+    const snowGlobe = this.inView
+    const publishes = snowGlobe.publishes.filter((publish) => publish.publishedAt < this.upTo)
     const isOver = this.areFatesTold
     const { inReview } = tallyOf(publishes, this.rules)
     if (this.isTold) {
@@ -1195,13 +1195,13 @@ export class VillageLife {
       const inReview = isOver ? ofIt.filter((publish) => publish.inReview).length : 0
       const value = layer === 'sentBack' ? sentBack : layer === 'review' ? inReview : made
       const heat = heatFor(made, SPANS[this.span].days)
-      // While the history plays, the village is as it was then: nothing of today shows on it.
+      // While the history plays, the snow globe is as it was then: nothing of today shows on it.
       const color = !value || this.history ? undefined : layer === 'activity' ? HEAT_COLORS[heat - 1] : layer === 'sentBack' ? SENT_BACK_COLOR : layer === 'review' ? REVIEW_COLOR : undefined
       this.growth.light(taskType, color)
       // Where work was sent back, a repair site stands by the workshop: told with the day's fates, never in the history.
       this.growth.mend(taskType, this.history ? 0 : sentBack)
       // Someone at work there now: its door glows warm, as a lit window.
-      const { spot, gate } = this.setting.site.village.departments.get(taskType)!
+      const { spot, gate } = this.setting.site.snowGlobe.departments.get(taskType)!
       this.windows.set(taskType, toWorld(spot, 0.45).lerp(toWorld(gate, 0.45), 0.4), !this.history && !!sessions.get(taskType)?.length)
       writeSign(sign, { name: taskType, color: this.setting.wrappingOf(taskType), made, value, isBusy: !!sessions.get(taskType)?.length, sentBack, isCut: !!cut, apps: this.appsOf(taskType) })
       // On its easel, the picture of the latest version it made: asked for once a version.
@@ -1252,12 +1252,12 @@ export class VillageLife {
   /** Who stands where, which chimneys smoke, whether a review is on: all follow the events and the passing time. */
   private showLife() {
     const now = Date.now()
-    const village = this.inView
+    const snowGlobe = this.inView
     // People wear their name only: colleagues are not ranked. While the history plays, nobody of today is there, nor today's smoke.
-    this.villagers.update(this.history ? new Map() : whereabouts(village, now, IDLE_AFTER_MS))
+    this.inhabitants.update(this.history ? new Map() : whereabouts(snowGlobe, now, IDLE_AFTER_MS))
     this.showSigns()
     this.stockUp()
-    const counts = this.history ? new Map<string, number>() : publishCounts(village, now, SMOKE_WINDOW_MS)
+    const counts = this.history ? new Map<string, number>() : publishCounts(snowGlobe, now, SMOKE_WINDOW_MS)
     for (const [taskType, roof] of this.roofs) {
       this.chimneys.set(taskType, roof, Math.min(1, (counts.get(taskType) ?? 0) / THICKEST_SMOKE))
     }
@@ -1266,18 +1266,18 @@ export class VillageLife {
   private onChange(changes: Change[]) {
     const fresh = changes.filter((change) => change.kind === 'new').map((change) => change.publish)
     // Known before the day is shown: its replay already says whether AYON cut it short.
-    if (!this.isTold) this.isCut = this.village.publishes.length >= MOST_PUBLISHES
+    if (!this.isTold) this.isCut = this.snowGlobe.publishes.length >= MOST_PUBLISHES
     // Cut short, the span's oldest versions are not told: the workshops count all those up to the oldest told instead.
     // AYON gives the time to the microsecond, the page to the millisecond: all of that millisecond is counted, less those told.
     if (!this.isTold && this.isCut) {
-      const oldest = this.village.publishes[0].publishedAt
-      void this.countUpTo('lt', oldest + 1, this.village.publishes.filter((publish) => publish.publishedAt === oldest))
+      const oldest = this.snowGlobe.publishes[0].publishedAt
+      void this.countUpTo('lt', oldest + 1, this.snowGlobe.publishes.filter((publish) => publish.publishedAt === oldest))
     }
     if (this.isTold) this.showArrivals(fresh, 'news')
     else this.showDay(fresh)
-    if (!this.isTold && !this.village.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the village.' : `No version ${this.words}.`)
-    // A quiet day: as the camera comes down, a few example boxes show how the village works.
-    if (!this.isTold && !this.village.publishes.length && this.span === 'live') this.showExamples()
+    if (!this.isTold && !this.snowGlobe.publishes.length) announce(this.span === 'live' ? 'No version yet today: the first publish wakes the snowglobe.' : `No version ${this.words}.`)
+    // A quiet day: as the camera comes down, a few example boxes show how the snow globe works.
+    if (!this.isTold && !this.snowGlobe.publishes.length && this.span === 'live') this.showExamples()
     // Over a long span, AYON is asked for no more than its latest versions at once: said, not hidden.
     if (!this.isTold && this.isCut) warn(`Only the latest ${MOST_PUBLISHES} versions ${this.words} are shown.`)
     const isFirst = !this.isTold
@@ -1316,12 +1316,12 @@ export class VillageLife {
         this.world.float('⚑', this.growth.middleOf(publish.taskType!).setY(2.4), color)
       }
       // A comment on a version in review rises as a speech bubble over the review's screen.
-      if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.village.tent, 2.2), this.setting.wrappingOf(publish.taskType))
+      if (kind === 'commented' && publish.inReview) this.world.float('“…”', toWorld(this.setting.site.snowGlobe.tent, 2.2), this.setting.wrappingOf(publish.taskType))
     }
     this.updateHud()
     this.showLife()
     // Whoever just published jumps for joy.
-    for (const publish of live) this.villagers.cheer(publish.author)
+    for (const publish of live) this.inhabitants.cheer(publish.author)
   }
 
   /** While the day is replayed, its bar says the hour replayed, and what was published by the end of that minute. */
@@ -1380,7 +1380,7 @@ export class VillageLife {
    */
   private moments(): Moment[] {
     // The moments are those of a day: over another span, there are none.
-    return this.span !== 'live' || this.folders.length || this.isCut ? [] : momentsOf(this.village.publishes)
+    return this.span !== 'live' || this.folders.length || this.isCut ? [] : momentsOf(this.snowGlobe.publishes)
   }
 
   /** Tell the moments of the day that happened from one moment up to another, at the hour of the first: in one line, so that the news is not flooded. */
@@ -1436,14 +1436,14 @@ export class VillageLife {
    * On a later one, what was published by then is already in the pile: only what is new since is replayed.
    */
   private showDay(day: Publish[]) {
-    // Since the start, the history of the village plays instead of the day: today's versions are in the pile already.
+    // Since the start, the history of the snow globe plays instead of the day: today's versions are in the pile already.
     if (this.isFromTheStart) {
       for (const publish of day) this.stocked.add(publish.id)
       this.stockUp()
       return void this.playHistory()
     }
     // What the player last saw counts for today only: another span is replayed whole.
-    const seen = this.span === 'live' ? recall()[this.village.project] : undefined
+    const seen = this.span === 'live' ? recall()[this.snowGlobe.project] : undefined
     const isNew = (publish: Publish) => publish.publishedAt > (seen?.upTo ?? 0)
     for (const publish of day) if (!isNew(publish)) this.stocked.add(publish.id)
     const news = day.filter(isNew)
@@ -1452,23 +1452,23 @@ export class VillageLife {
   }
 
   /**
-   * The history of the village since its first version, played as a replay of its whole life: each version known of each
+   * The history of the snow globe since its first version, played as a replay of its whole life: each version known of each
    * workshop's beginnings, up to its 200th, in order, the long quiet stretches between them squeezed away. Workshops are
    * built with their first version and grow onto more lots at their 25th and 200th; boxes leave them for the plaza.
    * AYON is asked for those dates only, each time: a workshop under its 200th version may have published since.
    */
   private async playHistory() {
     const taskTypes = this.project.departments.map(({ taskType }) => taskType)
-    const firsts = await fetchFirstVersions(this.session, this.village.project, taskTypes, LOT_STEPS.at(-1)!).catch(() => undefined)
+    const firsts = await fetchFirstVersions(this.session, this.snowGlobe.project, taskTypes, LOT_STEPS.at(-1)!).catch(() => undefined)
     // Left meanwhile, or the day replayed instead (as from the showcase): no history over it.
     if (this.hasLeft || this.timelapse) return
-    if (!firsts) return warn('The history of the village could not be read.')
+    if (!firsts) return warn('The history of the snow globe could not be read.')
     const moments = [...firsts].flatMap(([taskType, times]) => times.map((at, nth) => ({ at, taskType, count: nth + 1 }))).sort((one, other) => one.at - other.at)
-    if (!moments.length) return announce('No version yet: the village is still to be built.')
+    if (!moments.length) return announce('No version yet: the snow globe is still to be built.')
     // Squeezed as a day is: a long gap counts for a few minutes only.
     const course = courseOf(moments.map(({ at }) => at), moments.at(-1)!.at + 1)
     const total = course.marks.at(-1) || 1
-    // A village of few versions has a short history.
+    // A snow globe of few versions has a short history.
     const length = replayLength(moments.length, HISTORY_MS)
     const delays = moments.map((_, nth) => (course.marks[nth] / total) * length)
     // Only so many boxes walk to the plaza: the others are counted all the same.
@@ -1483,7 +1483,7 @@ export class VillageLife {
       const version = { taskType, machine: null, inputs: [], name: `${taskType} · version ${count}` }
       showArrival(this.setting, arrivalOf(version, this.rules), version, true, () => {})
     }
-    /** The village up to its first `upTo` moments; those newly passed while it plays are seen happening. */
+    /** The snow globe up to its first `upTo` moments; those newly passed while it plays are seen happening. */
     const reach = (upTo: number, isSeen: boolean) => {
       // Going back, the counts start again from nothing.
       if (upTo < history.next) [history.counts, history.next] = [new Map(), 0]
@@ -1504,7 +1504,7 @@ export class VillageLife {
       const told = dateOf(replayedTime(course, history.elapsed, length))
       if (`${told}|${upTo}` !== history.shown) showReplayClock(told, `${versions(upTo)} of the first versions of the workshops`)
       history.shown = `${told}|${upTo}`
-      // The signs give way to the history: only a workshop that opens or grows changes the village.
+      // The signs give way to the history: only a workshop that opens or grows changes the snowglobe.
       if (hasGrown) this.showSigns()
     }
     /** How many moments are due by a time into the history: found by halves. */
@@ -1529,14 +1529,14 @@ export class VillageLife {
       onSeek: seekTo,
       onSpeed: (speed) => (history.speed = speed),
       onPause: (isPaused) => (history.isPaused = isPaused),
-      // On the rail, the moments the village changed: a workshop opening or growing.
+      // On the rail, the moments the snow globe changed: a workshop opening or growing.
       versions: moments.flatMap(({ taskType, count }, nth) => (isMilestone(count) ? [{ at: delays[nth] / length, color: this.setting.wrappingOf(taskType), name: `${taskType} · ${versions(count)}`, taskType }] : [])),
       onPoint: (taskType) => this.world.outline(taskType ? this.growth.shapesOf(taskType) : []),
       days: [],
       hourAt: (fraction) => dateOf(replayedTime(course, fraction * length, length)),
     })
     this.updateHud()
-    // At its very start, the village is bare at once: its workshops do not shrink away before rising.
+    // At its very start, the snow globe is bare at once: its workshops do not shrink away before rising.
     this.growth.show(history.counts, undefined, true, true)
     reach(0, false)
     this.showSigns()
@@ -1551,14 +1551,14 @@ export class VillageLife {
     })
   }
 
-  /** The history has played: the village is today's, live. */
+  /** The history has played: the snow globe is today's, live. */
   private endHistory() {
     if (!this.history) return
     // Today comes back: its people, its smoke, its pile.
-    // Without the count to date from AYON, the village stays as its history left it, every workshop built.
+    // Without the count to date from AYON, the snow globe stays as its history left it, every workshop built.
     if (!this.madeBefore) this.growth.show(this.history.counts)
     this.history = undefined
-    // The village of today, after its history, is no growth seen live.
+    // The snow globe of today, after its history, is no growth seen live.
     this.isGrowthTold = false
     offerTimeline()
     this.world.outline([])

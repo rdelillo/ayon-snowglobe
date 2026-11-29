@@ -7,7 +7,7 @@ import type { World } from './world'
 
 /** A zipline sags this much in its middle; a load runs down it in this many seconds, slower at first. */
 const [SAG, ZIP_S] = [0.5, 5]
-/** A drone flies this high over the village, at this speed; it rises and lands in this many seconds. */
+/** A drone flies this high over the snow globe, at this speed; it rises and lands in this many seconds. */
 const [DRONE_HEIGHT, DRONE_SPEED, LIFT_S] = [3.2, 1.1, 1]
 /** Over the slopes of the valley it keeps this far above the ground, clear of the tallest trees. */
 const OVER_FOREST = 2.8
@@ -100,7 +100,7 @@ function drone(): { body: THREE.Group; rotors: THREE.Object3D[] } {
   return { body, rotors }
 }
 
-/** A drone lifts a load off, flies high over the village and sets it down. */
+/** A drone lifts a load off, flies high over the snow globe and sets it down. */
 export function flyDrone(world: World, from: THREE.Vector3, to: THREE.Vector3, load: THREE.Object3D, inHaste: boolean, onArrival: () => void) {
   const { body, rotors } = drone()
   load.position.y = -0.4

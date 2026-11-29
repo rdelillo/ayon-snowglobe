@@ -1,4 +1,4 @@
-"""Pack the 3D models the village uses into one file, so that the page fetches them in one request.
+"""Pack the 3D models the snow globe uses into one file, so that the page fetches them in one request.
 
 The models come from the KayKit Medieval Hexagon Pack by Kay Lousberg (CC0):
 https://kaylousberg.itch.io/kaykit-medieval-hexagon
@@ -74,7 +74,7 @@ def pack(source: Path) -> None:
         roots += [root + first_node for root in gltf["scenes"][0]["nodes"]]
 
     document = {
-        "asset": {"version": "2.0", "generator": "ayon-village tools/pack_kit.py"},
+        "asset": {"version": "2.0", "generator": "ayon-snowglobe tools/pack_kit.py"},
         "scene": 0,
         "scenes": [{"nodes": roots}],
         "nodes": nodes,

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Publish, Village } from '../model/village'
+import type { Publish, SnowGlobe } from '../model/snowglobe'
 import { fetchPublishesById, fetchPublishesSince } from './api'
-import { followVillage } from './follow'
+import { followSnowGlobe } from './follow'
 import { listen } from './live'
 
 vi.mock('./api')
 vi.mock('./live')
 
-const session = { accessToken: 'token', addonName: 'village', addonVersion: '1.0.0', projectName: 'demo' }
+const session = { accessToken: 'token', addonName: 'snowglobe', addonVersion: '1.0.0', projectName: 'demo' }
 const anna: Publish = {
   id: 'v1',
   name: 'animMain v001',
@@ -22,18 +22,18 @@ const anna: Publish = {
   inputs: [],
 }
 
-/** Start following a village and hand back what a test needs to play AYON's part. */
+/** Start following a snow globe and hand back what a test needs to play AYON's part. */
 function follow() {
-  const village: Village = { project: 'demo', since: 0, publishes: [] }
+  const snowGlobe: SnowGlobe = { project: 'demo', since: 0, publishes: [] }
   const changes: string[] = []
   const told = { times: 0 }
-  const stop = followVillage(session, village, (batch) => {
+  const stop = followSnowGlobe(session, snowGlobe, (batch) => {
     told.times++
     changes.push(...batch.map(({ kind, publish }) => `${kind} ${publish.id}`))
   })
   const { onOpen, onEvent } = vi.mocked(listen).mock.calls[0][3]
   const emit = (topic: string, entityId: string) => onEvent({ topic, summary: { entityId } })
-  return { village, changes, told, onOpen, onEvent, emit, stop }
+  return { snowGlobe, changes, told, onOpen, onEvent, emit, stop }
 }
 
 beforeEach(() => {
@@ -156,14 +156,14 @@ it('leaves a failing server alone: one catch-up per retry delay, whatever happen
 
 it('removes a deleted version without asking the server', async () => {
   vi.mocked(fetchPublishesSince).mockResolvedValue([anna])
-  const { village, changes, onOpen, emit } = follow()
+  const { snowGlobe, changes, onOpen, emit } = follow()
   onOpen()
   await vi.runAllTimersAsync()
 
   emit('entity.version.deleted', 'v1')
 
   expect(changes).toEqual(['new v1', 'removed v1'])
-  expect(village.publishes).toEqual([])
+  expect(snowGlobe.publishes).toEqual([])
   expect(fetchPublishesById).not.toHaveBeenCalled()
 })
 
@@ -180,9 +180,9 @@ it('falls back to a full catch-up when a query fails', async () => {
 
 it('tells each failure to load, so that whoever waits knows why', async () => {
   vi.mocked(fetchPublishesSince).mockRejectedValueOnce(new Error('server down')).mockResolvedValue([anna])
-  const village: Village = { project: 'demo', since: 0, publishes: [] }
+  const snowGlobe: SnowGlobe = { project: 'demo', since: 0, publishes: [] }
   const [troubles, told]: [string[], string[]] = [[], []]
-  followVillage(session, village, (batch) => told.push(...batch.map(({ publish }) => publish.id)), (error) => troubles.push(error.message))
+  followSnowGlobe(session, snowGlobe, (batch) => told.push(...batch.map(({ publish }) => publish.id)), (error) => troubles.push(error.message))
   vi.mocked(listen).mock.calls[0][3].onOpen()
   await vi.advanceTimersByTimeAsync(100)
 
@@ -193,9 +193,9 @@ it('tells each failure to load, so that whoever waits knows why', async () => {
   expect(told).toEqual(['v1'])
 })
 
-/** Follow a village from viewer.py: no live events, the server is asked now and then. The test says whether the page is in sight. */
+/** Follow a snow globe from viewer.py: no live events, the server is asked now and then. The test says whether the page is in sight. */
 function followRemotely() {
-  const village: Village = { project: 'demo', since: 0, publishes: [] }
+  const snowGlobe: SnowGlobe = { project: 'demo', since: 0, publishes: [] }
   const sight = { isHidden: false, listeners: new Set<() => void>() }
   const page = {
     isHidden: () => sight.isHidden,
@@ -204,7 +204,7 @@ function followRemotely() {
       return () => sight.listeners.delete(listener)
     },
   }
-  const stop = followVillage({ ...session, remote: 'https://ayon.example' }, village, () => {}, () => {}, page)
+  const stop = followSnowGlobe({ ...session, remote: 'https://ayon.example' }, snowGlobe, () => {}, () => {}, page)
   const show = (isShown: boolean) => {
     sight.isHidden = !isShown
     for (const listener of sight.listeners) listener()

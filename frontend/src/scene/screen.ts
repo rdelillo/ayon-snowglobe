@@ -27,7 +27,7 @@ const [BEAM_LIGHT, BEAM_AT_LENS, BEAM_AT_CANVAS] = [0xffedc2, 0.024, 0.008]
 const LENS_BEAD = new THREE.SphereGeometry(0.035, 10, 8)
 
 /**
- * The open-air review of a village, seen from close: a picture on its screen, and the beam of the projector, which
+ * The open-air review of a snow globe, seen from close: a picture on its screen, and the beam of the projector, which
  * shines from the belfry of the chapel, over the plaza, onto the canvas.
  */
 export class Projection {
@@ -69,7 +69,7 @@ export class Projection {
     review.add(picture, this.beam)
   }
 
-  /** Let go of what the screen holds on the graphics card: once the village is left. */
+  /** Let go of what the screen holds on the graphics card: once the snow globe is left. */
   dispose() {
     this.texture.dispose()
     this.review.traverse((part) => {
@@ -99,7 +99,7 @@ export class Projection {
         paint.fillStyle = '#1d1a24c0'
         paint.fillRect(0, height - 74, width, 74)
       } else {
-        // Without a thumbnail, the screen glows in the colour of the version's department, seen from across the village.
+        // Without a thumbnail, the screen glows in the colour of the version's department, seen from across the snowglobe.
         paint.fillStyle = showing.color
         paint.fillRect(0, 0, width, height)
         paint.fillStyle = '#1d1a2499'

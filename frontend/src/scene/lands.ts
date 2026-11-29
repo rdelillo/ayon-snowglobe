@@ -10,14 +10,14 @@ import { spireOf } from './site'
 import { isStill } from './stillness'
 import type { World } from './world'
 
-// The lands of a village and what keeps it alive: each land has its gate, birds fly over, ducks swim.
+// The lands of a snow globe and what keeps it alive: each land has its gate, birds fly over, ducks swim.
 
 /**
  * The searchlights of the church and of the warehouse turn about the sky this slowly, and their beams are this long:
  * slim, pale, gone before their end, and lit only as night falls, this bright at most.
  */
 const [SWEEP, BEAM, BEAM_GLOW] = [0.09, 7, 0.085]
-/** This many birds wheel over the village; one that comes this near the camera dwindles to nothing, from this far: never a dark shape across the picture. */
+/** This many birds wheel over the snow globe; one that comes this near the camera dwindles to nothing, from this far: never a dark shape across the picture. */
 const [BIRDS, BIRD_TOO_NEAR, BIRD_WHOLE_FROM] = [3, 5, 11]
 const BEAM_SHAPE = fading(new THREE.ConeGeometry(0.34, BEAM, 24, 6, true).translate(0, -BEAM / 2, 0).rotateX(Math.PI))
 const BEAM_LIGHT = new THREE.MeshBasicMaterial({ color: 0xfff0d2, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
@@ -78,7 +78,7 @@ const plainOf = (color: number) => {
 }
 
 /**
- * Each land of a village has a gate over its street, a slim arch with a lamp on each post: nothing else is hung or thrown
+ * Each land of a snow globe has a gate over its street, a slim arch with a lamp on each post: nothing else is hung or thrown
  * about, sparks are kept for a workshop that publishes. Two searchlights sweep the sky: the church's and the
  * warehouse's, no other. `roofs` gives the top of each department's building. Returns the middle of each land's workshops.
  */
@@ -136,13 +136,13 @@ function searchlight(world: World, top: THREE.Vector3, nth: number) {
   })
 }
 
-/** A few birds wheel high over the village, each on its own circle, flapping. */
+/** A few birds wheel high over the snow globe, each on its own circle, flapping. */
 export function letBirdsFly(world: World, centre: THREE.Vector3, radius: number) {
   for (let nth = 0; nth < BIRDS; nth++) {
     const bird = world.add(new THREE.Mesh(BIRD, DARK))
     const [round, height, speed] = [radius * (0.4 + 0.12 * nth), 5 + nth * 0.6, 0.18 + 0.04 * nth]
     world.onFrame((seconds) => {
-      // Birds sleep at night, and keep away from a village kept still.
+      // Birds sleep at night, and keep away from a snow globe kept still.
       bird.visible = world.darkness < 0.6 && !isStill()
       const angle = seconds * speed + nth * 1.3
       bird.position.set(centre.x + Math.cos(angle) * round, height + Math.sin(seconds + nth) * 0.3, centre.z + Math.sin(angle) * round)

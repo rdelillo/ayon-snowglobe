@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { momentsOf } from './moments'
-import type { Publish } from './village'
+import type { Publish } from './snowglobe'
 
 /** A day of publishes, one a minute, from the task types given in order. */
 function day(...taskTypes: (string | null)[]): Publish[] {

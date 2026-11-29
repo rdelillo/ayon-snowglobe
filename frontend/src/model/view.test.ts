@@ -56,7 +56,7 @@ describe('nextSight', () => {
     expect(order).toEqual(['Comp', 'Lighting', 'Animation', 'Comp'])
   })
 
-  it('has nothing to visit in an empty village', () => {
+  it('has nothing to visit in an empty snow globe', () => {
     expect(nextSight([], new Map())).toBeUndefined()
   })
 })
@@ -77,7 +77,7 @@ describe('the names of the workshops', () => {
     expect(nameShown(56, 66)).toBeLessThan(nameShown(52, 66))
   })
 
-  it('all show once the village is open, then go one after the other, the farthest first', () => {
+  it('all show once the snow globe is open, then go one after the other, the farthest first', () => {
     expect(nameLingers(9, 0)).toBe(1)
     expect(nameLingers(9, 1)).toBe(1)
     // The farthest is going while the nearest still shows whole.

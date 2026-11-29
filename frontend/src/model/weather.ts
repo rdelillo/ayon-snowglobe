@@ -1,4 +1,4 @@
-// The weather of the village: it has nothing to do with the work, only with the day, the same for every project.
+// The weather of the snow globe: it has nothing to do with the work, only with the day, the same for every project.
 
 /** One day in this many is rainy; on a rainy day, it rains this share of the hours, in showers. */
 const [RAINY_ONE_IN, SHOWERS] = [5, 0.45]

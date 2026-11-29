@@ -164,7 +164,7 @@ function outline(middles: THREE.Vector3[]): THREE.BufferGeometry {
 }
 
 /**
- * The workshops of a village grow with what they made, as in a city builder: a busy workshop takes the lots beside
+ * The workshops of a snow globe grow with what they made, as in a city builder: a busy workshop takes the lots beside
  * its own into one large parcel, edged in its colour on the ground of its land. Its own building grows a little,
  * and smaller buildings of its land, each of its own size, stand on the lots it took.
  * `onSize` is told where the top of its building now is, for its sign to follow.

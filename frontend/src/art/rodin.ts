@@ -5,9 +5,9 @@ import { PAD_TOP } from './figures'
 import { fetchKept, forgetOldFiles, register, snowCapped } from './kit'
 
 /**
- * The pieces made with Hyper3D Rodin for the village: warm timber steampunk workshops, the buildings of the plaza,
+ * The pieces made with Hyper3D Rodin for the snow globe: warm timber steampunk workshops, the buildings of the plaza,
  * props and trees. Each file holds one textured mesh, centred on its middle, facing south (+z); it is drawn here
- * at the size the village wants, standing on the ground, under the name the rest of the code knows it by.
+ * at the size the snow globe wants, standing on the ground, under the name the rest of the code knows it by.
  * The files are light: about 3 000 triangles a building and pictures of 512 pixels, made lighter still by
  * tools/slim_rodin.py, to run on every new file. Only the files drawn are kept in the folder: all of it is shipped.
  */
@@ -65,20 +65,20 @@ const PIECES: [name: string, file: string, width: number, height: number][] = [
   // The bridge of cream stone where the road crosses the river, its arch standing in the river bed.
   ['building_bridge_A', 'stonebridge_cream', 2.0, 1.0],
   ['footbridge', 'footbridge', 0.9, 0.35],
-  // The canoe of the deliveries: varnished cedar, leather seats. The village draws it larger than life.
+  // The canoe of the deliveries: varnished cedar, leather seats. The snow globe draws it larger than life.
   ['canoe', 'canoe_luxe', 1.0, 0.2],
   // The boathouse of the deliveries: a small timber house on the bank, its pier before its door, out over the water.
   ['boathouse', 'boathouse', 2.3, 1.7],
   // The rock of the cascade: a cliff of warm granite, stepped, a channel cut down its front. Nearly as tall as the chapel.
   ['cascade_rock', 'cascade_rock', 5.2, 4.2],
   ['building_windmill_yellow', 'windmill', 1.4, 2.0],
-  // The render farm: a quarry in the mountain. The village draws it larger still, so that its rock runs into the slopes.
+  // The render farm: a quarry in the mountain. The snow globe draws it larger still, so that its rock runs into the slopes.
   ['quarry', 'quarry', 2.6, 2.3],
   // What lies about the yards, drawn there 1.4 times as large, and the squares.
   ['cat_on_barrels', 'cat', 0.18, 0.22],
   ['robot', 'robot', 0.26, 0.26],
   ['lantern', 'lamp', 0.3, 0.95],
-  // A few firs, for the small squares of the village only: the forest is the pack's.
+  // A few firs, for the small squares of the snow globe only: the forest is the pack's.
   ['oldfir', 'oldfir', 0.62, 1.6],
   ['firtrio', 'firtrio', 0.85, 1.1],
   // Props in place of the pack's, under its names, and new ones.
@@ -159,7 +159,7 @@ ${shader.fragmentShader}`.replace(
  */
 function graded(material: THREE.MeshStandardMaterial, kind: Kind, isLit: boolean, lift = 1): THREE.MeshStandardMaterial {
   const before = material.onBeforeCompile
-  // How much of its own colour each kind keeps, and how much it leans to the village's warm timber: buildings most of
+  // How much of its own colour each kind keeps, and how much it leans to the snow globe's warm timber: buildings most of
   // all, so that they match one another; trees keep calm greens. Buildings keep nearly all of their colour: honey
   // wood, terracotta, slate and painted shutters, beside a base of blond wood and tan leather, must not read grey.
   // Things of the yards are graded as the buildings they stand by, with less of a fill light: they are small, and lie low.
@@ -284,7 +284,7 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   // Every mesh of the file moves as one: to the middle of the ground, its bottom on it, at the size wanted.
   const placing = new THREE.Matrix4().makeTranslation(0, sunk, 0).multiply(lying).multiply(new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -box.min.y, -middle.z))
   const material = meshes[0].material as THREE.MeshStandardMaterial
-  // Rodin's materials are two-sided; the village's are not, and the backs of walls are never seen. The canoe is open:
+  // Rodin's materials are two-sided; the snow globe's are not, and the backs of walls are never seen. The canoe is open:
   // one looks into its hull.
   material.side = name === 'canoe' ? THREE.DoubleSide : THREE.FrontSide
   // Matte: Rodin's maps make parts of metal, which with nothing to reflect come out black. Everything is painted wood and stone.
@@ -300,7 +300,7 @@ function standing(scene: THREE.Object3D, name: string, width: number, height: nu
   const light = land ? WORKSHOP_LIGHT : MADE_OF.find(([piece]) => piece.test(name))![1]
   const lift = light ? 1 + (Math.log(light) / Math.log(lightOf(material.map!)) - 1) * LEVELLED : 1
   if (land) material.color.multiply(LAND_TINT[land])
-  // The rock of the quarry and of the cascade is painted a cold blue-grey: warmed to the stone of the village.
+  // The rock of the quarry and of the cascade is painted a cold blue-grey: warmed to the stone of the snowglobe.
   if (name === 'quarry' || name === 'cascade_rock') material.color.multiply(WARM_STONE)
   const shared = graded(LIT.test(name) ? lit(material) : snowCapped(material), kind, LIT.test(name), lift)
   const parts = meshes.map((mesh) => new THREE.Mesh(mesh.geometry.clone().applyMatrix4(placing.clone().multiply(mesh.matrixWorld)), shared))

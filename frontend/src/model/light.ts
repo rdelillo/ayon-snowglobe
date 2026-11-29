@@ -7,11 +7,11 @@ export type Tint = [number, number, number]
 /** A direction: east, up, south. */
 export type Towards = [number, number, number]
 
-/** How the village is lit at a moment. */
+/** How the snow globe is lit at a moment. */
 export interface Mood {
   /** 0 in daylight, 1 at night: windows, lamps and garlands follow it. */
   darkness: number
-  /** Where the key light stands, the sun or the moon, seen from the village: of length 1. */
+  /** Where the key light stands, the sun or the moon, seen from the snow globe: of length 1. */
   from: Towards
   /** The key light: its colour, and how strong. */
   key: Tint
@@ -68,7 +68,7 @@ const HOURS: [hour: number, key: number, strength: number, air: number, airStren
 
 /** The sun is up from the first of these hours to the second; it never stands lower than this over the horizon, as a height for a length of 1 along the ground: shadows stay of a length a model can hold. */
 const [SUNRISE, SUNSET, LOWEST_SUN] = [5.5, 19.2, 0.3]
-/** The sun passes a little to the south, the side the village is first seen from, and no higher than this, so that midday keeps its shadows; the moon stands high in the north, behind it. */
+/** The sun passes a little to the south, the side the snow globe is first seen from, and no higher than this, so that midday keeps its shadows; the moon stands high in the north, behind it. */
 const [SUN_SOUTH, SUN_HEIGHT] = [0.4, 0.75]
 const MOON: Towards = [0, 0.85, -0.5]
 /** The moon takes over from the sun, and gives way to it, over this long about sunset and sunrise, while the key light is faint. */

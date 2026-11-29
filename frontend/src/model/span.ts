@@ -1,5 +1,5 @@
-// The stretch of time a village shows: today as it goes, or the last day or week seen again, or today after the whole
-// history of the village, played from its first version.
+// The stretch of time a snow globe shows: today as it goes, or the last day or week seen again, or today after the whole
+// history of the snow globe, played from its first version.
 import { hourAt } from './time'
 
 export type Span = 'live' | 'day' | 'week' | 'all'
@@ -12,7 +12,7 @@ export const SPANS: Record<Span, { label: string; words: string; days: number; s
   live: { label: 'Live', words: 'today', days: 1, startAt: (now) => new Date(now).setHours(0, 0, 0, 0) },
   day: { label: 'Last day', words: 'in the last 24 hours', days: 1, startAt: (now) => now - DAY_MS },
   week: { label: 'Last week', words: 'in the last 7 days', days: 7, startAt: (now) => now - 7 * DAY_MS },
-  // Since the start: the history of the village, then today, as it goes.
+  // Since the start: the history of the snow globe, then today, as it goes.
   all: { label: 'Since the start', words: 'today', days: 1, startAt: (now) => new Date(now).setHours(0, 0, 0, 0) },
 }
 

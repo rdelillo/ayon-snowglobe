@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { BRUSHED_BRASS } from '../art/figures'
 import type { World } from './world'
 
-// The pictures of the production, in the village: the picture of a version on the box that carries it, the latest of
+// The pictures of the production, in the snow globe: the picture of a version on the box that carries it, the latest of
 // each workshop framed in brass on an easel by its door, and the studio's plaque before the Studio.
 
 type Picture = ImageBitmap | HTMLImageElement | HTMLCanvasElement
@@ -46,7 +46,7 @@ const [CARD_WIDE, CARD_OVER] = [0.44, 0.46]
 
 /**
  * The picture of a version, held up over the box that carries it, always turned to the eye: the production's own
- * images cross the village. It glows as a slide does, by day and by night, and goes with the box.
+ * images cross the snowglobe. It glows as a slide does, by day and by night, and goes with the box.
  */
 export function cardOf(image: Picture): THREE.Sprite {
   // One print a picture, however many boxes carry it: a shot's picture stands for all its versions.
@@ -70,7 +70,7 @@ export function cardOf(image: Picture): THREE.Sprite {
 const cards = new Map<Picture, THREE.SpriteMaterial>()
 const CARDS_KEPT = 48
 
-/** Let every print go, and the room each holds on the graphics card: the village is left for another stretch of time. */
+/** Let every print go, and the room each holds on the graphics card: the snow globe is left for another stretch of time. */
 export function forgetCards() {
   for (const { map } of cards.values()) map?.dispose()
   cards.clear()
@@ -215,7 +215,7 @@ export function plaqueOf(world: World, project: string, brand: Brand, at: THREE.
   const print = new THREE.CanvasTexture(canvas)
   print.colorSpace = THREE.SRGBColorSpace
   print.anisotropy = 8
-  // Lit as the village is, and by itself a little at night: a plaque under its own small lamp.
+  // Lit as the snow globe is, and by itself a little at night: a plaque under its own small lamp.
   const face = new THREE.Mesh(new THREE.PlaneGeometry(PLAQUE_WIDE, PLAQUE_HIGH), new THREE.MeshStandardMaterial({ map: print, emissiveMap: print, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.45 }))
   face.position.z = 0.022
   const frame = new THREE.Mesh(new THREE.BoxGeometry(PLAQUE_WIDE + 0.07, PLAQUE_HIGH + 0.07, 0.04), BRUSHED_BRASS)

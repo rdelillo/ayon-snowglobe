@@ -1,10 +1,10 @@
-/** Who is looking at the village: handed over by the AYON page that embeds us. */
+/** Who is looking at the snow globe: handed over by the AYON page that embeds us. */
 export interface Session {
   accessToken: string
   /** The addon as installed on this server: needed to read its settings. */
   addonName: string
   addonVersion: string
-  /** The project whose tab this is: its village is shown. */
+  /** The project whose tab this is: its snow globe is shown. */
   projectName: string
   /**
    * Set when the page is not in AYON but served by viewer.py, which passes its reading on to a remote AYON server with
@@ -22,7 +22,7 @@ async function viewerSession(): Promise<Session | undefined> {
   if (!answer?.ok || !answer.headers.get('Content-Type')?.includes('json')) return undefined
   const { projectName, server } = await answer.json()
   isViewer = !!projectName
-  return projectName ? { accessToken: 'viewer', addonName: 'village', addonVersion: 'viewer', projectName, remote: server } : undefined
+  return projectName ? { accessToken: 'viewer', addonName: 'snowglobe', addonVersion: 'viewer', projectName, remote: server } : undefined
 }
 
 /** The folders picked in AYON's own folder tree, beside the tab, as AYON last told them: their ids. */
@@ -31,7 +31,7 @@ const listeners = new Set<(ids: string[]) => void>()
 
 /**
  * AYON posts the session to the addon iframe once it has loaded, then again each time the folders picked
- * in its tree change. Told of another project, the page starts again on that project's village.
+ * in its tree change. Told of another project, the page starts again on that project's snowglobe.
  */
 export function waitForSession(): Promise<Session> {
   return new Promise((resolve) => {

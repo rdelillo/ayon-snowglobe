@@ -1,12 +1,12 @@
-/** A project seen as a village. Plain data and rules: no drawing, no network. */
-export interface Village {
+/** A project seen as a snowglobe. Plain data and rules: no drawing, no network. */
+export interface SnowGlobe {
   project: string
-  /** Only publishes made from this moment on are part of the village. */
+  /** Only publishes made from this moment on are part of the snowglobe. */
   since: number
   publishes: Publish[]
 }
 
-/** A task type the project is set up with: it gets a building in the village. */
+/** A task type the project is set up with: it gets a building in the snowglobe. */
 export interface Department {
   taskType: string
   color: string
@@ -42,25 +42,25 @@ export interface Publish {
  * Add a publish, or refresh it if its status changed, or whether it is in review.
  * 'ignored' means there is nothing new to show: too old, or already known as is.
  */
-export function recordPublish(village: Village, publish: Publish): 'new' | 'updated' | 'ignored' {
-  if (publish.publishedAt < village.since) return 'ignored'
+export function recordPublish(snowGlobe: SnowGlobe, publish: Publish): 'new' | 'updated' | 'ignored' {
+  if (publish.publishedAt < snowGlobe.since) return 'ignored'
 
-  const index = village.publishes.findIndex((known) => known.id === publish.id)
+  const index = snowGlobe.publishes.findIndex((known) => known.id === publish.id)
   if (index >= 0) {
-    const known = village.publishes[index]
+    const known = snowGlobe.publishes[index]
     if (known.status === publish.status && known.inReview === publish.inReview) return 'ignored'
-    village.publishes[index] = publish
+    snowGlobe.publishes[index] = publish
     return 'updated'
   }
-  village.publishes.push(publish)
-  village.publishes.sort((a, b) => a.publishedAt - b.publishedAt)
+  snowGlobe.publishes.push(publish)
+  snowGlobe.publishes.sort((a, b) => a.publishedAt - b.publishedAt)
   return 'new'
 }
 
 /** Forget a publish, typically a deleted version. Returns it if it was known. */
-export function removePublish(village: Village, id: string): Publish | undefined {
-  const index = village.publishes.findIndex((known) => known.id === id)
-  return index >= 0 ? village.publishes.splice(index, 1)[0] : undefined
+export function removePublish(snowGlobe: SnowGlobe, id: string): Publish | undefined {
+  const index = snowGlobe.publishes.findIndex((known) => known.id === id)
+  return index >= 0 ? snowGlobe.publishes.splice(index, 1)[0] : undefined
 }
 
 /** Whether a publish was made in one of these folders or below it. No folder is the whole project. */
@@ -68,15 +68,15 @@ export function inFolder(publish: Publish, folders: string[]): boolean {
   return folders.length === 0 || folders.some((folder) => publish.folderPath === folder || publish.folderPath.startsWith(`${folder}/`))
 }
 
-/** The village as seen from some folders: only what was published there. */
-export function narrowTo(village: Village, folders: string[]): Village {
-  return { ...village, publishes: village.publishes.filter((publish) => inFolder(publish, folders)) }
+/** The snow globe as seen from some folders: only what was published there. */
+export function narrowTo(snowGlobe: SnowGlobe, folders: string[]): SnowGlobe {
+  return { ...snowGlobe, publishes: snowGlobe.publishes.filter((publish) => inFolder(publish, folders)) }
 }
 
 /** How many publishes each department made in the last `windowMs`: what makes its chimney smoke. */
-export function publishCounts(village: Village, now: number, windowMs: number): Map<string, number> {
+export function publishCounts(snowGlobe: SnowGlobe, now: number, windowMs: number): Map<string, number> {
   const counts = new Map<string, number>()
-  for (const { taskType, publishedAt } of village.publishes) {
+  for (const { taskType, publishedAt } of snowGlobe.publishes) {
     if (taskType && now - publishedAt <= windowMs) counts.set(taskType, (counts.get(taskType) ?? 0) + 1)
   }
   return counts
@@ -86,9 +86,9 @@ export function publishCounts(village: Village, now: number, windowMs: number): 
 export const AT_REVIEW = '\0review'
 
 /** Where each recently active artist stands: the building of their latest publish, or the review if it is in review. */
-export function whereabouts(village: Village, now: number, idleAfterMs: number): Map<string, string> {
+export function whereabouts(snowGlobe: SnowGlobe, now: number, idleAfterMs: number): Map<string, string> {
   const places = new Map<string, string>()
-  for (const publish of village.publishes) {
+  for (const publish of snowGlobe.publishes) {
     if (publish.taskType && now - publish.publishedAt <= idleAfterMs) {
       places.set(publish.author, publish.inReview ? AT_REVIEW : publish.taskType)
     }
@@ -104,7 +104,7 @@ export const PILE_SIDE = 4
 /** A chimney smokes for what was published in the last hour. */
 export const SMOKE_WINDOW_MS = 3_600_000
 
-/** An artist who has not published for this long has left the village. */
+/** An artist who has not published for this long has left the snowglobe. */
 export const IDLE_AFTER_MS = 4 * 3_600_000
 
 /** What the pile holds: full, it is carted off as one cartload, and starts again. */

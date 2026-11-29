@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import { BRASS } from '../art/figures'
 import type { World } from './world'
 
-// The village lives in a snow globe: a glass dome over it, a turned base of blond wood under it, with a band of tan
+// The snow globe lives in a snow globe: a glass dome over it, a turned base of blond wood under it, with a band of tan
 // leather, orange saddle stitching and an engraved brass plaque; behind, a warm dark room, out of focus.
 
-/** The glass is a ball cut by the ground: this much of it, from its top down, stands over the village. */
+/** The glass is a ball cut by the ground: this much of it, from its top down, stands over the snowglobe. */
 const CUT = Math.PI * 0.62
-/** The base was drawn for a ground this wide (see mockup/hermes.js): it is turned to the size of the village's. */
+/** The base was drawn for a ground this wide (see mockup/hermes.js): it is turned to the size of the snow globe's. */
 const DRAWN_FOR = 6.88
 /** The turned profile of the base, from the middle of its foot up to its lip under the glass: how far out, how high. */
 const PROFILE = [[0, -2.6], [7.9, -2.6], [8, -2.5], [7.95, -2.3], [7.62, -2.2], [7.6, -1.6], [7.38, -1.3], [7.35, -0.6], [7.5, -0.35], [7.55, -0.05], [7.2, 0]]
@@ -22,19 +22,19 @@ const BAND_SWELL = 0.035
 const [STITCH, STITCH_APART, STITCH_SLANT] = [0.1, 0.17, 0.3]
 /**
  * The glass throws back the lamp of the room when seen from further than this, in widths of glass from its middle: not
- * at all from the first, wholly from the second. The village's own views are nearer.
+ * at all from the first, wholly from the second. The snow globe's own views are nearer.
  */
 const REFLECTED_FROM = [1.6, 3]
 /**
  * The lamp shows as a fine highlight along the edge of the glass, up and to the left of whoever looks, never over the
- * village: this far out from the middle of the ball as seen (1 is its edge), this wide, this far round from the
+ * snow globe: this far out from the middle of the ball as seen (1 is its edge), this wide, this far round from the
  * left towards the top and this long, in radians; and a hairline right at the edge, longer and fainter.
  */
 const LAMP = { out: 0.9, wide: 0.035, round: 0.85, long: 0.3 }
 const HAIRLINE = { out: 0.95, wide: 0.012, long: 0.55, shine: 0.5 }
 /** Snow gathers against the inside of the glass: a drift this wide, this high at the glass. */
 const [DRIFT_WIDTH, DRIFT_HEIGHT] = [2.7, 0.75]
-/** The ground of the village is a slab this deep, set into the top of the base. */
+/** The ground of the snow globe is a slab this deep, set into the top of the base. */
 const SLAB = 0.98
 const [BLOND_WOOD, TAN_LEATHER, ORANGE] = ['#c8a57c', '#8a5632', 0xe8641c]
 /** The brass and the polish of the wood throw back the room, this many times brighter than it is: it is a dark room. */
@@ -46,7 +46,7 @@ const ROOM_LIGHT = 0.3
 /** The top of the table goes on this many times further than its pool of light. */
 const TABLE_TOP = 8
 
-/** The glass over a village: the middle of its ground, how far that ground reaches, how wide the ball of glass is, and how high its middle floats. */
+/** The glass over a snow globe: the middle of its ground, how far that ground reaches, how wide the ball of glass is, and how high its middle floats. */
 export interface Dome {
   centre: THREE.Vector3
   ground: number
@@ -275,7 +275,7 @@ function seam(out: number, height: number, scale: number, thread: THREE.Material
 }
 
 /**
- * Put the village under glass, on its base, in its room. The ground of the village reaches as far as the dome's; the
+ * Put the snow globe under glass, on its base, in its room. The ground of the snow globe reaches as far as the dome's; the
  * plaque, engraved with `name`, is on the side `front` points to from the middle.
  */
 export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.Vector3) {
@@ -286,7 +286,7 @@ export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.
   const scale = ground / DRAWN_FOR
   const heading = Math.atan2(front.x, front.z)
 
-  // The room, all round and far away, and the table under the globe: neither is lit by the village's day.
+  // The room, all round and far away, and the table under the globe: neither is lit by the snow globe's day.
   const room = world.add(new THREE.Mesh(new THREE.SphereGeometry(ROOM, 48, 24), new THREE.MeshBasicMaterial({ map: roomPicture(), side: THREE.BackSide, depthWrite: false, toneMapped: false })))
   room.renderOrder = -1
   const reach = glass * 5
@@ -300,7 +300,7 @@ export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.
   tableTop.position.y = table.position.y - 0.05 * scale
   tableTop.renderOrder = -0.5
 
-  // The base: turned wood from its foot to its lip, then down inside to the bed the ground of the village lies in.
+  // The base: turned wood from its foot to its lip, then down inside to the bed the ground of the snow globe lies in.
   // Polished wood and brass throw back the room they stand in.
   const reflected = Object.assign(roomPicture(), { mapping: THREE.EquirectangularReflectionMapping })
   const [grain, pebbles] = [turnedWood(BLOND_WOOD), grainedLeather(TAN_LEATHER)]
@@ -336,7 +336,7 @@ export function addGlobe(outside: World, dome: Dome, name: string, front: THREE.
     pin.position.set(Math.sin(bearing) * PLAQUE_OUT * scale, PLAQUE_HEIGHT * scale, Math.cos(bearing) * PLAQUE_OUT * scale)
   }
 
-  // Snow has gathered all along the inside of the glass: the ground of the village ends under it.
+  // Snow has gathered all along the inside of the glass: the ground of the snow globe ends under it.
   const slope = [[ground - DRIFT_WIDTH, 0.03], [ground - DRIFT_WIDTH * 0.6, 0.12], [ground - DRIFT_WIDTH * 0.2, 0.42], [ground, DRIFT_HEIGHT]].map(([out, height]) => new THREE.Vector2(out, height))
   // Only its top is drawn: from outside and below, its underside was a dark line across the forest.
   const drift = world.add(new THREE.Mesh(new THREE.LatheGeometry(slope, 128), new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 1, side: THREE.BackSide })))

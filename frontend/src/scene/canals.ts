@@ -140,7 +140,7 @@ function wallsOf(line: THREE.Curve<THREE.Vector3>): THREE.InstancedMesh {
   return stones
 }
 
-/** The canals of a village: water between stone walls, along their streets, and a footbridge wherever a way crosses one. */
+/** The canals of a snow globe: water between stone walls, along their streets, and a footbridge wherever a way crosses one. */
 export function digCanals(world: World, canals: Hex[][], land: Land, places: Place[]) {
   for (const canal of canals) {
     const line = courseOf(canal)

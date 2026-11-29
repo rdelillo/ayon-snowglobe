@@ -138,7 +138,7 @@ export function isWild(land: Land, hex: Hex): boolean {
   return [hex, ...DIRECTIONS.map((_, direction) => step(hex, direction))].every((each) => (land.tiles.get(keyOf(each)) ?? 'grass') === 'grass')
 }
 
-// ---------------------------------------------------------------- village
+// ---------------------------------------------------------------- snow globe
 
 /** Something standing beside a road. */
 export interface Place {
@@ -148,12 +148,12 @@ export interface Place {
 }
 
 /**
- * A village grows around its church, which stands in the middle of a plaza with the warehouse,
+ * A snow globe grows around its church, which stands in the middle of a plaza with the warehouse,
  * the review ground, the pile of the day and the campfire. Streets leave the plaza and wind outwards,
  * branch, and each leads to a door; here and there one opens on a small square; the departments line them,
  * the first ones nearest the church. A lane leaves southwards for the bridge, a road westwards for the landing pad and the mill.
  */
-export interface VillagePlan {
+export interface SnowGlobePlan {
   church: Hex
   departments: Map<string, Place>
   /** On the plaza: the campfire, the review ground, the warehouse, and where the day's versions come in: its door. */
@@ -167,16 +167,16 @@ export interface VillagePlan {
   canals: Hex[][]
   /** For each department, the lots beside its own it can spread onto: at most `MOST_LOTS - 1`. */
   yards: Map<string, Hex[]>
-  /** The mill, by the wheat fields at the end of the road that leaves the village westwards. */
+  /** The mill, by the wheat fields at the end of the road that leaves the snow globe westwards. */
   mill: Place
-  /** The landing pad, on the road to the mill just out of the village, alone on its lawn: what comes from the sky comes down there. */
+  /** The landing pad, on the road to the mill just out of the snow globe, alone on its lawn: what comes from the sky comes down there. */
   pad: Place
   /** Where the canoe moors on the river, and the end of the lane before the bridge. */
   dock: Place
   /** The boathouse of the deliveries: on the bank between that end of the lane and the mooring, on a lawn of its own. */
   boathouse: Hex
   bridge: Hex
-  /** How many hexagons the village reaches from its church: its farthest street or building. */
+  /** How many hexagons the snow globe reaches from its church: its farthest street or building. */
   reach: number
 }
 
@@ -203,7 +203,7 @@ function ringOf(centre: Hex, radius: number): Hex[] {
 export const towards = (from: Hex, to: Hex) => DIRECTIONS.findIndex(({ q, r }) => from.q + q === to.q && from.r + r === to.r)
 export const neighbours = (hex: Hex) => DIRECTIONS.map((_, direction) => step(hex, direction))
 
-/** A repeatable run of pseudo-random numbers in [0, 1): the same seed, the same village. */
+/** A repeatable run of pseudo-random numbers in [0, 1): the same seed, the same snowglobe. */
 function randomFrom(seed: number): () => number {
   let state = seed >>> 0
   return () => {
@@ -213,7 +213,7 @@ function randomFrom(seed: number): () => number {
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
   }
 }
-/** A number for a name, to seed its village. */
+/** A number for a name, to seed its snowglobe. */
 export const seedOf = (name: string) => [...name].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261)
 
 /** The road to the mill winds westwards: north-west, west or south-west. */
@@ -237,7 +237,7 @@ const MOST_LOTS = 3
 /** How far the lane and the road to the mill could ever have to go: their way is kept free that far. */
 const KEPT = 60
 
-/** A road laid ahead of time hexagon by hexagon, as the village grows along it: the lane, the road to the mill. */
+/** A road laid ahead of time hexagon by hexagon, as the snow globe grows along it: the lane, the road to the mill. */
 interface Way {
   from: Hex
   path: Hex[]
@@ -264,20 +264,20 @@ const wayFrom = (from: Hex, heading: number[], random: () => number, isClear = (
   return { from, path, laid: 0 }
 }
 
-/** A village laid alone, around the origin, waiting for its lane to be taken to the river (see `bridgeOver`). */
+/** A snow globe laid alone, around the origin, waiting for its lane to be taken to the river (see `bridgeOver`). */
 interface Laid {
   land: Land
-  village: Omit<VillagePlan, 'dock' | 'boathouse' | 'bridge'>
+  snowGlobe: Omit<SnowGlobePlan, 'dock' | 'boathouse' | 'bridge'>
   lane: Way
 }
 
-/** Lay a village on a land, around the origin. The river is not its own: see `layoutVillage`. */
-function layVillage(taskTypes: string[], seed: number): Laid {
+/** Lay a snow globe on a land, around the origin. The river is not its own: see `layoutSnowGlobe`. */
+function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   const land = emptyLand()
   const random = randomFrom(seed)
   const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)]
   /**
-   * What makes the village its own, drawn once from its seed: how long its streets run, how often they turn,
+   * What makes the snow globe its own, drawn once from its seed: how long its streets run, how often they turn,
    * how many end on a square, how tightly it keeps round its church, how many streets it has, which way its quarters face,
    * and where things stand on its plaza.
    */
@@ -335,7 +335,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const way of [lane, millRoad]) way.path.forEach((hex, nth) => keptAxes.set(keyOf(hex), [...(keptAxes.get(keyOf(hex)) ?? []), towards(way.path[nth - 1] ?? way.from, hex) % 3]))
   /**
    * How many roads a street would run alongside, one hexagon away, going on from `to` along `heading`: two streets side
-   * by side look like a grid, not a village. Its own street does not count.
+   * by side look like a grid, not a snowglobe. Its own street does not count.
    */
   const alongside = (to: Hex, heading: number, own: Set<string>) => {
     const axis = heading % 3
@@ -437,7 +437,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   const bearing = (hex: Hex) => Math.atan2(-hex.r * Math.sqrt(3), 2 * eastOf(hex))
   const members = (quarter: Quarter) => taskTypes.filter((taskType) => quarterOf(taskType) === quarter)
   // Each quarter takes an arc round the plaza as wide as its share of the departments: the assets centred on the way
-  // the village faces, the others before them anticlockwise, the shots after them.
+  // the snow globe faces, the others before them anticlockwise, the shots after them.
   const share = (quarter: Quarter) => (2 * Math.PI * members(quarter).length) / Math.max(1, taskTypes.length)
   const assetsFrom = character.facing - share('assets') / 2
   const QUARTERS: [Quarter, number, number][] = [
@@ -457,12 +457,12 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     const ground = grounds()
     return QUARTERS.every(([quarter]) => ground.filter((hex) => quarterAt(hex) === quarter).length >= members(quarter).length)
   }
-  // The village grows until every quarter has ground for its departments, and a few streets at least.
+  // The snow globe grows until every quarter has ground for its departments, and a few streets at least.
   // Its ground is measured again only when a street was laid: a try that laid nothing changed nothing.
   for (let [tries, failed, isGrown] = [0, 0, true]; tries < 5000; tries++) {
     if (isGrown && isRoomy() && streets.length >= character.streets) break
     // A new street from anywhere; when none will go, the lane or the road to the mill goes one hexagon further.
-    // Of a few streets or sides of the plaza drawn by lot, the new one leaves the nearest the church: the more drawn, the rounder and tighter the village.
+    // Of a few streets or sides of the plaza drawn by lot, the new one leaves the nearest the church: the more drawn, the rounder and tighter the snowglobe.
     const starts = [...plaza, ...streets]
     const from = Array.from({ length: character.tight }, () => pick(starts)).sort((one, other) => distance(one, church) - distance(other, church))[0]
     isGrown = branch(from)
@@ -505,7 +505,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     }
   }
   // A street that leads nowhere is taken away, from its end back: every way ends at a door, a square or the plaza.
-  // The lane and the road to the mill, laid ahead of time, are kept: they lead out of the village.
+  // The lane and the road to the mill, laid ahead of time, are kept: they lead out of the snowglobe.
   const prune = () => {
     const doors = new Set([...departments.values()].map(({ gate }) => keyOf(gate)))
     const leadsSomewhere = (key: string) => doors.has(key) || kept.has(key) || land.tiles.get(key) === 'plaza'
@@ -530,7 +530,7 @@ function layVillage(taskTypes: string[], seed: number): Laid {
     departments.set(taskType, { spot, gate: door })
   }
   prune()
-  // Every road has a purpose: it is on the way from the plaza to a door, or out of the village by the lane or the road to
+  // Every road has a purpose: it is on the way from the plaza to a door, or out of the snow globe by the lane or the road to
   // the mill. A road that is only a way round, a passage nobody needs, is taken away, and a square no way leads to with it.
   const plazaKeys = new Set([church, ...plaza, review].map(keyOf))
   const cameFrom = new Map<string, string | undefined>([...plazaKeys].map((key) => [key, undefined]))
@@ -580,10 +580,10 @@ function layVillage(taskTypes: string[], seed: number): Laid {
       .map((direction) => step(gate, direction))
       .filter((hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex)))
       .sort((one, other) => distance(one, church) - distance(other, church))
-  // Out of the village on its side: no building much further out than it, that way.
+  // Out of the snow globe on its side: no building much further out than it, that way.
   const isOut = (gate: Hex) => {
     const far = distance(gate, church)
-    // Within a sixth of a turn either side of it: the same side of the village.
+    // Within a sixth of a turn either side of it: the same side of the snowglobe.
     const isAhead = (hex: Hex) => Math.cos(bearing(hex) - bearing(gate)) > 0.5
     return far >= APART && [...land.tiles].every(([key, kind]) => kind !== 'built' || !isAhead(hexOf(key)) || distance(hexOf(key), church) <= far + 1)
   }
@@ -604,11 +604,11 @@ function layVillage(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, SOUTH_WEST), step(end, NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const village = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[warehouseSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
-  return { land, village, lane }
+  const snowGlobe = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[warehouseSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
+  return { land, snowGlobe, lane }
 }
 
-/** How many hexagons a village's lane needs to be south of all of it, the pad, the mill and its fields too: the river runs there. */
+/** How many hexagons a snow globe's lane needs to be south of all of it, the pad, the mill and its fields too: the river runs there. */
 const laneOut = ({ land, lane }: Laid) => {
   const south = Math.max(...[...land.tiles.keys()].map((key) => hexOf(key).r))
   return lane.path.findIndex((hex) => hex.r > south) + 1
@@ -617,7 +617,7 @@ const laneOut = ({ land, lane }: Laid) => {
 /**
  * Take the lane to the river, `length` hexagons from the plaza, and cross it two steps further: the bridge is the first of them.
  */
-function bridgeOver(laid: Laid, length: number): VillagePlan {
+function bridgeOver(laid: Laid, length: number): SnowGlobePlan {
   const { land, lane } = laid
   const end = lane.path[length - 1]
   trace(land, 'road', lane.path[lane.laid - 1] ?? lane.from, lane.path.slice(lane.laid, length).map((hex, nth, rest) => towards(rest[nth - 1] ?? lane.path[lane.laid - 1] ?? lane.from, hex)))
@@ -627,31 +627,31 @@ function bridgeOver(laid: Laid, length: number): VillagePlan {
   // south of everything, so that bank is free.
   const boathouse = step(bridge, NORTH_WEST)
   land.tiles.set(keyOf(boathouse), 'lawn')
-  return { ...laid.village, dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) }, boathouse, bridge }
+  return { ...laid.snowGlobe, dock: { spot: step(bridge, WEST), gate: step(bridge, NORTH_EAST) }, boathouse, bridge }
 }
 
 // ----------------------------------------------------------------- map
 
-/** The map of a project: its village, exactly as it is seen from close, in a forest, a river winding under its bridge. */
-export interface VillageLayout extends Land {
-  village: VillagePlan
+/** The map of a project: its snow globe, exactly as it is seen from close, in a forest, a river winding under its bridge. */
+export interface SnowGlobeLayout extends Land {
+  snowGlobe: SnowGlobePlan
 }
 
-/** Hexagons of forest around the village: deep enough for the mist to close over it before the edge of the map. */
+/** Hexagons of forest around the snow globe: deep enough for the mist to close over it before the edge of the map. */
 const FOREST = 10
 /** The river goes two hexagons east, the first being straight enough for a bridge, then winds south and back. */
 const RIVERWARDS = [EAST, EAST, SOUTH_EAST, EAST, NORTH_EAST]
 /** How far east the river is after each round of its pattern. */
 const RIVER_PERIOD = 4
 
-/** `taskTypes` gives the project's departments; `seed`, what makes its village its own. */
-export function layoutVillage(taskTypes: string[], seed: number): VillageLayout {
-  const laid = layVillage(taskTypes, seed)
-  const village = bridgeOver(laid, laneOut(laid))
-  const map: VillageLayout = { ...laid.land, village }
+/** `taskTypes` gives the project's departments; `seed`, what makes its snow globe its own. */
+export function layoutSnowGlobe(taskTypes: string[], seed: number): SnowGlobeLayout {
+  const laid = laySnowGlobe(taskTypes, seed)
+  const snowGlobe = bridgeOver(laid, laneOut(laid))
+  const map: SnowGlobeLayout = { ...laid.land, snowGlobe }
 
-  // The forest fills the rest: a rectangle centred on the church, as the mist is, as deep beyond the farthest of the village on every side.
-  const around = Math.max(0, ...[...map.tiles.keys()].map((key) => distance(hexOf(key), village.church))) + FOREST
+  // The forest fills the rest: a rectangle centred on the church, as the mist is, as deep beyond the farthest of the snow globe on every side.
+  const around = Math.max(0, ...[...map.tiles.keys()].map((key) => distance(hexOf(key), snowGlobe.church))) + FOREST
   const [west, east, north, south] = [-around, around, -around, around]
   for (let r = north; r <= south; r++) {
     for (let q = Math.ceil(west - r / 2); eastOf({ q, r }) <= east; q++) {
@@ -662,14 +662,14 @@ export function layoutVillage(taskTypes: string[], seed: number): VillageLayout 
   // The river, from the west edge to the east edge, straight under the bridge.
   const rounds = Math.ceil((east - west) / RIVER_PERIOD) + 2
   // It starts west of the map, a whole number of rounds before the hexagon west of the bridge.
-  const source = step(village.bridge, WEST, 1 + RIVER_PERIOD * Math.ceil((eastOf(village.bridge) - west) / RIVER_PERIOD))
+  const source = step(snowGlobe.bridge, WEST, 1 + RIVER_PERIOD * Math.ceil((eastOf(snowGlobe.bridge) - west) / RIVER_PERIOD))
   for (const hex of trace(map, 'river', source, repeat(RIVERWARDS, rounds * RIVERWARDS.length))) {
     // Beyond the edges, the river leaves the map.
     if (eastOf(hex) < west || eastOf(hex) > east) map.tiles.delete(keyOf(hex))
   }
   // Beyond the bridge, the lane goes on south through the forest to the edge of the map, into the mist: it leads out of the
   // valley, not into the woods.
-  const beyond = step(village.bridge, SOUTH_WEST)
+  const beyond = step(snowGlobe.bridge, SOUTH_WEST)
   const way = wayFrom(beyond, [SOUTH_EAST, SOUTH_WEST], randomFrom(seed + 1)).path.filter((hex) => hex.r <= south)
   trace(map, 'road', beyond, way.map((hex, nth) => towards(way[nth - 1] ?? beyond, hex)))
   return map

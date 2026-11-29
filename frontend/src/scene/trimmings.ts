@@ -4,7 +4,7 @@ import { sway } from './ground'
 import { windAt } from './sky'
 import type { World } from './world'
 
-// What dresses the village and moves by itself: the campfire, the smoke of the chimneys, the flags.
+// What dresses the snow globe and moves by itself: the campfire, the smoke of the chimneys, the flags.
 
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color })
 

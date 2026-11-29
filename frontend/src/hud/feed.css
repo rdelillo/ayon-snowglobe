@@ -1,4 +1,4 @@
-/* The news of the village, in the bottom left corner: the latest on top. */
+/* The news of the snow globe, in the bottom left corner: the latest on top. */
 #feed {
   position: absolute;
   left: 12px;
@@ -72,7 +72,7 @@
 }
 
 /* In a narrow view (AYON's own panel open beside it, a tablet held upright), only the latest piece of news shows,
- * smaller; narrower still, none: the village has the room. */
+ * smaller; narrower still, none: the snow globe has the room. */
 @media (max-width: 480px) {
   #feed p:not(:first-child):not(.alert) {
     display: none;

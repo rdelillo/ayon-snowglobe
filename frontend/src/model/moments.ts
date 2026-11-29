@@ -1,4 +1,4 @@
-import type { Publish } from './village'
+import type { Publish } from './snowglobe'
 
 /** A moment of the day worth telling: the version that made it, when, and what to say of it. Never about who. */
 export interface Moment {

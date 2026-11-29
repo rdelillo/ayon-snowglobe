@@ -2,8 +2,8 @@ from ayon_server.settings import BaseSettingsModel, SettingsField
 from ayon_server.settings.enum import task_types_enum
 
 
-class VillageSettings(BaseSettingsModel):
-    """How the studio's pipeline shows in the village."""
+class SnowGlobeSettings(BaseSettingsModel):
+    """How the studio's pipeline shows in the snowglobe."""
 
     ingest_task_types: list[str] = SettingsField(
         default_factory=lambda: ["Edit"],

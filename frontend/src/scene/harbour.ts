@@ -25,7 +25,7 @@ interface Cargo {
   traveller?: Traveller
 }
 
-/** The canoe moored by the bridge: deliveries leave the village by the river, into the outside world. */
+/** The canoe moored by the bridge: deliveries leave the snow globe by the river, into the outside world. */
 export class Harbour {
   private readonly river: THREE.Curve<THREE.Vector3>
   /** How the canoe lies at its mooring, and how large it is drawn. */
@@ -56,7 +56,7 @@ export class Harbour {
   }
 
   /**
-   * A delivery: a box of this colour is put on board, and the canoe sails out of the village with it, then comes back
+   * A delivery: a box of this colour is put on board, and the canoe sails out of the snow globe with it, then comes back
    * empty to the bridge. `reward` is what rises from the mooring as it is delivered; `traveller` is the version, which
    * the canoe answers for when pointed at, and whose picture stands over its box. One that comes while the canoe is
    * away waits on the quay for the next trip.
@@ -198,7 +198,7 @@ export class Harbour {
     this.isAway = false
   }
 
-  /** Leaving the village: the canoe at its mooring, nothing waiting, no ring left on the water. */
+  /** Leaving the snow globe: the canoe at its mooring, nothing waiting, no ring left on the water. */
   leaveOff() {
     this.waiting = []
     this.moor()

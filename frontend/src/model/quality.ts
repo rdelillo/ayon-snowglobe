@@ -1,4 +1,4 @@
-// The village must run on every screen: a workstation, a laptop without a graphics card, a 4K screen on a small chip,
+// The snow globe must run on every screen: a workstation, a laptop without a graphics card, a 4K screen on a small chip,
 // a browser that draws in software. How finely it is drawn is picked on opening, from what the machine says of itself,
 // then followed: a screen that draws too slowly for a few seconds is drawn a step lighter, and a step finer again later
 // if it has room. Every step keeps the look: the same light, the same lens, the same snow, a little less of each.
@@ -6,12 +6,12 @@
 /** What a machine is good for: a graphics card, a chip shared with the processor, or less. */
 export type Tier = 'high' | 'medium' | 'low'
 
-/** How finely the village is drawn. */
+/** How finely the snow globe is drawn. */
 export interface Level {
   /** The most points the picture is drawn with, and the most of them per pixel of the page. */
   pixels: number
   sharpest: number
-  /** How wide the picture of the shadows is, in points, and one picture in how many it is drawn again while nothing but the village's life moves. */
+  /** How wide the picture of the shadows is, in points, and one picture in how many it is drawn again while nothing but the snow globe's life moves. */
   shadowPoints: number
   shadowEvery: number
   /** How many times each point of the picture is taken, to smooth its edges: 0 for once, unsmoothed. */
@@ -50,7 +50,7 @@ export interface Machine {
   memory?: number
 }
 
-/** The kind of machine this is. A name not known is taken for a chip shared with the processor: the village then follows how it draws. */
+/** The kind of machine this is. A name not known is taken for a chip shared with the processor: the snow globe then follows how it draws. */
 export function tierOf({ renderer = '', maxTextureSize = 16384, cores = 8, memory = 8 }: Machine): Tier {
   const named = renderer.toLowerCase()
   const byName = ((): Tier => {
@@ -100,7 +100,7 @@ export const PAUSE_MS = 250
 const [FRAMES_JUDGED, JUDGED_MS, FEWEST_JUDGED] = [120, 4000, 12]
 const [RETRY_MS, MOST_RETRY_MS] = [30_000, 16 * 60_000]
 
-/** Follows how fast the screen draws, and says on which step the village is drawn. */
+/** Follows how fast the screen draws, and says on which step the snow globe is drawn. */
 export class Governor {
   /** The step drawn now. */
   level: number

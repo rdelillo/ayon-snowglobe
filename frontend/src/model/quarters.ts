@@ -1,4 +1,4 @@
-// Which quarter of the village a department belongs to, by the name of its task type.
+// Which quarter of the snow globe a department belongs to, by the name of its task type.
 // AYON does not say whether a task type works on assets or on shots: the usual names tell it.
 
 export type Quarter = 'assets' | 'shots' | 'others'
@@ -15,7 +15,7 @@ export function quarterOf(taskType: string): Quarter {
   return 'others'
 }
 
-/** What makes a land of the village look its own, as in a theme park. */
+/** What makes a land of the snow globe look its own, as in a theme park. */
 export interface Land {
   /** The kinds of buildings of the pack it is built of, taken in turn. */
   buildings: string[]

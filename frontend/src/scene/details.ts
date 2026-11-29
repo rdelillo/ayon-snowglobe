@@ -1,25 +1,25 @@
 import * as THREE from 'three'
 import { copyOf, Crowd, heightOf, liftOf, SIXTH, snowfall, toHex, toWorld } from '../art/kit'
-import { distance, eastOf, hexOf, keyOf, neighbours, noise, step, type Hex, type VillageLayout } from '../model/layout'
+import { distance, eastOf, hexOf, keyOf, neighbours, noise, step, type Hex, type SnowGlobeLayout } from '../model/layout'
 import { swaying } from './ground'
 import { glow } from './sky'
 import { morningMist } from '../model/weather'
 import { isStill } from './stillness'
 import type { World } from './world'
 
-// What makes the village lived in and the land alive: the small things of the river, a few butterflies,
+// What makes the snow globe lived in and the land alive: the small things of the river, a few butterflies,
 // a fish now and then, a cascade. All drawn in two crowds and a handful of meshes, moved by a few cheap lines a frame.
 
 /** On a hexagon of river: the share with water lilies, with reeds by a bank; on its banks, the share with a rock. */
 const [LILIES, REEDS, BANK_ROCKS] = [0.2, 0.3, 0.12]
-/** This many butterflies over the village's grass, by day, without snow: a few, pale. */
+/** This many butterflies over the snow globe's grass, by day, without snow: a few, pale. */
 const BUTTERFLIES = 4
 /** The water of the river runs this high: what floats on it floats there. */
 const WATER = -0.09
 /** A fish jumps out of the river about this often, in seconds: an event, not a habit. */
 const FISH_EVERY = 16
 /**
- * The cascade's rock is a cliff of warm granite, nearly as tall as the chapel, across the river from the village. It
+ * The cascade's rock is a cliff of warm granite, nearly as tall as the chapel, across the river from the snowglobe. It
  * stands this far back from the middle of its bank, its foot at the water's edge.
  */
 const [CASCADE_ROCK, CASCADE_BACK] = ['cascade_rock', 1]
@@ -71,7 +71,7 @@ function fromRock(cascade: Pick<Cascade, 'bank' | 'river' | 'face'>, hex: Hex): 
 }
 
 /** The ground a cascade's rock stands on, but for its reach of river. */
-function footprint(cascade: Pick<Cascade, 'bank' | 'river' | 'face'>, tiles: VillageLayout['tiles']): Hex[] {
+function footprint(cascade: Pick<Cascade, 'bank' | 'river' | 'face'>, tiles: SnowGlobeLayout['tiles']): Hex[] {
   return [...tiles.keys()].map(hexOf).filter((hex) => {
     const [aside, out] = fromRock(cascade, hex)
     return keyOf(hex) !== keyOf(cascade.river) && aside < ROCK_ASIDE && Math.abs(out) < ROCK_DEEP
@@ -123,7 +123,7 @@ export function sightsOf(cascade: Cascade): THREE.Vector3[] {
  * would end); else turned to come from the rock, straight or in a bend. Returns the reaches above and the ways of the
  * reach, without changing anything; `dryUp` changes the map.
  */
-function aboveOf({ rivers, tiles }: VillageLayout, river: Hex, bank: number): { above: Hex[]; exits: number[] } | undefined {
+function aboveOf({ rivers, tiles }: SnowGlobeLayout, river: Hex, bank: number): { above: Hex[]; exits: number[] } | undefined {
   const exits = rivers.get(keyOf(river)) ?? []
   const downstream = exits.find((direction) => eastOf(step(river, direction)) < eastOf(river))
   const upstream = exits.find((direction) => eastOf(step(river, direction)) > eastOf(river))
@@ -143,7 +143,7 @@ function aboveOf({ rivers, tiles }: VillageLayout, river: Hex, bank: number): { 
 }
 
 /** Make the river spring from the cascade: the reaches above it become wild grass, and its own reach comes from the rock. */
-export function dryUp(layout: VillageLayout, { bank, river }: Cascade) {
+export function dryUp(layout: SnowGlobeLayout, { bank, river }: Cascade) {
   const towardsBank = [0, 1, 2, 3, 4, 5].find((direction) => keyOf(step(river, direction)) === keyOf(bank))!
   const found = aboveOf(layout, river, towardsBank)
   if (!found) return
@@ -163,18 +163,18 @@ function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.V
 }
 
 /**
- * Where the cascade falls: from the far bank of the river, the side away from the village, so that it is seen from the
- * village across the water; never by the bridge or the mooring, and where `isUnder` says: well under the glass, the rock
+ * Where the cascade falls: from the far bank of the river, the side away from the snow globe, so that it is seen from the
+ * snow globe across the water; never by the bridge or the mooring, and where `isUnder` says: well under the glass, the rock
  * too. Its bank and the ground behind it are wild grass, no street or yard near. Of the banks that will do, the one
  * that faces the eye of the first view most squarely and lies best in its picture: `eye` is the side that view looks
  * from, `stage` what it frames. Nothing if no bank will do.
  */
-export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Under, eye: THREE.Vector3, stage: { centre: THREE.Vector3; width: number }): Cascade | undefined {
+export function cascadeOf({ tiles, rivers, snowGlobe }: SnowGlobeLayout, isUnder: Under, eye: THREE.Vector3, stage: { centre: THREE.Vector3; width: number }): Cascade | undefined {
   const groundAt = (hex: Hex) => tiles.get(keyOf(hex)) ?? 'grass'
-  // The village's side of the river: all that is reached from the church without crossing the water.
-  const near = new Set([keyOf(village.church)])
+  // The snow globe's side of the river: all that is reached from the church without crossing the water.
+  const near = new Set([keyOf(snowGlobe.church)])
   for (const key of near) for (const next of neighbours(hexOf(key))) if (tiles.has(keyOf(next)) && !['river', 'bridge'].includes(groundAt(next))) near.add(keyOf(next))
-  const reaches = [...rivers.keys()].map(hexOf).filter((hex) => groundAt(hex) === 'river' && isUnder(hex) && distance(hex, village.bridge) >= 3 && distance(hex, village.dock.spot) >= 3)
+  const reaches = [...rivers.keys()].map(hexOf).filter((hex) => groundAt(hex) === 'river' && isUnder(hex) && distance(hex, snowGlobe.bridge) >= 3 && distance(hex, snowGlobe.dock.spot) >= 3)
   const [towardsEye, sideways] = [eye.clone().setY(0).normalize(), new THREE.Vector3(-eye.z, 0, eye.x).normalize()]
   let best: { cascade: Cascade; cost: number } | undefined
   for (const river of reaches) {
@@ -186,9 +186,9 @@ export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Un
       const isHead = rivers.get(keyOf(river))?.includes(direction) && eastOf(bank) > eastOf(river)
       if (!isUnder(bank)) continue
       if (!isHead && (near.has(keyOf(bank)) || ![bank, behind].every((hex) => groundAt(hex) === 'grass'))) continue
-      // The river must be able to spring from it: nothing of the village above it, a turn the pieces can draw.
-      const found = aboveOf({ tiles, rivers, village } as VillageLayout, river, direction)
-      if (!found || found.above.some((hex) => distance(hex, village.dock.spot) < 2)) continue
+      // The river must be able to spring from it: nothing of the snow globe above it, a turn the pieces can draw.
+      const found = aboveOf({ tiles, rivers, snowGlobe } as SnowGlobeLayout, river, direction)
+      if (!found || found.above.some((hex) => distance(hex, snowGlobe.dock.spot) < 2)) continue
       // Nothing but wild grass and water about the rock, if it can be.
       const isAlone = around.every((hex) => ['grass', 'river'].includes(groundAt(hex)) || found.above.some((dry) => keyOf(dry) === keyOf(hex)))
       // The reaches dried next to the rock are its ground too: no tree grows there.
@@ -213,7 +213,7 @@ export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Un
       const cascade = { bank, river, face, clear, low: under.filter((hex) => isAtFoot({ bank, river, face }, hex)) }
       const from = rockOf(cascade).sub(stage.centre)
       // How far it is turned away from the eye; how far beyond the picture it lies, in depth and to the side; and
-      // never on the eye's own side of the village, where it would stand before everything.
+      // never on the eye's own side of the snow globe, where it would stand before everything.
       const [away, deep, aside] = [1 - fallOf(cascade).dot(towardsEye), -from.dot(towardsEye), Math.abs(from.dot(sideways))]
       const cost = (isAlone ? 0 : 50) + 8 * away + Math.max(0, deep - 0.3 * stage.width) + 2 * Math.max(0, aside - 0.4 * stage.width) + (deep < -0.2 * stage.width ? 100 : 0)
       if (!best || cost < best.cost) best = { cascade, cost }
@@ -222,8 +222,8 @@ export function cascadeOf({ tiles, rivers, village }: VillageLayout, isUnder: Un
   return best?.cascade
 }
 
-/** Lay the small things of the village and its river, and set its creatures going: under the glass, as the land. */
-export function scatterDetails(world: World, layout: VillageLayout, isUnder: Under, cascade?: Cascade) {
+/** Lay the small things of the snow globe and its river, and set its creatures going: under the glass, as the land. */
+export function scatterDetails(world: World, layout: SnowGlobeLayout, isUnder: Under, cascade?: Cascade) {
   const { tiles } = layout
   const groundAt = (hex: Hex) => tiles.get(keyOf(hex)) ?? 'grass'
   const [things, swayers] = [new Crowd(true), new Crowd(false, swaying())]
@@ -259,7 +259,7 @@ export function scatterDetails(world: World, layout: VillageLayout, isUnder: Und
 }
 
 /** At dawn a mist lies over the river, and thins away by mid-morning: soft white, drifting slowly downstream. */
-function mistOverTheRiver(world: World, { tiles }: VillageLayout, isUnder: Under) {
+function mistOverTheRiver(world: World, { tiles }: SnowGlobeLayout, isUnder: Under) {
   const waters = [...tiles].filter(([key, ground]) => (ground === 'river' || ground === 'bridge') && isUnder(hexOf(key))).map(([key]) => toWorld(hexOf(key)))
   if (!waters.length) return
   // A few puffs over each hexagon of river.
@@ -381,9 +381,9 @@ function winged(shape: THREE.BufferGeometry, material: THREE.Material): { body: 
   return { body: new THREE.Group().add(...wings), wings }
 }
 
-/** Butterflies flit over the grass of the village, by day and when there is no snow. */
-function flutter(world: World, { tiles, village }: VillageLayout) {
-  const meadows = [...tiles].filter(([key, ground]) => ground === 'grass' && distance(hexOf(key), village.church) <= village.reach).map(([key]) => toWorld(hexOf(key)))
+/** Butterflies flit over the grass of the snow globe, by day and when there is no snow. */
+function flutter(world: World, { tiles, snowGlobe }: SnowGlobeLayout) {
+  const meadows = [...tiles].filter(([key, ground]) => ground === 'grass' && distance(hexOf(key), snowGlobe.church) <= snowGlobe.reach).map(([key]) => toWorld(hexOf(key)))
   if (!meadows.length) return
   const wing = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -0.03), new THREE.Vector3(0, 0, 0.03), new THREE.Vector3(0.09, 0, 0)])
   const colors = [0xf6ecd2, 0xf0d9a0].map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
@@ -404,10 +404,10 @@ function flutter(world: World, { tiles, village }: VillageLayout) {
   })
 }
 
-/** Now and then a fish leaps out of the river near the village, in an arc, and a ring spreads where it falls back. */
-function jumpingFish(world: World, { tiles, village }: VillageLayout, isUnder: Under) {
+/** Now and then a fish leaps out of the river near the snow globe, in an arc, and a ring spreads where it falls back. */
+function jumpingFish(world: World, { tiles, snowGlobe }: SnowGlobeLayout, isUnder: Under) {
   const waters = [...tiles]
-    .filter(([key, ground]) => ground === 'river' && isUnder(hexOf(key)) && distance(hexOf(key), village.church) <= village.reach + 6)
+    .filter(([key, ground]) => ground === 'river' && isUnder(hexOf(key)) && distance(hexOf(key), snowGlobe.church) <= snowGlobe.reach + 6)
     .map(([key]) => toWorld(hexOf(key)))
   if (!waters.length) return
   const fish = world.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.7, 2.4), new THREE.MeshStandardMaterial({ color: 0xc0ccd4, metalness: 0.4, roughness: 0.4 })))

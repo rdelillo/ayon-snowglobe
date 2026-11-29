@@ -1,4 +1,4 @@
-import { recordPublish, removePublish, type Publish, type Village } from '../model/village'
+import { recordPublish, removePublish, type Publish, type SnowGlobe } from '../model/snowglobe'
 import { fetchPublishesById, fetchPublishesSince } from './api'
 import { listen, type LiveEvent } from './live'
 import type { Session } from './session'
@@ -33,7 +33,7 @@ export interface Change {
   publish: Publish
 }
 
-/** The page the village is shown in: whether it is out of sight, and when it comes back in sight. */
+/** The page the snow globe is shown in: whether it is out of sight, and when it comes back in sight. */
 export interface Page {
   isHidden: () => boolean
   /** Call `listener` each time the page comes in or goes out of sight, until the returned function is called. */
@@ -49,12 +49,12 @@ const THE_PAGE: Page = {
 }
 
 /**
- * Keep a village up to date: load its publishes, then follow live events.
+ * Keep a snow globe up to date: load its publishes, then follow live events.
  * `onChange` receives the changes one answer from AYON at a time:
  * the whole day first, even when it is empty, then each live batch. `onTrouble` is told each time AYON fails to answer,
  * before it is asked again. Returns a function that stops.
  */
-export function followVillage(session: Session, village: Village, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}, page: Page = THE_PAGE): () => void {
+export function followSnowGlobe(session: Session, snowGlobe: SnowGlobe, onChange: (changes: Change[]) => void, onTrouble: (error: Error) => void = () => {}, page: Page = THE_PAGE): () => void {
   /** Versions to ask AYON about, with what just happened to each. */
   const pending = new Map<string, Set<Change['kind']>>()
   let queue = Promise.resolve()
@@ -65,7 +65,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
 
   const record = (publishes: Publish[]): Change[] =>
     publishes.flatMap((publish) => {
-      const kind = recordPublish(village, publish)
+      const kind = recordPublish(snowGlobe, publish)
       return kind === 'ignored' ? [] : [{ kind, publish }]
     })
 
@@ -96,7 +96,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
 
   const catchUp = () =>
     enqueue(async () => {
-      const changes = record(await fetchPublishesSince(session, village.project, village.since))
+      const changes = record(await fetchPublishesSince(session, snowGlobe.project, snowGlobe.since))
       // AYON answers again: time to ask about the versions set aside while it did not.
       if (pending.size) resolvePending()
       return changes
@@ -106,7 +106,7 @@ export function followVillage(session: Session, village: Village, onChange: (cha
     const events = new Map(pending)
     pending.clear()
     enqueue(async () => {
-      const publishes = await fetchPublishesById(session, village.project, [...events.keys()]).catch((error) => {
+      const publishes = await fetchPublishesById(session, snowGlobe.project, [...events.keys()]).catch((error) => {
         // Set the versions aside until the catch-up this failure leads to has gone through.
         for (const [id, moments] of events) pending.set(id, new Set([...moments, ...(pending.get(id) ?? [])]))
         throw error
@@ -131,13 +131,13 @@ export function followVillage(session: Session, village: Village, onChange: (cha
   // From viewer.py, no live events: the server is asked every so often, lightly for what is new, now and then for all.
   // Not for a page nobody sees: a remote server is left alone by it, and asked once for all when it is looked at again.
   if (session.remote) {
-    const newest = () => Math.max(village.since, ...village.publishes.map((publish) => publish.publishedAt)) - POLL_OVERLAP_MS
+    const newest = () => Math.max(snowGlobe.since, ...snowGlobe.publishes.map((publish) => publish.publishedAt)) - POLL_OVERLAP_MS
     let isBehind = false
     const unlessHidden = (ask: () => void) => () => {
       if (page.isHidden()) isBehind = true
       else ask()
     }
-    const light = setInterval(unlessHidden(() => enqueue(async () => record(await fetchPublishesSince(session, village.project, newest())))), POLL_NEW_MS)
+    const light = setInterval(unlessHidden(() => enqueue(async () => record(await fetchPublishesSince(session, snowGlobe.project, newest())))), POLL_NEW_MS)
     const whole = setInterval(unlessHidden(catchUp), POLL_ALL_MS)
     const stopWatching = page.onSight(() => {
       if (page.isHidden() || !isBehind) return
@@ -154,13 +154,13 @@ export function followVillage(session: Session, village: Village, onChange: (cha
     }
   }
 
-  const stopListening = listen(session, village.project, [CREATED, STATUS_CHANGED, DELETED, ACTIVITY], {
+  const stopListening = listen(session, snowGlobe.project, [CREATED, STATUS_CHANGED, DELETED, ACTIVITY], {
     onOpen: catchUp,
     onEvent: ({ topic, summary }) => {
       const version = topic === ACTIVITY ? commentedVersion(summary) : summary.entityId
       if (!version) return
       if (topic === DELETED) {
-        const removed = removePublish(village, version)
+        const removed = removePublish(snowGlobe, version)
         if (removed) onChange([{ kind: 'removed', publish: removed }])
       } else {
         ask(version, MOMENTS[topic])

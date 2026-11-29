@@ -16,7 +16,7 @@ const TILT = 0.75
 const JOURNEY_MS = 1800
 /**
  * Arriving, the camera first rests outside the globe, seen whole from this low an angle, for this share of the time;
- * then it comes down through the glass into the village, turning this much of a round as it comes.
+ * then it comes down through the glass into the snow globe, turning this much of a round as it comes.
  */
 const [ARRIVAL_MS, ARRIVAL_TILT, ARRIVAL_REST] = [5000, 1.12, 0.15]
 /**
@@ -72,15 +72,15 @@ const HAND = { rotateSpeed: 0.6, panSpeed: 0.8, zoomSpeed: 0.7 }
 /** A thing the player follows is held tight: the view closes this share of the gap a second. */
 const FOLLOW_HOLD = 7.5
 /**
- * How finely the village is drawn follows the machine (see model/quality.ts). A step is taken at once while the camera
+ * How finely the snow globe is drawn follows the machine (see model/quality.ts). A step is taken at once while the camera
  * is the player's, each being small; under the director it waits for the next cut, this long at most. To try the
- * village as another machine would draw it: `?quality=low` (or medium, high, plain, none) in the address of the page or of
+ * snow globe as another machine would draw it: `?quality=low` (or medium, high, plain, none) in the address of the page or of
  * AYON's around it, or the same word kept by the browser under this name; the step then stays.
  */
 const STEP_WAITS_MS = 10_000
-/** The shadows of what moves in the village are never older than this, however few pictures the screen draws: a walker's shadow stays under it. */
+/** The shadows of what moves in the snow globe are never older than this, however few pictures the screen draws: a walker's shadow stays under it. */
 const SHADOWS_LATEST_MS = 120
-const QUALITY_KEPT_AS = 'village-quality'
+const QUALITY_KEPT_AS = 'snowglobe-quality'
 /** What was asked for by hand, if anything: every word given, the address first. */
 function qualityWords(): (string | null)[] {
   const asks: (string | null)[] = [new URLSearchParams(location.search).get('quality')]
@@ -98,7 +98,7 @@ function qualityWords(): (string | null)[] {
 }
 
 /**
- * Whether this browser can draw the village at all: it needs WebGL 2, which a few do not have, or have turned off.
+ * Whether this browser can draw the snow globe at all: it needs WebGL 2, which a few do not have, or have turned off.
  * `?quality=none` shows what is then said.
  */
 export function canDraw(): boolean {
@@ -114,7 +114,7 @@ export function canDraw(): boolean {
 /** The dark of the room the globe stands in, where its walls are not drawn. */
 const ROOM = 0x120d0a
 /**
- * The village is lit as a model in a photographer's studio. A warm lamp behind it, low and a little to one side of
+ * The snow globe is lit as a model in a photographer's studio. A warm lamp behind it, low and a little to one side of
  * wherever the camera stands, picks out the edges of the roofs and the trees: this far behind, aside and up.
  */
 const [RIM_LIGHT, RIM_FROM, RIM_STRENGTH] = [new THREE.Color(0xffc890), new THREE.Vector3(8, 5, -14), 0.7]
@@ -361,7 +361,7 @@ type Pick = (point: THREE.Vector3) => Target | undefined
 
 /**
  * The 3D world: light, camera, and what is shown.
- * The map is added once and `keep`s; the life of the village
+ * The map is added once and `keep`s; the life of the snow globe
  * is added with `add`, `onFrame`, `after` and `label`, and taken away by `clear`.
  */
 export class World {
@@ -396,9 +396,9 @@ export class World {
   private turning = 0
   /** Told when the player moves the camera themselves while it is the director's: a journey, a follow. */
   onTakeBack = () => {}
-  /** What the director can show of the village: set by the village. */
+  /** What the director can show of the snow globe: set by the snowglobe. */
   script: Script = { workshops: () => [], river: [] }
-  /** Told of whatever sets off across the village, as it does: the director may go to it. */
+  /** Told of whatever sets off across the snow globe, as it does: the director may go to it. */
   onSetOff: (thing: THREE.Object3D, traveller: Traveller) => void = () => {}
   /** The point of the map the camera looks at. */
   get lookedAt(): THREE.Vector3 {
@@ -409,7 +409,7 @@ export class World {
   // The lens smooths the edges of the picture it takes: the screen itself need not.
   private readonly renderer: THREE.WebGLRenderer
   private readonly lens: Lens
-  /** How finely the village is drawn now, and what decides it. */
+  /** How finely the snow globe is drawn now, and what decides it. */
   private level: Level
   private readonly governor: Governor
   /** The share of the snowflakes in the air on this machine. */
@@ -480,7 +480,7 @@ export class World {
       shadow.map = null
       renderer.shadowMap.needsUpdate = true
     }
-    // A machine that loses its drawing, as when its graphics driver starts again, starts the village again when it is back.
+    // A machine that loses its drawing, as when its graphics driver starts again, starts the snow globe again when it is back.
     renderer.domElement.addEventListener('webglcontextlost', (event) => event.preventDefault())
     renderer.domElement.addEventListener('webglcontextrestored', () => window.location.reload())
     renderer.shadowMap.enabled = true
@@ -516,7 +516,7 @@ export class World {
       const before = camera.aspect
       camera.aspect = parent.clientWidth / parent.clientHeight
       camera.updateProjectionMatrix()
-      // The player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same village.
+      // The player keeps where they look from, and as wide a stretch of map in view: a tablet turned shows the same snowglobe.
       this.limitZoom()
       camera.position.sub(this.controls.target).multiplyScalar(before / camera.aspect).add(this.controls.target)
     }
@@ -529,7 +529,7 @@ export class World {
 
     let last = 0
     // The shadows are drawn by hand: when what they are cast from or on moves, the sun or the stretch of ground they
-    // cover, else now and then for what moves in the village. A camera that turns about a point changes none of them.
+    // cover, else now and then for what moves in the snowglobe. A camera that turns about a point changes none of them.
     renderer.shadowMap.autoUpdate = false
     const shadowsFrom = new THREE.Vector3()
     let [shadowFrame, shadowsWide, shadowsAt] = [0, 0, 0]
@@ -651,7 +651,7 @@ export class World {
     element.onclick = onClick
     element.onkeydown = (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return
-      // The space bar is the name's here, not the village's (which shows the whole village with it).
+      // The space bar is the name's here, not the snow globe's (which shows the whole snow globe with it).
       event.preventDefault()
       event.stopPropagation()
       element.click()
@@ -691,7 +691,7 @@ export class World {
     this.view = { group: new THREE.Group(), frames: new Set(), timers: new Set() }
     this.scene.add(this.view.group)
     // The shapes and the pictures that only this view drew leave the graphics card with it: a cable, a plaque, the
-    // print on a box. What the village that stays also draws is left alone; a shape of ours drawn by this view alone
+    // print on a box. What the snow globe that stays also draws is left alone; a shape of ours drawn by this view alone
     // and wanted again by the next is simply sent again.
     const [shapes, pictures] = [new Set<THREE.BufferGeometry>(), new Set<THREE.Texture>()]
     const drawnBy = (object: THREE.Object3D, note: (thing: THREE.BufferGeometry | THREE.Texture) => void) => {
@@ -764,7 +764,7 @@ export class World {
   }
 
   /**
-   * Arrive in the village: from as far as the view goes, looking at `whole` from low and a little to one side, the
+   * Arrive in the snow globe: from as far as the view goes, looking at `whole` from low and a little to one side, the
    * camera comes down and round to `centre` with `width` in view, as a game opens on its map. No click is needed: see
    * SKIPPABLE_AFTER_MS. Someone who asked their system for less motion lands there straight away.
    */
@@ -946,7 +946,7 @@ export class World {
   get surfaces(): HTMLElement[] {
     return [this.renderer.domElement, this.labels]
   }
-  /** The view first framed, the village whole: its middle, and how far the camera stood from it. */
+  /** The view first framed, the snow globe whole: its middle, and how far the camera stood from it. */
   get home(): { centre: THREE.Vector3; distance: number } {
     return { centre: this.homeCentre.clone(), distance: this.distanceFor(this.homeWidth) }
   }
@@ -1057,7 +1057,7 @@ export class World {
 
   /**
    * How far back the camera stands for `width` of the map to fill the view across. A view taller than wide frames a
-   * little less than the width rather than stepping back too far from the village.
+   * little less than the width rather than stepping back too far from the snowglobe.
    */
   private distanceFor(width: number): number {
     return width / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.max(this.camera.aspect, UPRIGHT)

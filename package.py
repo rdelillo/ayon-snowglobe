@@ -1,4 +1,4 @@
-name = "village"
+name = "snowglobe"
 title = "Snow Globe"
 version = "0.1.0"
 
