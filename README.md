@@ -6,10 +6,14 @@ version a wrapped box you watch travel through the snow, live.
 
 ![A project opening as a snow globe, boxes travelling between its workshops](docs/images/hero.webp)
 
-## Why
+## But... why?
 
-I could never explain my job to my friends. A VFX pipeline is basically plumbing for pretty
-pictures, and somehow people pay me to do it. So I made them a snow globe.
+Why not?! I could never explain my job to my friends anyway.
+
+> — What's a VFX pipeline?\
+> — It's virtual plumbing for pretty pictures...\
+> — Right... and you actually get paid to do that?\
+> — Here, have a snow globe.
 
 Coded with my friend [Claude](https://claude.com/claude-code).
 
