@@ -29,7 +29,7 @@ ARTISTS = ["sim_anna", "sim_boris", "sim_chloe", "sim_diego", "sim_emma", "sim_f
 # The browser test user: sees the first two projects only.
 OBSERVER = "snowglobe_artist"
 
-# The simulated pipeline, as the snow globe's settings must describe it (see `configure_snowglobe`).
+# The simulated pipeline, as the snow globe's settings must describe it (see `configure_snow_globe`).
 FARM_TASKS = {"Lighting", "Compositing"}
 FARM_MACHINE = "sim-farm-01"
 SNOW_GLOBE_SETTINGS = {
