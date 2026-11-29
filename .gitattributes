@@ -1,0 +1,9 @@
+# Text is LF in the repository, native in the working copy.
+* text=auto
+
+# Binary assets: never converted, never diffed as text.
+*.glb binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.zip binary
