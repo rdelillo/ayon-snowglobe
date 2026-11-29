@@ -37,11 +37,15 @@ import type { Shape, Target, World } from './world'
 import { GOLD, STAGE } from '../art/figures'
 import { isTyping } from '../hud/keys'
 
+// The snow globe come to life: the game. It reads AYON for the span shown, replays it, then follows live events, and
+// ties what happens to the scene (boxes, people, the review, deliveries) and to the HUD (signs, ledgers, the bar of
+// time, the keys). The largest file of the page: the other scene/ files each draw one thing for it.
+
 /** The day so far is replayed in at most this many milliseconds: when entering a snow globe, or on request. */
 const REPLAY_MS = 45_000
 /** Left alone for this long, a snow globe shows its day again by itself. */
 const ALONE_MS = 5 * 60_000
-/** At most this many versions are walked to the church during the replay, however big the day. */
+/** At most this many versions are walked to the Studio during the replay, however big the day. */
 const MOST_REPLAYED = 25
 /** Live versions leave one at a time, at least this far apart: a batch of publishes is not a rush. */
 const LIVE_GAP_MS = 1800
@@ -110,8 +114,8 @@ interface Timelapse {
 /** During a replay, the signs are written again this often at most. */
 const SIGNS_EVERY_MS = 250
 
-/** The church stands this tall, its star included: a click on its spire is on it. */
-const CHURCH_HEIGHT = 4.5
+/** The Studio stands this tall, its star included: a click on its spire is on it. */
+const STUDIO_HEIGHT = 4.5
 /** The chapel stands for the studio itself: its ledger is the summary of the project. */
 const STUDIO = 'Studio'
 /** How tall the quarry of the farm stands, its winding wheel included. */
@@ -193,7 +197,7 @@ export class SnowGlobeLife {
   /** When the next live version may leave its workshop. */
   private nextLive = 0
   private stock?: Stock
-  /** The versions of the day that have reached the church. */
+  /** The versions of the day that have reached the Studio. */
   private readonly stocked = new Set<string>()
   /** The versions seen coming in that wait on the plaza, and since when: they go into the warehouse after a while. */
   private readonly waiting = new Map<string, number>()
@@ -334,7 +338,7 @@ export class SnowGlobeLife {
       })
       this.rules = await rulesAsked
       this.failures = 0
-      // The server's own words, for the church: never in the way of the snowglobe.
+      // The server's own words, for the Studio: never in the way of the snowglobe.
       instanceAsked ??= fetchInstance(session).catch(() => undefined)
       void instanceAsked.then((instance) => (this.instance = instance))
       // The chain of the workshops is known even on a day nobody published: its arcs show all the same.
@@ -584,7 +588,7 @@ export class SnowGlobeLife {
    * and for a workshop, who is there now. Never a ranking of people: artists are named only as being there.
    */
   /**
-   * The church's overview: the project and the AYON server it lives on. How much it made, to date and over the span
+   * The Studio's overview: the project and the AYON server it lives on. How much it made, to date and over the span
    * shown, how many workshops, how many people at work now: never who.
    */
   private summaryOf(listed: Publish[]): Overview {
@@ -778,9 +782,9 @@ export class SnowGlobeLife {
 
   /**
    * Open a ledger under a title: those of the day's versions it holds, latest first; a picture of the place `at` heads it,
-   * the church by default. The ledger of a place opens on its overview.
+   * the Studio by default. The ledger of a place opens on its overview.
    */
-  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.snowGlobe.church), isPlace = false, isWorkshop = false, gilded: Shape[] = []) {
+  private openLedger(title: string, holds: (publish: Publish) => boolean, at = toWorld(this.setting.site.snowGlobe.studio), isPlace = false, isWorkshop = false, gilded: Shape[] = []) {
     const { session, snowGlobe } = this
     this.ledger = { title, holds, isPlace, isWorkshop }
     openLedger({
@@ -832,10 +836,10 @@ export class SnowGlobeLife {
     }
     // The chapel in the middle of the plaza is the studio's own: it says the project's name, and opens on its summary.
     const { chapel, quarry, pad, review } = this.setting.site
-    offer(place.church, STUDIO, () => true, () => `${STUDIO} · ${this.project.name}`, undefined, undefined, () => ({ shapes: [chapel], height: CHURCH_HEIGHT }))
+    offer(place.studio, STUDIO, () => true, () => `${STUDIO} · ${this.project.name}`, undefined, undefined, () => ({ shapes: [chapel], height: STUDIO_HEIGHT }))
     // The warehouse, with its pile in front: it opens on the list of the day's versions, those still waiting included.
     // Pointed at, it is gilded as a workshop is, the whole of it: it says it can be opened.
-    const [store, middle] = [toWorld(place.warehouse), toWorld(place.church)]
+    const [store, middle] = [toWorld(place.warehouse), toWorld(place.studio)]
     const warehouse = { name: 'warehouse', at: warehouseAt(place), turn: Math.atan2(middle.x - store.x, middle.z - store.z), size: 1 }
     offer(place.warehouse, 'Warehouse', () => true, (count) => {
       const waiting = this.inView.publishes.filter(({ id }) => this.waiting.has(id)).length
@@ -877,7 +881,7 @@ export class SnowGlobeLife {
       () => this.thumbnails.forEach((image) => image?.close()),
     )
     // The review's plate stands low, before its stage, under the screen rather than over it.
-    this.reviewPlate = world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.church, 0.3), 0.25))
+    this.reviewPlate = world.label('', toWorld(place.tent, 0.3).lerp(toWorld(place.studio, 0.3), 0.25))
     this.project.departments.forEach(({ taskType }, nth) => {
       const { spot } = place.departments.get(taskType)!
       const roof = toWorld(spot, heightOf(buildingFor(this.project.departments.map((each) => each.taskType), nth)))
@@ -1000,19 +1004,19 @@ export class SnowGlobeLife {
       announce('Showcase: the lands in turn, then the day replayed. Press D or touch anything to stop.')
     }
     this.undo.push(stopShowcase)
-    letBirdsFly(world, toWorld(place.church), place.reach * 2)
+    letBirdsFly(world, toWorld(place.studio), place.reach * 2)
     letDucksSwim(world, place.canals)
 
     this.harbour = new Harbour(world, canoe, downriver(this.setting.site.land, place.dock.spot, CANOE_TRIP).filter((hex) => this.setting.site.land.tiles.has(keyOf(hex)) && outOf(this.setting.site.dome, toWorld(hex)) < this.setting.site.dome.ground - CANOE_SHORT).map((hex) => toWorld(hex, WATER_LEVEL)))
-    // What the map lent is given back as it was, for another span: the canoe at its mooring, the church at its own height, the light of the real hour.
+    // What the map lent is given back as it was, for another span: the canoe at its mooring, the Studio at its own height, the light of the real hour.
     this.undo.push(() => this.harbour.leaveOff(), () => this.releaseLight(), () => (this.history = undefined))
     world.onFrame(() => this.followClock())
     this.chimneys = new Chimneys(world, this.roofs.size)
     this.windows = new Windows(world)
     // In December, a lit Christmas tree stands on the free side of the plaza, on the way to the review.
     if (seasonOf(new Date()) === 'christmas') {
-      const forecourt = neighbours(place.church).find((hex) => distance(hex, place.tent) === 1) ?? place.church
-      christmasTree(world, toWorld(forecourt).lerp(toWorld(place.church), 0.3))
+      const forecourt = neighbours(place.studio).find((hex) => distance(hex, place.tent) === 1) ?? place.studio
+      christmasTree(world, toWorld(forecourt).lerp(toWorld(place.studio), 0.3))
     }
     // A full pile is carted off into the warehouse.
     this.stock = new Stock(world, place)
@@ -1068,18 +1072,18 @@ export class SnowGlobeLife {
     // The secrets: fireworks for who types the code, and now and then a fox in the streets.
     this.undo.push(
       watchSecret(() => {
-        fireworks(world, toWorld(place.church))
+        fireworks(world, toWorld(place.studio))
         announce('You found a secret: fireworks over the studio!')
       }),
       letFoxesRoam(world, this.setting.site.land, place),
     )
     // Who is in review stands between the plaza and the screen, facing it.
-    const atReview = { spot: neighbours(place.tent).sort((one, other) => distance(one, place.church) - distance(other, place.church))[0], gate: place.tent }
+    const atReview = { spot: neighbours(place.tent).sort((one, other) => distance(one, place.studio) - distance(other, place.studio))[0], gate: place.tent }
     // The reviewers stand on the review's stage, where they are over it: its place in the review's own space, at its scale.
-    const [tent, towardsChurch] = [toWorld(place.tent), toWorld(place.church).sub(toWorld(place.tent)).normalize()]
+    const [tent, towardsStudio] = [toWorld(place.tent), toWorld(place.studio).sub(toWorld(place.tent)).normalize()]
     const onStage = (at: THREE.Vector3) => {
       const offset = at.clone().sub(tent)
-      const [along, across] = [offset.dot(towardsChurch), Math.abs(offset.x * towardsChurch.z - offset.z * towardsChurch.x)]
+      const [along, across] = [offset.dot(towardsStudio), Math.abs(offset.x * towardsStudio.z - offset.z * towardsStudio.x)]
       const isOn = Math.abs(along - STAGE.z * REVIEW_SCALE) <= (STAGE.depth * REVIEW_SCALE) / 2 && across <= (STAGE.width * REVIEW_SCALE) / 2
       return isOn ? STAGE.height * REVIEW_SCALE : 0
     }
@@ -1574,7 +1578,7 @@ export class SnowGlobeLife {
     const now = Date.now()
     // Seen again on request, even a version of this very minute is no news.
     const isOld = (publish: Publish) => as === 'again' || !isLive(publish.publishedAt, now)
-    // After a big day, only one version in so many is walked to the church: the others go straight to the pile.
+    // After a big day, only one version in so many is walked to the Studio: the others go straight to the pile.
     const old = fresh.filter(isOld)
     // A replay lasts as long as its versions deserve: a few seconds for a handful, half a minute for a full day.
     const lasts = replayLength(old.length, REPLAY_MS)

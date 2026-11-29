@@ -99,7 +99,7 @@ export function whereabouts(snowGlobe: SnowGlobe, now: number, idleAfterMs: numb
 /** AYON is asked for at most this many publishes of a day, the latest: beyond, the first ones of the day are not known. */
 export const MOST_PUBLISHES = 1000
 
-/** The pile by the church is a stepped pyramid: its bottom layer is this many versions wide, each layer above one less. */
+/** The pile by the Studio is a stepped pyramid: its bottom layer is this many versions wide, each layer above one less. */
 export const PILE_SIDE = 4
 /** A chimney smokes for what was published in the last hour. */
 export const SMOKE_WINDOW_MS = 3_600_000

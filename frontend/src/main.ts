@@ -11,6 +11,9 @@ import { canDraw, World } from './scene/world'
 import { Director } from './scene/director'
 import { greySmoke } from './scene/trimmings'
 
+// The page's entry: waits for AYON's session, loads the 3D models, builds the project's site (scene/site.ts), then
+// brings it to life (scene/snowglobe.ts). What cannot be drawn or loaded is said in place of the loading picture.
+
 /**
  * The snow globe shows one day: start afresh at midnight. Tabs reload a few minutes apart.
  * Looked at twice a minute rather than timed once: a computer that slept through midnight wakes on the right day.

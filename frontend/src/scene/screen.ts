@@ -37,8 +37,8 @@ export class Projection {
   private readonly review = new THREE.Group()
   private shown = ''
 
-  constructor(world: World, { tent, church, warehouse }: { tent: Hex; church: Hex; warehouse: Hex }) {
-    const [at, towards] = [toWorld(tent), toWorld(church)]
+  constructor(world: World, { tent, studio, warehouse }: { tent: Hex; studio: Hex; warehouse: Hex }) {
+    const [at, towards] = [toWorld(tent), toWorld(studio)]
     this.canvas.width = PICTURE_WIDTH
     this.canvas.height = Math.round((PICTURE_WIDTH * CANVAS_SIZE[1]) / CANVAS_SIZE[0])
     this.texture.colorSpace = THREE.SRGBColorSpace
@@ -53,7 +53,7 @@ export class Projection {
     review.updateMatrixWorld()
     // The beam, seen while a review is on: four faint sides from the lens in the belfry to the four corners of the
     // canvas, in the review's own space. Light adds up: its colour is how bright it is, most at the lens.
-    const lens = review.worldToLocal(spireOf({ church, warehouse }, BELFRY))
+    const lens = review.worldToLocal(spireOf({ studio, warehouse }, BELFRY))
     const [halfWide, halfHigh] = [CANVAS_SIZE[0] / 2, CANVAS_SIZE[1] / 2]
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(CANVAS.x + x * halfWide, CANVAS.y + y * halfHigh, CANVAS.z + 0.02))
     const sides = corners.flatMap((corner, nth) => [lens, corner, corners[(nth + 1) % 4]])

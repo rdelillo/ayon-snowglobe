@@ -148,13 +148,13 @@ export interface Place {
 }
 
 /**
- * A snow globe grows around its church, which stands in the middle of a plaza with the warehouse,
+ * A snow globe grows around its Studio, which stands in the middle of a plaza with the warehouse,
  * the review ground, the pile of the day and the campfire. Streets leave the plaza and wind outwards,
  * branch, and each leads to a door; here and there one opens on a small square; the departments line them,
- * the first ones nearest the church. A lane leaves southwards for the bridge, a road westwards for the landing pad and the mill.
+ * the first ones nearest the Studio. A lane leaves southwards for the bridge, a road westwards for the landing pad and the mill.
  */
 export interface SnowGlobePlan {
-  church: Hex
+  studio: Hex
   departments: Map<string, Place>
   /** On the plaza: the campfire, the review ground, the warehouse, and where the day's versions come in: its door. */
   fire: Hex
@@ -176,7 +176,7 @@ export interface SnowGlobePlan {
   /** The boathouse of the deliveries: on the bank between that end of the lane and the mooring, on a lawn of its own. */
   boathouse: Hex
   bridge: Hex
-  /** How many hexagons the snow globe reaches from its church: its farthest street or building. */
+  /** How many hexagons the snow globe reaches from its Studio: its farthest street or building. */
   reach: number
 }
 
@@ -230,7 +230,7 @@ const SIDES = [
   [NORTH_WEST, NORTH_EAST],
   [SOUTH_WEST, SOUTH_EAST],
 ]
-/** The quarry stands further than this many hexagons from the landing pad, the pad's gate at least as far from the church: near enough for the three to fill their globe together. */
+/** The quarry stands further than this many hexagons from the landing pad, the pad's gate at least as far from the Studio: near enough for the three to fill their globe together. */
 const APART = 2
 /** A workshop stands on one lot, and spreads onto at most this many in all. */
 const MOST_LOTS = 3
@@ -278,7 +278,7 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)]
   /**
    * What makes the snow globe its own, drawn once from its seed: how long its streets run, how often they turn,
-   * how many end on a square, how tightly it keeps round its church, how many streets it has, which way its quarters face,
+   * how many end on a square, how tightly it keeps round its Studio, how many streets it has, which way its quarters face,
    * and where things stand on its plaza.
    */
   const character = {
@@ -294,11 +294,11 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   const free = PLAZA_SIDES.filter((side) => side !== reviewSide)
   // A third side is still drawn, as when the pile had its own: each project keeps the plaza it had.
   const [warehouseSide, fireSide] = [0, 1, 2].map(() => free.splice(Math.floor(random() * free.length), 1)[0])
-  const church = { q: 0, r: 0 }
-  const plaza = ringOf(church, 1)
-  // The open-air review stands back from the church, one hexagon beyond the plaza, at the end of its own path.
+  const studio = { q: 0, r: 0 }
+  const plaza = ringOf(studio, 1)
+  // The open-air review stands back from the Studio, one hexagon beyond the plaza, at the end of its own path.
   const review = step(plaza[reviewSide], reviewSide)
-  for (const hex of [church, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
+  for (const hex of [studio, ...plaza, review]) land.tiles.set(keyOf(hex), 'plaza')
   // Around the review, a lawn: no workshop, lot, street nor tree comes close, so that it stands out.
   for (const hex of neighbours(review)) if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'lawn')
   // Behind the warehouse, a lawn too, three hexagons of it: the largest house of the plaza is wider than its hexagon
@@ -308,9 +308,9 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
     if (!land.tiles.has(keyOf(behind))) land.tiles.set(keyOf(behind), 'lawn')
   }
   trace(land, 'road', plaza[reviewSide], [reviewSide])
-  // Every side of the plaza leads to the church, and to the sides next to it: one walks round the church, not through it.
+  // Every side of the plaza leads to the Studio, and to the sides next to it: one walks round the Studio, not through it.
   plaza.forEach((hex, side) => {
-    trace(land, 'road', hex, [towards(hex, church)])
+    trace(land, 'road', hex, [towards(hex, studio)])
     trace(land, 'road', hex, [towards(hex, plaza[(side + 1) % plaza.length])])
   })
 
@@ -359,14 +359,14 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   }
 
   /**
-   * Whether a street may go on from one hexagon to the next: onto free ground, never back towards the church,
+   * Whether a street may go on from one hexagon to the next: onto free ground, never back towards the Studio,
    * and touching no other street, so that there is room for buildings between two streets. Its first hexagon may touch
    * the street it leaves, beside the corner it turns; and the street it leaves must stay a shape the pack can draw.
    */
   const isRoad = (hex: Hex) => land.roads.has(keyOf(hex))
   const canGo = (from: Hex, to: Hex, isFirst: boolean) =>
     isFree(to) &&
-    distance(to, church) >= Math.max(2, distance(from, church)) &&
+    distance(to, studio) >= Math.max(2, distance(from, studio)) &&
     neighbours(to).every((hex) => keyOf(hex) === keyOf(from) || !isRoad(hex) || (isFirst && distance(hex, from) === 1))
 
   /** A new street from a road hexagon: it winds a little, runs until it is blocked or long enough, and may end on a square. */
@@ -404,7 +404,7 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
       path.push(here)
     }
     // A street that leaves the plaza has a canal down its middle.
-    if (laid >= 2 && distance(from, church) === 1) canals.push(path)
+    if (laid >= 2 && distance(from, studio) === 1) canals.push(path)
     if (laid >= 2 && random() < character.squares) {
       land.tiles.set(keyOf(here), 'plaza')
       squares.push(here)
@@ -412,17 +412,17 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
     return laid > 0
   }
 
-  // Each hexagon gets its place in the queue for building ground once: nearer the church first, ties shuffled.
+  // Each hexagon gets its place in the queue for building ground once: nearer the Studio first, ties shuffled.
   const queue = new Map<string, number>()
   /**
-   * The ground the departments would take: free hexagons beside a street, nearest the church first,
+   * The ground the departments would take: free hexagons beside a street, nearest the Studio first,
    * never two side by side, so that every workshop stands out.
    */
   const grounds = () => {
     const found = new Map<string, Hex>()
     const isBesideWorkshop = (hex: Hex) => neighbours(hex).some((each) => land.tiles.get(keyOf(each)) === 'built')
     for (const street of streets) for (const hex of neighbours(street)) if (isFree(hex) && !isBesideWorkshop(hex)) found.set(keyOf(hex), hex)
-    for (const [key, hex] of found) if (!queue.has(key)) queue.set(key, distance(hex, church) + random() * 0.9)
+    for (const [key, hex] of found) if (!queue.has(key)) queue.set(key, distance(hex, studio) + random() * 0.9)
     const taken: Hex[] = []
     for (const key of [...found.keys()].sort((a, b) => queue.get(a)! - queue.get(b)!)) {
       if (taken.every((hex) => distance(hex, found.get(key)!) > 1)) taken.push(found.get(key)!)
@@ -445,7 +445,7 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
     ['assets', assetsFrom, share('assets')],
     ['shots', assetsFrom + share('assets'), share('shots')],
   ]
-  /** How far round anticlockwise from a bearing a hexagon stands, seen from the church: from 0 up to a full turn. */
+  /** How far round anticlockwise from a bearing a hexagon stands, seen from the Studio: from 0 up to a full turn. */
   const turnFrom = (from: number, hex: Hex) => (((bearing(hex) - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
   /**
    * The one quarter a hexagon lies in: the first whose arc holds it. A hexagon right on the line between two arcs
@@ -462,9 +462,9 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   for (let [tries, failed, isGrown] = [0, 0, true]; tries < 5000; tries++) {
     if (isGrown && isRoomy() && streets.length >= character.streets) break
     // A new street from anywhere; when none will go, the lane or the road to the mill goes one hexagon further.
-    // Of a few streets or sides of the plaza drawn by lot, the new one leaves the nearest the church: the more drawn, the rounder and tighter the snowglobe.
+    // Of a few streets or sides of the plaza drawn by lot, the new one leaves the nearest the Studio: the more drawn, the rounder and tighter the snowglobe.
     const starts = [...plaza, ...streets]
-    const from = Array.from({ length: character.tight }, () => pick(starts)).sort((one, other) => distance(one, church) - distance(other, church))[0]
+    const from = Array.from({ length: character.tight }, () => pick(starts)).sort((one, other) => distance(one, studio) - distance(other, studio))[0]
     isGrown = branch(from)
     failed = isGrown ? 0 : failed + 1
     if (failed > 12) {
@@ -476,19 +476,19 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   // The departments take their ground by quarters (see above).
   const departments = new Map<string, Place>()
   for (const [quarter, from] of QUARTERS) {
-    // The quarter's ground nearest the church, then taken round the plaza anticlockwise, in the project's order.
+    // The quarter's ground nearest the Studio, then taken round the plaza anticlockwise, in the project's order.
     const ground = grounds()
       .filter((hex) => quarterAt(hex) === quarter)
       .slice(0, members(quarter).length)
       .sort((one, other) => turnFrom(from, one) - turnFrom(from, other))
-    // Should a quarter still lack ground, its last departments take the free ground nearest the church, wherever it is.
+    // Should a quarter still lack ground, its last departments take the free ground nearest the Studio, wherever it is.
     members(quarter).forEach((taskType, nth) => settleDepartment(taskType, ground[nth] ?? grounds()[0]))
   }
   function settleDepartment(taskType: string, spot: Hex | undefined) {
     if (!spot) return
     const gate = neighbours(spot)
       .filter((hex) => streets.some((street) => keyOf(street) === keyOf(hex)))
-      .sort((a, b) => distance(a, church) - distance(b, church))[0]
+      .sort((a, b) => distance(a, studio) - distance(b, studio))[0]
     land.tiles.set(keyOf(spot), 'built')
     departments.set(taskType, { spot, gate })
   }
@@ -522,17 +522,17 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
     }
   }
   prune()
-  // Each door opens on the road beside it nearest the church: no road stops short of its building. Doors on the plaza or
+  // Each door opens on the road beside it nearest the Studio: no road stops short of its building. Doors on the plaza or
   // a square need no road. A street a door left is taken away again if it now leads nowhere.
   for (const [taskType, { spot, gate }] of departments) {
     const roads = neighbours(spot).filter((hex) => land.roads.has(keyOf(hex)))
-    const door = roads.sort((a, b) => distance(a, church) - distance(b, church))[0] ?? gate
+    const door = roads.sort((a, b) => distance(a, studio) - distance(b, studio))[0] ?? gate
     departments.set(taskType, { spot, gate: door })
   }
   prune()
   // Every road has a purpose: it is on the way from the plaza to a door, or out of the snow globe by the lane or the road to
   // the mill. A road that is only a way round, a passage nobody needs, is taken away, and a square no way leads to with it.
-  const plazaKeys = new Set([church, ...plaza, review].map(keyOf))
+  const plazaKeys = new Set([studio, ...plaza, review].map(keyOf))
   const cameFrom = new Map<string, string | undefined>([...plazaKeys].map((key) => [key, undefined]))
   const toVisit = [...plazaKeys]
   for (const key of toVisit) {
@@ -568,24 +568,24 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
       return end < 0 ? canal : canal.slice(0, end)
     })
     .filter((canal) => canal.length >= 3)
-  const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), church)))
+  const reach = Math.max(3, ...[...land.tiles.keys()].map((key) => distance(hexOf(key), studio)))
 
   // The road to the mill goes on to where the buildings beside it stop: there the landing pad stands apart, as the
   // review does, on a lawn of its own with nothing built beside it. Never further than its way is kept.
   const roadEnd = () => millRoad.path[millRoad.laid - 1]
   const isBuilt = (hex: Hex) => land.tiles.get(keyOf(hex)) === 'built'
-  // The free ground on the sides of a road hexagon, never on the way the road will go on: the nearest the church first.
+  // The free ground on the sides of a road hexagon, never on the way the road will go on: the nearest the Studio first.
   const sidesOf = (gate: Hex) =>
     SIDES.flat()
       .map((direction) => step(gate, direction))
       .filter((hex) => !land.tiles.has(keyOf(hex)) && !kept.has(keyOf(hex)))
-      .sort((one, other) => distance(one, church) - distance(other, church))
+      .sort((one, other) => distance(one, studio) - distance(other, studio))
   // Out of the snow globe on its side: no building much further out than it, that way.
   const isOut = (gate: Hex) => {
-    const far = distance(gate, church)
+    const far = distance(gate, studio)
     // Within a sixth of a turn either side of it: the same side of the snowglobe.
     const isAhead = (hex: Hex) => Math.cos(bearing(hex) - bearing(gate)) > 0.5
-    return far >= APART && [...land.tiles].every(([key, kind]) => kind !== 'built' || !isAhead(hexOf(key)) || distance(hexOf(key), church) <= far + 1)
+    return far >= APART && [...land.tiles].every(([key, kind]) => kind !== 'built' || !isAhead(hexOf(key)) || distance(hexOf(key), studio) <= far + 1)
   }
   const padBy = (gate: Hex) => (isOut(gate) ? sidesOf(gate).find((spot) => !neighbours(spot).some(isBuilt)) : undefined)
   // The first such place along the road, were it already laid further: the quarry is at its end either way.
@@ -604,7 +604,7 @@ function laySnowGlobe(taskTypes: string[], seed: number): Laid {
   for (const hex of [step(end, WEST), step(end, SOUTH_WEST), step(end, NORTH_WEST)]) {
     if (!land.tiles.has(keyOf(hex))) land.tiles.set(keyOf(hex), 'field')
   }
-  const snowGlobe = { church, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[warehouseSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
+  const snowGlobe = { studio, departments, yards, fire: plaza[fireSide], tent: review, stock: plaza[warehouseSide], warehouse: plaza[warehouseSide], squares: squaresKept, canals: canalsKept, mill, pad, reach }
   return { land, snowGlobe, lane }
 }
 
@@ -650,8 +650,8 @@ export function layoutSnowGlobe(taskTypes: string[], seed: number): SnowGlobeLay
   const snowGlobe = bridgeOver(laid, laneOut(laid))
   const map: SnowGlobeLayout = { ...laid.land, snowGlobe }
 
-  // The forest fills the rest: a rectangle centred on the church, as the mist is, as deep beyond the farthest of the snow globe on every side.
-  const around = Math.max(0, ...[...map.tiles.keys()].map((key) => distance(hexOf(key), snowGlobe.church))) + FOREST
+  // The forest fills the rest: a rectangle centred on the Studio, as the mist is, as deep beyond the farthest of the snow globe on every side.
+  const around = Math.max(0, ...[...map.tiles.keys()].map((key) => distance(hexOf(key), snowGlobe.studio))) + FOREST
   const [west, east, north, south] = [-around, around, -around, around]
   for (let r = north; r <= south; r++) {
     for (let q = Math.ceil(west - r / 2); eastOf({ q, r }) <= east; q++) {

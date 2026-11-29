@@ -10,6 +10,9 @@ import { isStill } from './stillness'
 import { GILDED, Lens } from './lens'
 import type { Script } from './director'
 
+// The stage everything is drawn on: the renderer and its quality steps (model/quality.ts), the camera and its
+// journeys, the light of the hour, the labels over the map, pointing at and picking what is drawn, the F plate.
+
 /** The camera looks down at the map from the south, at this angle from the vertical. */
 const TILT = 0.75
 /** A journey of the camera takes this long. */

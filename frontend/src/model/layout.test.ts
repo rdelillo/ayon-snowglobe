@@ -22,12 +22,12 @@ describe('a snow globe', () => {
     expect(route(land, empty.mill.gate, empty.dock.gate).length).toBeGreaterThan(2)
   })
 
-  it('has its church in the middle of a plaza, with the fire and the warehouse, where the boxes come in, the review ground a step further', () => {
-    const { land, snowGlobe: { church, fire, tent, stock, warehouse } } = snowGlobe(4)
-    expect(groundAt(land, church)).toBe('plaza')
-    for (const step of DIRECTIONS) expect(groundAt(land, { q: church.q + step.q, r: church.r + step.r })).toBe('plaza')
-    for (const place of [fire, stock, warehouse]) expect(areNeighbours(place, church)).toBe(true)
-    expect(distance(tent, church)).toBe(2)
+  it('has its Studio in the middle of a plaza, with the fire and the warehouse, where the boxes come in, the review ground a step further', () => {
+    const { land, snowGlobe: { studio, fire, tent, stock, warehouse } } = snowGlobe(4)
+    expect(groundAt(land, studio)).toBe('plaza')
+    for (const step of DIRECTIONS) expect(groundAt(land, { q: studio.q + step.q, r: studio.r + step.r })).toBe('plaza')
+    for (const place of [fire, stock, warehouse]) expect(areNeighbours(place, studio)).toBe(true)
+    expect(distance(tent, studio)).toBe(2)
     expect(groundAt(land, tent)).toBe('plaza')
     expect(keyOf(stock)).toBe(keyOf(warehouse))
     expect(new Set([fire, tent, warehouse].map(keyOf)).size).toBe(3)
@@ -42,21 +42,21 @@ describe('a snow globe', () => {
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])('keeps the ground behind the warehouse and at its back corners free of workshops and streets (seed %i)', (seed) => {
     for (const count of [4, 16, 40]) {
-      const { land, snowGlobe: { church, warehouse } } = snowGlobe(count, seed)
-      // The three hexagons beside the warehouse's that are not beside the church's.
-      const behind = DIRECTIONS.map((step) => ({ q: warehouse.q + step.q, r: warehouse.r + step.r })).filter((hex) => distance(hex, church) === 2)
+      const { land, snowGlobe: { studio, warehouse } } = snowGlobe(count, seed)
+      // The three hexagons beside the warehouse's that are not beside the Studio's.
+      const behind = DIRECTIONS.map((step) => ({ q: warehouse.q + step.q, r: warehouse.r + step.r })).filter((hex) => distance(hex, studio) === 2)
       expect(behind).toHaveLength(3)
       for (const hex of behind) expect(['lawn', 'plaza']).toContain(groundAt(land, hex))
     }
   })
 
   it.each([8, 16, 30])('lines %i departments along winding streets, ending at doors and squares', (count) => {
-    const { land, snowGlobe: { church, departments, squares, reach } } = snowGlobe(count)
-    const roads = [...land.roads.keys()].map(hexOf).filter((hex) => distance(hex, church) > 1 && distance(hex, church) <= reach)
+    const { land, snowGlobe: { studio, departments, squares, reach } } = snowGlobe(count)
+    const roads = [...land.roads.keys()].map(hexOf).filter((hex) => distance(hex, studio) > 1 && distance(hex, studio) <= reach)
     // A street's end: a hexagon that leads to only one other, at a door.
     expect(roads.some((hex) => land.roads.get(keyOf(hex))!.length === 1)).toBe(true)
     for (const square of squares) expect(groundAt(land, square)).toBe('plaza')
-    for (const { spot } of departments.values()) expect(distance(spot, church)).toBeLessThanOrEqual(reach)
+    for (const { spot } of departments.values()) expect(distance(spot, studio)).toBeLessThanOrEqual(reach)
   })
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7])('leads every street somewhere: a door, a square, the plaza, or out of the snow globe (seed %i)', (seed) => {
@@ -73,7 +73,7 @@ describe('a snow globe', () => {
   it.each([0, 1, 2, 3, 4, 5, 6, 7])('gives every road a purpose: no loop nor shortcut, only ways from the plaza (seed %i)', (seed) => {
     const { land, snowGlobe: plan } = snowGlobe(16, seed)
     // Out of the plaza, the roads make a tree hanging from it: as many links as hexagons.
-    const plaza = new Set([plan.church, ...DIRECTIONS.map(({ q, r }) => ({ q: plan.church.q + q, r: plan.church.r + r })), plan.tent].map(keyOf))
+    const plaza = new Set([plan.studio, ...DIRECTIONS.map(({ q, r }) => ({ q: plan.studio.q + q, r: plan.studio.r + r })), plan.tent].map(keyOf))
     const outside = [...land.roads.keys()].filter((key) => !plaza.has(key))
     const links = new Set<string>()
     for (const key of outside) {
@@ -103,7 +103,7 @@ describe('a snow globe', () => {
     }
   })
 
-  it.each([3, 4, 5])('groups the departments by quarter, the assets on one side of the church, the shots on the other (seed %i)', (seed) => {
+  it.each([3, 4, 5])('groups the departments by quarter, the assets on one side of the Studio, the shots on the other (seed %i)', (seed) => {
     const names = ['Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Layout', 'Animation', 'FX', 'Lighting', 'Compositing']
     const { departments } = layoutSnowGlobe(names, seed).snowGlobe
     // Each quarter as a whole: the middles of the two groups stand well apart.
@@ -124,11 +124,11 @@ describe('a snow globe', () => {
   it('keeps the pad and the quarry near the workshops, so that the snow globe fills its globe', () => {
     const names = ['Generic', 'Art', 'Modeling', 'Texture', 'Lookdev', 'Rigging', 'Edit', 'Layout', 'Setdress', 'Animation', 'FX', 'Lighting', 'Paint', 'Compositing', 'Roto', 'Matchmove']
     const seeds = ['sim_series', 'sim_feature', 'sim_commercial'].map(seedOf)
-    // How many hexagons further from the church than the farthest lot of a workshop each stands.
+    // How many hexagons further from the Studio than the farthest lot of a workshop each stands.
     const beyond = seeds.map((seed) => {
-      const { church, departments, yards, mill, pad } = layoutSnowGlobe(names, seed).snowGlobe
-      const worked = Math.max(...[...departments.values()].map(({ spot }) => spot).concat(...yards.values()).map((lot) => distance(lot, church)))
-      return [distance(pad.spot, church) - worked, distance(mill.spot, church) - worked]
+      const { studio, departments, yards, mill, pad } = layoutSnowGlobe(names, seed).snowGlobe
+      const worked = Math.max(...[...departments.values()].map(({ spot }) => spot).concat(...yards.values()).map((lot) => distance(lot, studio)))
+      return [distance(pad.spot, studio) - worked, distance(mill.spot, studio) - worked]
     })
     for (const [pad, quarry] of beyond) {
       expect(pad).toBeLessThanOrEqual(2)
@@ -188,21 +188,21 @@ describe('a snow globe', () => {
   })
 
   it.each([1, 8, 30])('lays the landing pad of %i departments just out of the snow globe, by road, apart from the mill', (count) => {
-    const { land, snowGlobe: { church, mill, pad } } = snowGlobe(count)
+    const { land, snowGlobe: { studio, mill, pad } } = snowGlobe(count)
     // Nothing built beside it, nor beside its lawn's edge: not the mill either.
     for (const [key, ground] of land.tiles) if (ground === 'built' && key !== keyOf(pad.spot)) expect(distance(hexOf(key), pad.spot)).toBeGreaterThan(1)
     // The quarry stands just past the pad's lawn.
     expect(distance(mill.spot, pad.spot)).toBeGreaterThan(1)
-    expect(route(land, church, pad.gate).length).toBeGreaterThan(0)
+    expect(route(land, studio, pad.gate).length).toBeGreaterThan(0)
   })
 
-  it.each([1, 8, 30])('links every one of %i departments to the church, the mill and the canoe by road', (count) => {
-    const { land, snowGlobe: { church, departments, mill, dock } } = snowGlobe(count)
+  it.each([1, 8, 30])('links every one of %i departments to the Studio, the mill and the canoe by road', (count) => {
+    const { land, snowGlobe: { studio, departments, mill, dock } } = snowGlobe(count)
 
     for (const { gate } of [...departments.values(), mill, dock]) {
-      const way = route(land, gate, church)
+      const way = route(land, gate, studio)
       expect(way[0]).toEqual(gate)
-      expect(way.at(-1)).toEqual(church)
+      expect(way.at(-1)).toEqual(studio)
       // Step by step along the road, never across the grass.
       way.slice(1).forEach((hex, index) => expect(areNeighbours(hex, way[index])).toBe(true))
       for (const hex of way) expect(['road', 'plaza']).toContain(groundAt(land, hex))
@@ -227,8 +227,8 @@ describe('a snow globe', () => {
 
 describe('isWild', () => {
   it('keeps the woods off the roads, the buildings and the hexagons around them', () => {
-    const { land, snowGlobe: { church, mill } } = snowGlobe(4)
-    expect(isWild(land, church)).toBe(false)
+    const { land, snowGlobe: { studio, mill } } = snowGlobe(4)
+    expect(isWild(land, studio)).toBe(false)
     expect(isWild(land, mill.spot)).toBe(false)
     const northmost = [...land.tiles.keys()].map(hexOf).sort((a, b) => a.r - b.r)[0]
     expect(isWild(land, northmost)).toBe(true)
@@ -253,7 +253,7 @@ describe('the map', () => {
     const { land, snowGlobe: plan } = snowGlobe(count)
     expect(plan.departments.size).toBe(count)
     for (const { spot } of [...plan.departments.values(), plan.mill]) expect(groundAt(land, spot)).toBe('built')
-    expect(groundAt(land, plan.church)).toBe('plaza')
+    expect(groundAt(land, plan.studio)).toBe('plaza')
     expect([...land.tiles.values()].filter((ground) => ground === 'grass').length).toBeGreaterThan(land.tiles.size / 3)
   })
 
@@ -264,7 +264,7 @@ describe('the map', () => {
       const { land, snowGlobe: plan } = snowGlobe(count, seed)
       const hexes = [...land.tiles.keys()].map(hexOf).map(world)
       const edge = Math.min(...['x', 'z'].flatMap((axis) => [Math.max(...hexes.map((at) => at[axis as 'x' | 'z'])), -Math.min(...hexes.map((at) => at[axis as 'x' | 'z']))]))
-      const places = [plan.church, plan.mill.spot, plan.pad.spot, plan.bridge, plan.dock.spot, ...[...plan.departments.values()].map(({ spot }) => spot)]
+      const places = [plan.studio, plan.mill.spot, plan.pad.spot, plan.bridge, plan.dock.spot, ...[...plan.departments.values()].map(({ spot }) => spot)]
       for (const at of places.map(world)) expect(Math.hypot(at.x, at.z)).toBeLessThan(edge - 11)
     }
   })
@@ -298,6 +298,6 @@ describe('downriver', () => {
   it('stops where the river ends, and goes nowhere from dry land', () => {
     const { land, snowGlobe: plan } = snowGlobe(6)
     expect(downriver(land, plan.dock.spot, 10_000).length).toBeLessThan(10_000)
-    expect(downriver(land, plan.church, 8)).toEqual([plan.church])
+    expect(downriver(land, plan.studio, 8)).toEqual([plan.studio])
   })
 })

@@ -13,7 +13,7 @@ import type { World } from './world'
 // The lands of a snow globe and what keeps it alive: each land has its gate, birds fly over, ducks swim.
 
 /**
- * The searchlights of the church and of the warehouse turn about the sky this slowly, and their beams are this long:
+ * The searchlights of the Studio and of the warehouse turn about the sky this slowly, and their beams are this long:
  * slim, pale, gone before their end, and lit only as night falls, this bright at most.
  */
 const [SWEEP, BEAM, BEAM_GLOW] = [0.09, 7, 0.085]
@@ -79,22 +79,22 @@ const plainOf = (color: number) => {
 
 /**
  * Each land of a snow globe has a gate over its street, a slim arch with a lamp on each post: nothing else is hung or thrown
- * about, sparks are kept for a workshop that publishes. Two searchlights sweep the sky: the church's and the
+ * about, sparks are kept for a workshop that publishes. Two searchlights sweep the sky: the Studio's and the
  * warehouse's, no other. `roofs` gives the top of each department's building. Returns the middle of each land's workshops.
  */
-export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, { church, warehouse }: { church: Hex; warehouse: Hex }): Map<Quarter, THREE.Vector3> {
+export function themeLands(world: World, roofs: Map<string, THREE.Vector3>, ground: Ground, { studio, warehouse }: { studio: Hex; warehouse: Hex }): Map<Quarter, THREE.Vector3> {
   const shown = new Map<Quarter, THREE.Vector3>()
-  searchlight(world, spireOf({ church, warehouse }), 0)
-  searchlight(world, warehouseAt({ church, warehouse }).setY(toWorld(warehouse, heightOf('warehouse')).y), 1)
+  searchlight(world, spireOf({ studio, warehouse }), 0)
+  searchlight(world, warehouseAt({ studio, warehouse }).setY(toWorld(warehouse, heightOf('warehouse')).y), 1)
   // The streets that leave the plaza: where a land's gate can stand, each used once.
-  const entrances = neighbours(church).flatMap((side) => neighbours(side).filter((hex) => distance(hex, church) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))?.includes(towards(side, hex))).map((hex) => ({ hex, from: side })))
+  const entrances = neighbours(studio).flatMap((side) => neighbours(side).filter((hex) => distance(hex, studio) === 2 && ground.tiles.get(keyOf(hex)) === 'road' && ground.roads.get(keyOf(side))?.includes(towards(side, hex))).map((hex) => ({ hex, from: side })))
   const taken = new Set<string>()
   const lands = new Map<Quarter, THREE.Vector3[]>()
   for (const [taskType, roof] of roofs) lands.set(quarterOf(taskType), [...(lands.get(quarterOf(taskType)) ?? []), roof])
   for (const [land, tops] of lands) {
     const middle = tops.reduce((sum, top) => sum.add(top), new THREE.Vector3()).divideScalar(tops.length)
     // Its gate stands on the street leaving the plaza that points the most towards it, if one is free.
-    const centre = toWorld(church)
+    const centre = toWorld(studio)
     const bearing = (at: THREE.Vector3) => Math.atan2(at.z - centre.z, at.x - centre.x)
     const gap = (one: number, other: number) => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)))
     const entrance = entrances.filter(({ hex }) => !taken.has(keyOf(hex))).sort((one, other) => gap(bearing(toWorld(one.hex)), bearing(middle)) - gap(bearing(toWorld(other.hex)), bearing(middle)))[0]

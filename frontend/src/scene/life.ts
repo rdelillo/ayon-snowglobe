@@ -51,7 +51,7 @@ const [SPARKS, SPARKS_S] = [12, 0.8]
 
 
 /** The chapel stands this tall, its spire included, and this wide about its middle; a workshop this wide about its own. */
-const [CHURCH_TOP, CHURCH_REACH, WORKSHOP_REACH, WAREHOUSE_REACH] = [4.6, 1.7, 0.9, 1.1]
+const [STUDIO_TOP, STUDIO_REACH, WORKSHOP_REACH, WAREHOUSE_REACH] = [4.6, 1.7, 0.9, 1.1]
 /** The screen of the open-air review stands this tall and this wide about its middle: no cable hangs across the picture. */
 const [REVIEW_TOP, REVIEW_REACH] = [2.6, 1.3]
 /** A roof lower than this is a workshop not built yet: no cable is strung from it. */
@@ -66,7 +66,7 @@ const MAST_HEIGHT = GARLAND.post
 function landingOf({ site: { snowGlobe, land } }: Setting, taskType: string): Hex | undefined {
   const department = snowGlobe.departments.get(taskType)
   if (!department) return undefined
-  const taken = new Set([snowGlobe.church, snowGlobe.warehouse, snowGlobe.tent, snowGlobe.fire, snowGlobe.stock].map(keyOf))
+  const taken = new Set([snowGlobe.studio, snowGlobe.warehouse, snowGlobe.tent, snowGlobe.fire, snowGlobe.stock].map(keyOf))
   const plaza = [...land.tiles].filter(([key, ground]) => ground === 'plaza' && !taken.has(key)).map(([key]) => hexOf(key))
   return plaza.sort((one, other) => distance(one, department.spot) - distance(other, department.spot))[0]
 }
@@ -91,7 +91,7 @@ function isClear(setting: Setting, taskType: string): boolean {
   const line = lineOf(roof, mastTop(setting, taskType))
   const standing = [
     ...[...roofs].filter(([other]) => other !== taskType).map(([, top]) => ({ at: top, top: top.y, reach: WORKSHOP_REACH })),
-    { at: toWorld(snowGlobe.church), top: CHURCH_TOP, reach: CHURCH_REACH },
+    { at: toWorld(snowGlobe.studio), top: STUDIO_TOP, reach: STUDIO_REACH },
     { at: warehouseAt(snowGlobe), top: heightOf('warehouse'), reach: WAREHOUSE_REACH },
     { at: toWorld(snowGlobe.tent), top: REVIEW_TOP, reach: REVIEW_REACH },
   ]

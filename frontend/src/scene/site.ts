@@ -16,6 +16,10 @@ import { warehouseAt } from './pile'
 import { ARRIVAL_TURN, type Shape, type World } from './world'
 import { isStill } from './stillness'
 
+// The site of a project's snow globe, built once from its layout (model/layout.ts): the ground and its forest, the
+// plaza with the Studio, the warehouse and the review, the workshops on their lots, the glass dome around them.
+// Nothing here moves or reads AYON: scene/snowglobe.ts brings the site to life.
+
 /** How much forest is in view on each side of a snow globe: three hexagons; half as much around its workshops seen from close. */
 const AROUND = 6
 /**
@@ -35,7 +39,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** The open-air review is drawn this much larger than its figure: the screen is seen from the whole snowglobe. */
 export const REVIEW_SCALE = 1.9
 /** The chapel is drawn this much larger than its piece, and wears this star on its spire. */
-export const CHURCH_SCALE = 2.2
+export const STUDIO_SCALE = 2.2
 /** The review's projector shines from the belfry, this far up the chapel. */
 export const BELFRY = 0.66
 const [STAR_SHAPE, STAR_GOLD] = [new THREE.OctahedronGeometry(0.085), new THREE.MeshStandardMaterial({ color: 0xdcb46a, emissive: 0x8a6424, roughness: 0.4, flatShading: true })]
@@ -100,13 +104,13 @@ const SEATS_APART = { wanted: 2, least: 1.1 }
  * is seen from the front. The river runs south of every snow globe: where that side is the river's own, the view comes
  * from the east or the west instead, whichever is nearer, so that the far bank and its cascade are never behind the eye.
  */
-export function arrivalSide({ church, warehouse }: { church: Hex; warehouse: Hex }): THREE.Vector3 {
-  const side = toWorld(church).sub(toWorld(warehouse)).setY(0).normalize()
+export function arrivalSide({ studio, warehouse }: { studio: Hex; warehouse: Hex }): THREE.Vector3 {
+  const side = toWorld(studio).sub(toWorld(warehouse)).setY(0).normalize()
   return side.z > 0.1 ? side.set(side.x < 0 ? -1 : 1, 0, 0) : side
 }
 
 /** The chapel turns its back to the warehouse: its porch, under the spire, faces the open side of the plaza. */
-const churchTurn = ({ church, warehouse }: { church: Hex; warehouse: Hex }) => (toWorld(warehouse).z > toWorld(church).z ? Math.PI : 0)
+const studioTurn = ({ studio, warehouse }: { studio: Hex; warehouse: Hex }) => (toWorld(warehouse).z > toWorld(studio).z ? Math.PI : 0)
 
 /** The tip of the chapel's spire, in the piece's own space: the spire stands over the porch, not over the middle of the roof. */
 let spire: THREE.Vector3 | undefined
@@ -120,9 +124,9 @@ function spireTip(): THREE.Vector3 {
 }
 
 /** Where the spire of a snow globe's chapel is, `share` of the way up it: its tip, unless told otherwise. */
-export function spireOf(snowGlobe: { church: Hex; warehouse: Hex }, share = 1): THREE.Vector3 {
-  const up = spireTip().multiply(new THREE.Vector3(CHURCH_SCALE, CHURCH_SCALE * share, CHURCH_SCALE))
-  return up.applyAxisAngle(UP, churchTurn(snowGlobe)).add(toWorld(snowGlobe.church))
+export function spireOf(snowGlobe: { studio: Hex; warehouse: Hex }, share = 1): THREE.Vector3 {
+  const up = spireTip().multiply(new THREE.Vector3(STUDIO_SCALE, STUDIO_SCALE * share, STUDIO_SCALE))
+  return up.applyAxisAngle(UP, studioTurn(snowGlobe)).add(toWorld(snowGlobe.studio))
 }
 
 /** The points of a model that are no higher than a fence: what a fence must keep clear of. Measured once a model. */
@@ -160,7 +164,7 @@ export interface Site {
   /** The middle of the globe seen whole, from outside; how much can be seen at most: all of it, glass and base. */
   centre: THREE.Vector3
   width: number
-  /** Where the work is done, seen from close: the workshops around the church, without the quarry and its fields. */
+  /** Where the work is done, seen from close: the workshops around the Studio, without the quarry and its fields. */
   stage: { centre: THREE.Vector3; width: number }
   /** What the first view holds besides: the cascade across the river, if there is one. */
   sights: THREE.Vector3[]
@@ -198,7 +202,7 @@ export function buildSite(world: World, project: Project): Site {
   const layout = layoutSnowGlobe(project.departments.map((department) => department.taskType), seedOf(project.name))
   let site!: Site
   let [quarryAt, quarryTurn] = [new THREE.Vector3(), 0]
-  // The glass stands round all that is built or tilled, and a ring of forest: its middle is theirs, not the church's,
+  // The glass stands round all that is built or tilled, and a ring of forest: its middle is theirs, not the Studio's,
   // so that the quarry at the end of its road does not call for twice the forest on the other side. Only the hexagons
   // that lie wholly under it are laid: nothing of the map is outside the globe.
   const made = [...layout.tiles].filter(([, kind]) => ['built', 'lawn', 'plaza', 'field', 'bridge'].includes(kind)).map(([key]) => toWorld(hexOf(key)))
@@ -210,16 +214,16 @@ export function buildSite(world: World, project: Project): Site {
   // The snow globe lies in a valley: past its workshops the forest rises in steps, the further from anything made the
   // higher. Only the forest: everything that is gone along or into (streets, doors, the river and its bridge, the
   // quarry and its floor, the pad, the dock) stays at the height of the snow globe, and runs through the slopes in gorges.
-  const { church } = layout.snowGlobe
+  const { studio } = layout.snowGlobe
   const lots = [...layout.snowGlobe.departments.values()].map(({ spot }) => spot).concat(...layout.snowGlobe.yards.values())
-  const worked = Math.max(...lots.map((lot) => distance(lot, church)), 2)
+  const worked = Math.max(...lots.map((lot) => distance(lot, studio)), 2)
   // How many hexagons each one is from the nearest thing made: counted outwards from all of them at once.
   const away = new Map([...layout.tiles].filter(([, kind]) => kind !== 'grass').map(([key]) => [key, 0]))
   for (const [key, steps] of away) for (const next of neighbours(hexOf(key))) if (layout.tiles.has(keyOf(next)) && !away.has(keyOf(next))) away.set(keyOf(next), steps + 1)
   const raise = (low: Hex[] = [], massif = new Map<string, number>()) => {
     const drops = new Map<string, number>()
     for (const [key, kind] of layout.tiles) {
-      const beyond = Math.min(distance(hexOf(key), church) - worked, away.get(key)!)
+      const beyond = Math.min(distance(hexOf(key), studio) - worked, away.get(key)!)
       // Towards the glass the slopes come down again, step by step, to two steps above the base: their foot is in
       // the drift of snow, and the rim of the globe is never flat. The ground cut by the glass is the base's own.
       const toGlass = RIM_RISES + Math.floor((radius - HEX_REACH - outOf(dome, toWorld(hexOf(key)))) / 2)
@@ -232,9 +236,9 @@ export function buildSite(world: World, project: Project): Site {
   }
   raise()
   // The plaza's stones are laid in rings about the chapel.
-  plazaMiddle.value.set(toWorld(church).x, toWorld(church).z)
+  plazaMiddle.value.set(toWorld(studio).x, toWorld(studio).z)
 
-  const work = boundsOf([layout.snowGlobe.church, ...[...layout.snowGlobe.departments.values()].map((place) => place.spot)])
+  const work = boundsOf([layout.snowGlobe.studio, ...[...layout.snowGlobe.departments.values()].map((place) => place.spot)])
   const stage = { centre: work.getCenter(new THREE.Vector3()).setY(0), width: work.max.x - work.min.x + AROUND }
 
   world.keep(() => {
@@ -354,22 +358,22 @@ export function buildSite(world: World, project: Project): Site {
         colours.push({ at: at.clone().lerp(door, 0.42).add(new THREE.Vector3(0.35, 0, 0)), color })
       })
 
-      // The church is the landmark: a chapel more than twice the size of a workshop, in the middle of the plaza, a golden star
+      // The Studio is the landmark: a chapel more than twice the size of a workshop, in the middle of the plaza, a golden star
       // turning on its spire, seen from all over the snowglobe.
-      const church = copyOf('chapel')
+      const studio = copyOf('chapel')
       const star = new THREE.Mesh(STAR_SHAPE, STAR_GOLD)
       star.position.copy(spireTip()).y += 0.1
       stars.push(star)
-      // The star is the church's own: it springs with it.
-      church.add(star)
-      church.scale.setScalar(CHURCH_SCALE)
-      church.rotation.y = churchTurn(snowGlobe)
-      const landmark = world.add(new THREE.Group().add(church))
-      landmark.position.copy(toWorld(snowGlobe.church))
+      // The star is the Studio's own: it springs with it.
+      studio.add(star)
+      studio.scale.setScalar(STUDIO_SCALE)
+      studio.rotation.y = studioTurn(snowGlobe)
+      const landmark = world.add(new THREE.Group().add(studio))
+      landmark.position.copy(toWorld(snowGlobe.studio))
       // Warm lights along the Studio's eaves, as on a house at Christmas: hung loosely, without posts.
-      stringGarlands(world, eavesOf(church), { withPosts: false, sag: 0.12 })
-      // The warehouse, on the plaza, its doors turned to the church, standing back: its pile is in front of it.
-      const [store, middle] = [toWorld(snowGlobe.warehouse), toWorld(snowGlobe.church)]
+      stringGarlands(world, eavesOf(studio), { withPosts: false, sag: 0.12 })
+      // The warehouse, on the plaza, its doors turned to the Studio, standing back: its pile is in front of it.
+      const [store, middle] = [toWorld(snowGlobe.warehouse), toWorld(snowGlobe.studio)]
       buildings.add('warehouse', warehouseAt(snowGlobe), Math.atan2(middle.x - store.x, middle.z - store.z) / SIXTH)
       // A fir garland swags across the warehouse's front, under its eaves, its door in the middle.
       {
@@ -419,7 +423,7 @@ export function buildSite(world: World, project: Project): Site {
       // it, never the lot of a workshop, which grows. Not by the warehouse, and
       // away from each other: where no two such corners are far apart, the second bench takes the next corner along,
       // so that every plaza has its pair. Behind each, on the grass, a fir of the snow globe: an old one, three young ones.
-      const corners = neighbours(snowGlobe.church)
+      const corners = neighbours(snowGlobe.studio)
         .filter((hex) => keyOf(hex) !== keyOf(snowGlobe.warehouse))
         .flatMap((hex) =>
           DIRECTIONS.flatMap((_, direction) => {
@@ -449,7 +453,7 @@ export function buildSite(world: World, project: Project): Site {
       const isFree = (post: THREE.Vector3) => post.distanceTo(warehouseAt(snowGlobe)) > GARLAND_CLEAR
       const garlands = DIRECTIONS.flatMap((_, direction): [THREE.Vector3, THREE.Vector3][] => {
         const span: [THREE.Vector3, THREE.Vector3] = [posts[(direction + 5) % 6], posts[direction]]
-        return isLit(step(snowGlobe.church, direction)) && span.every(isFree) ? [span] : []
+        return isLit(step(snowGlobe.studio, direction)) && span.every(isFree) ? [span] : []
       })
       stringGarlands(world, garlands)
       // Under the lights, bunting in the departments' colours, from the same posts.
@@ -479,7 +483,7 @@ export function buildSite(world: World, project: Project): Site {
         wheel.rotation.z = Math.cos(wound) * WHEEL_TURNS
       })
 
-      // The open-air review, facing the church; the campfire and the canoe: asleep until the snow globe comes to life.
+      // The open-air review, facing the Studio; the campfire and the canoe: asleep until the snow globe comes to life.
       const review = toWorld(snowGlobe.tent)
       const screen: Shape = { name: 'screen', at: review, turn: Math.atan2(middle.x - review.x, middle.z - review.z), size: REVIEW_SCALE }
       buildings.add(screen.name, review, screen.turn / SIXTH, REVIEW_SCALE)
@@ -524,7 +528,7 @@ export function buildSite(world: World, project: Project): Site {
       buildings.add(boathouse.name, boathouse.at, boathouse.turn / SIXTH)
       lamps.push(boathouse.at.clone().addScaledVector(toWater, 0.55).setY(bank.y + 0.3))
 
-      site = { land: layout, snowGlobe, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(snowGlobe.church), turn: churchTurn(snowGlobe), size: CHURCH_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE }, pad: landingPad, review: screen, posts: standing }
+      site = { land: layout, snowGlobe, centre: dome.centre.clone().setY(GLOBE_HEART * dome.glass), width: GLOBE_ROOM * dome.glass, stage, sights: cascade ? sightsOf(cascade) : [], dome, workshops, canoe: boat, boathouse, chapel: { name: 'chapel', at: toWorld(snowGlobe.studio), turn: studioTurn(snowGlobe), size: STUDIO_SCALE }, quarry: { name: 'quarry', at: quarryAt.clone(), turn: quarryTurn, size: QUARRY_SCALE }, pad: landingPad, review: screen, posts: standing }
     }
     world.add(buildings.build())
     world.add(flags(colours))

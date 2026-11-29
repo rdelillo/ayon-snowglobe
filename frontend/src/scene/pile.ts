@@ -7,7 +7,7 @@ import type { World } from './world'
 
 /**
  * The warehouse, the largest house of the plaza, stands this far behind the middle of its hexagon, away from the
- * church, on the lawn kept at its back: its front wall, half its depth before it, is just behind that middle, where the
+ * Studio, on the lawn kept at its back: its front wall, half its depth before it, is just behind that middle, where the
  * carts stop. In front of its doors, this far before that middle, is the doorstep where a box comes down.
  */
 const [BACK, HALF_DEPTH, FRONT] = [1.15, 1.1, 0.36]
@@ -19,20 +19,20 @@ const [BACK, HALF_DEPTH, FRONT] = [1.15, 1.1, 0.36]
 const STACK = { aside: 0.6, apart: 0.37, high: 0.37, layers: 4 }
 
 /** Where the warehouse of a snow globe stands, and where its doorstep is, between the two stacks of its pile. */
-export function warehouseAt({ warehouse, church }: { warehouse: Hex; church: Hex }): THREE.Vector3 {
-  return toWorld(warehouse).lerp(toWorld(church), -BACK / 2)
+export function warehouseAt({ warehouse, studio }: { warehouse: Hex; studio: Hex }): THREE.Vector3 {
+  return toWorld(warehouse).lerp(toWorld(studio), -BACK / 2)
 }
-export function pileAt({ warehouse, church }: { warehouse: Hex; church: Hex }): THREE.Vector3 {
-  return toWorld(warehouse).lerp(toWorld(church), FRONT / 2)
+export function pileAt({ warehouse, studio }: { warehouse: Hex; studio: Hex }): THREE.Vector3 {
+  return toWorld(warehouse).lerp(toWorld(studio), FRONT / 2)
 }
 
 /** The boxes waiting in front of the warehouse before they go in, each in the colour of the department that made it. */
 export class Stock {
   private readonly pile: THREE.InstancedMesh
 
-  constructor(world: World, snowGlobe: { warehouse: Hex; church: Hex }) {
-    // Away from the church, and along the front wall.
-    const back = toWorld(snowGlobe.warehouse).sub(toWorld(snowGlobe.church)).normalize()
+  constructor(world: World, snowGlobe: { warehouse: Hex; studio: Hex }) {
+    // Away from the Studio, and along the front wall.
+    const back = toWorld(snowGlobe.warehouse).sub(toWorld(snowGlobe.studio)).normalize()
     const along = new THREE.Vector3(-back.z, 0, back.x)
     const wall = toWorld(snowGlobe.warehouse).addScaledVector(back, BACK - HALF_DEPTH)
     const turn = Math.atan2(back.x, back.z)

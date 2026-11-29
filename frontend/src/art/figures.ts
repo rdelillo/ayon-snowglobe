@@ -71,7 +71,7 @@ export function artisan(color: Paint): THREE.Mesh {
 
 /**
  * A warehouse, its doors to the south: timber walls, a wide red roof, two tall doors and a hoist beam over them.
- * It is as large as a hexagon allows: the largest building of the plaza after the church.
+ * It is as large as a hexagon allows: the largest building of the plaza after the Studio.
  */
 export const WAREHOUSE = figure([
   [new THREE.BoxGeometry(1.5, 0.75, 1.1), BARK, 0, 0.375],

@@ -171,8 +171,8 @@ function towards(hex: Hex, direction: number, share: number, aside = 0): THREE.V
  */
 export function cascadeOf({ tiles, rivers, snowGlobe }: SnowGlobeLayout, isUnder: Under, eye: THREE.Vector3, stage: { centre: THREE.Vector3; width: number }): Cascade | undefined {
   const groundAt = (hex: Hex) => tiles.get(keyOf(hex)) ?? 'grass'
-  // The snow globe's side of the river: all that is reached from the church without crossing the water.
-  const near = new Set([keyOf(snowGlobe.church)])
+  // The snow globe's side of the river: all that is reached from the Studio without crossing the water.
+  const near = new Set([keyOf(snowGlobe.studio)])
   for (const key of near) for (const next of neighbours(hexOf(key))) if (tiles.has(keyOf(next)) && !['river', 'bridge'].includes(groundAt(next))) near.add(keyOf(next))
   const reaches = [...rivers.keys()].map(hexOf).filter((hex) => groundAt(hex) === 'river' && isUnder(hex) && distance(hex, snowGlobe.bridge) >= 3 && distance(hex, snowGlobe.dock.spot) >= 3)
   const [towardsEye, sideways] = [eye.clone().setY(0).normalize(), new THREE.Vector3(-eye.z, 0, eye.x).normalize()]
@@ -383,7 +383,7 @@ function winged(shape: THREE.BufferGeometry, material: THREE.Material): { body: 
 
 /** Butterflies flit over the grass of the snow globe, by day and when there is no snow. */
 function flutter(world: World, { tiles, snowGlobe }: SnowGlobeLayout) {
-  const meadows = [...tiles].filter(([key, ground]) => ground === 'grass' && distance(hexOf(key), snowGlobe.church) <= snowGlobe.reach).map(([key]) => toWorld(hexOf(key)))
+  const meadows = [...tiles].filter(([key, ground]) => ground === 'grass' && distance(hexOf(key), snowGlobe.studio) <= snowGlobe.reach).map(([key]) => toWorld(hexOf(key)))
   if (!meadows.length) return
   const wing = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -0.03), new THREE.Vector3(0, 0, 0.03), new THREE.Vector3(0.09, 0, 0)])
   const colors = [0xf6ecd2, 0xf0d9a0].map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
@@ -407,7 +407,7 @@ function flutter(world: World, { tiles, snowGlobe }: SnowGlobeLayout) {
 /** Now and then a fish leaps out of the river near the snow globe, in an arc, and a ring spreads where it falls back. */
 function jumpingFish(world: World, { tiles, snowGlobe }: SnowGlobeLayout, isUnder: Under) {
   const waters = [...tiles]
-    .filter(([key, ground]) => ground === 'river' && isUnder(hexOf(key)) && distance(hexOf(key), snowGlobe.church) <= snowGlobe.reach + 6)
+    .filter(([key, ground]) => ground === 'river' && isUnder(hexOf(key)) && distance(hexOf(key), snowGlobe.studio) <= snowGlobe.reach + 6)
     .map(([key]) => toWorld(hexOf(key)))
   if (!waters.length) return
   const fish = world.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.7, 2.4), new THREE.MeshStandardMaterial({ color: 0xc0ccd4, metalness: 0.4, roughness: 0.4 })))

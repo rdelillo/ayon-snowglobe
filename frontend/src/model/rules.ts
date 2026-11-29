@@ -12,7 +12,7 @@ export interface Rules {
   farmMachines: string
 }
 
-/** How a new version reaches the church. */
+/** How a new version reaches the Studio. */
 export type Arrival = 'road' | 'parachute' | 'harvest'
 
 export function arrivalOf(publish: Pick<Publish, 'taskType' | 'machine'>, rules: Rules): Arrival {
