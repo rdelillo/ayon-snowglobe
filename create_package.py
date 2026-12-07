@@ -19,6 +19,8 @@ def read_version() -> str:
 
 
 def build(target: Path) -> None:
+    if not (FRONTEND / "node_modules").exists():
+        subprocess.run("npm ci", cwd=FRONTEND, shell=True, check=True)
     subprocess.run("npm run build", cwd=FRONTEND, shell=True, check=True)
     shutil.rmtree(target, ignore_errors=True)
     shutil.copytree(ROOT / "server", target / "server")
