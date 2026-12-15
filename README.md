@@ -2,7 +2,7 @@
 
 **Your VFX pipeline, as a living snow globe.** An [AYON](https://ayon.app/) addon.
 
-![A project opening as a snow globe in AYON: the day replayed, the review screen, a parachuted ingest, then night and a workshop's ledger](docs/images/hero.webp)
+![A project opening as a snow globe in AYON: the workshops pointed at one by one, golden arcs showing whose work each one used, then night, and a cinematic pass over the boxes on their way](docs/images/hero.webp)
 
 ## But... why?
 
